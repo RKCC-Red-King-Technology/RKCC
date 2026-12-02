@@ -441,6 +441,9 @@ public final class Lexer {
             advanceChar(); // '0'
             advanceChar(); // 'x'/'X' or 'b'/'B'
 
+            if (radix == 16 && peek() == '.' && isHexDigit(peek(1))) {
+                return scanHexFloatLiteral(start, startOffset, false);
+            }
             if (!isDigitForRadix(peek(), radix)) {
                 throw new LexicalException(
                         DiagnosticCode.LEX_INVALID_NUMERIC_LITERAL,
@@ -452,11 +455,7 @@ public final class Lexer {
             scanDigits(radix, start, label + " integer");
 
             if (radix == 16 && (peek() == '.' || peek() == 'p' || peek() == 'P')) {
-                throw new LexicalException(
-                        DiagnosticCode.LEX_INVALID_NUMERIC_LITERAL,
-                        "Unsupported hexadecimal floating-point literal",
-                        start,
-                        source.substring(startOffset, offset + 1));
+                return scanHexFloatLiteral(start, startOffset, true);
             }
 
             if (peek() == 'l' || peek() == 'L') {
@@ -465,6 +464,65 @@ public final class Lexer {
             ensureNoTrailingIdentifierPart(start, startOffset, label + " integer");
             return new Token(
                     TokenType.INTEGER_LITERAL,
+                    source.substring(startOffset, offset),
+                    start);
+        }
+
+        private Token scanHexFloatLiteral(SourceLocation start, int startOffset, boolean hasIntegerDigits) {
+            if (peek() == '.') {
+                advanceChar(); // '.'
+                if (peek() == '_') {
+                    throw new LexicalException(
+                            DiagnosticCode.LEX_INVALID_NUMERIC_LITERAL,
+                            "Malformed hexadecimal floating-point literal: underscore cannot follow '.'",
+                            start,
+                            source.substring(startOffset, offset + 1));
+                }
+                if (isHexDigit(peek())) {
+                    scanDigits(16, start, "hexadecimal floating-point fraction");
+                } else if (!hasIntegerDigits) {
+                    throw new LexicalException(
+                            DiagnosticCode.LEX_INVALID_NUMERIC_LITERAL,
+                            "Malformed hexadecimal floating-point literal: expected hex digits",
+                            start,
+                            source.substring(startOffset, offset));
+                }
+                if (peek() == '.') {
+                    throw new LexicalException(
+                            DiagnosticCode.LEX_INVALID_NUMERIC_LITERAL,
+                            "Malformed hexadecimal floating-point literal: multiple decimal points",
+                            start,
+                            source.substring(startOffset, offset + 1));
+                }
+            }
+
+            if (peek() != 'p' && peek() != 'P') {
+                throw new LexicalException(
+                        DiagnosticCode.LEX_INVALID_NUMERIC_LITERAL,
+                        "Malformed hexadecimal floating-point literal: missing binary exponent 'p' or 'P'",
+                        start,
+                        source.substring(startOffset, offset));
+            }
+            advanceChar(); // 'p' / 'P'
+            if (peek() == '+' || peek() == '-') {
+                advanceChar();
+            }
+            if (!isAsciiDigit(peek())) {
+                throw new LexicalException(
+                        DiagnosticCode.LEX_INVALID_NUMERIC_LITERAL,
+                        "Malformed hexadecimal floating-point literal: binary exponent has no digits",
+                        start,
+                        source.substring(startOffset, offset));
+            }
+            scanDigits(10, start, "hexadecimal floating-point exponent");
+
+            char suffix = peek();
+            if (suffix == 'f' || suffix == 'F' || suffix == 'd' || suffix == 'D') {
+                advanceChar();
+            }
+            ensureNoTrailingIdentifierPart(start, startOffset, "hexadecimal floating-point");
+            return new Token(
+                    TokenType.FLOATING_POINT_LITERAL,
                     source.substring(startOffset, offset),
                     start);
         }

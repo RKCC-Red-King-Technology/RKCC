@@ -66,12 +66,13 @@ jobs:
           cache: 'maven'
           cache-dependency-path: modules/javacompiler/pom.xml
 
-      - name: Install NASM and GNU binutils
+      - name: Install NASM, GNU binutils, and GCC
         run: |
           sudo apt-get update
-          sudo apt-get install -y nasm binutils
+          sudo apt-get install -y nasm binutils gcc
           nasm -v
           ld --version
+          gcc --version
 
       - name: Run strict Maven verify (native ELF64 execution & differential tests)
         run: mvn -B -f modules/javacompiler/pom.xml clean verify -Drkcc.native.required=true
@@ -100,6 +101,13 @@ jobs:
           java -cp target/classes rkcc.compiler.integration.CompilerCli --input examples/01_basic_arithmetic.java --run
           java -cp target/classes rkcc.compiler.integration.CompilerCli --input examples/02_integral_types.java --run
           java -cp target/classes rkcc.compiler.integration.CompilerCli --input examples/03_bitwise_and_overflow.java --run
+          java -cp target/classes rkcc.compiler.integration.CompilerCli --input examples/07_basic_float_double.java --run
+          java -cp target/classes rkcc.compiler.integration.CompilerCli --input examples/08_float_double_promotion.java --run
+          java -cp target/classes rkcc.compiler.integration.CompilerCli --input examples/09_explicit_numeric_casts.java --run
+          java -cp target/classes rkcc.compiler.integration.CompilerCli --input examples/10_ieee754_special_values.java --run
+          java -cp target/classes rkcc.compiler.integration.CompilerCli --input examples/11_floating_remainder_and_expressions.java --run
+          java -cp target/classes rkcc.compiler.integration.CompilerCli --input examples/12_scientific_and_hex_floats.java --run
+          java -cp target/classes rkcc.compiler.integration.CompilerCli --input examples/16_nested_mixed_casts.java --run
 
       - name: Upload Linux Surefire and JaCoCo reports
         if: always()

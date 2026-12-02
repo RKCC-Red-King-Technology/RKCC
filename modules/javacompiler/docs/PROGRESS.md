@@ -58,7 +58,8 @@
 - [ ] **String type module integration (Ayush):** Implement `StringType` / `StringTypeParser` extending `AbstractTypeParser` and string literal/rodata lowering once submitted.
 - [x] **Linux x86-64 NASM + `ld` native execution of the `8` skipped tests:** Verified in GitHub Actions run [`46618906308`](https://github.com/Krishna2132/JavaCompiler/actions/runs/46618906308) on `ubuntu-latest` (`CodeGeneratorTest` `9/9`, `BackendHardeningAndSemanticsTest` `4/4`, `DifferentialTestingHarnessTest` `2/2`, `RandomizedArithmeticTest` `2/2` passed, `0` skipped). Windows-local execution remains skipped when `wsl`/`nasm` are absent.
 - [x] **Re-run GitHub Actions CI after `BUG-05` fix:** Both `Windows Maven Verification` ([142552332720](https://github.com/Krishna2132/JavaCompiler/actions/runs/46621560452/job/142552332720)) and `Linux x86-64 NASM Native Verification` ([142552332036](https://github.com/Krishna2132/JavaCompiler/actions/runs/46621560452/job/142552332036)) **passed** in run [`46621560452`](https://github.com/Krishna2132/JavaCompiler/actions/runs/46621560452) (`6dbbfce`) with zero skipped tests on Linux and native CLI sample execution passing.
-- [ ] **Grammar & runtime expansion:** Add floating-point (`float`, `double`), control flow (`if`/`while`/`for`), classes, methods, and explicit cast parsing once approved.
+- [x] **Floating-Point (`float`, `double`), Explicit Primitive Casts & SSE/SSE2 Backend (`krishna/floating-point`):** Implemented `NumericType`, `FloatingPointType`, `FloatingPointLiteralParser` (decimal + hex float `0x...p...`), `NumericTypePromotion`, `NumericConversion`, `FloatingPointTypeParser`, `CastExpressionNode`, `XmmRegisterAllocator`, `FloatingPointInstructionGenerator` (`movss`/`movsd`, `xorps`/`xorpd`, `fmodf`/`fmod`, JLS 5.1.3 narrowing guards), dual `ld` vs `gcc -no-pie -lm` native linking, CLI/JSON updates, and `examples/07`–`16`. Verified on Windows (`184` tests, `173` passing, `11` toolchain-skipped, `87.3%` instruction / `76.6%` branch JaCoCo coverage); Linux native execution awaits CI run on `krishna/floating-point`.
+- [ ] **Grammar & runtime expansion:** Add control flow (`if`/`while`/`for`), classes, and methods once approved.
 
 ---
 
@@ -84,9 +85,9 @@
 ## 5. Known Limitations & Unresolved Technical Decisions
 
 ### Known Limitations
-- Supported types are the 5 Java integral primitives (`byte`, `short`, `char`, `int`, `long`). Floating-point types (`float`, `double`), `boolean`, `String`, arrays, control flow, classes, and methods are not yet implemented.
+- Supported types are the 7 Java numeric primitives (`byte`, `short`, `char`, `int`, `long`, `float`, `double`). `boolean`, `String`, arrays, control flow, classes, and methods are not yet implemented.
 - `Lexer` and `Parser` fail fast on the first lexical or syntax error after reporting to `DiagnosticCollector`.
-- Native Linux ELF64 assembly linking/execution cannot be verified on this Windows 11 host because `nasm` and `wsl` are absent; NASM text generation and register/stack lowering are verified via unit and integration tests.
+- Native Linux ELF64 assembly linking/execution cannot be verified on this Windows 11 host because `nasm`, `gcc`, and `wsl` are absent; NASM text generation and register/stack lowering are verified via unit and `javac`/JVM differential tests.
 
 ### Architectural Resolutions & Remaining Decisions
 1. **Target x86 Architecture & Assembly Syntax:** Riya's merged backend implements Linux x86-64 NASM syntax (`TARGET_NAME = "x86_64-nasm-proposed"`), awaiting formal supervisor sign-off.

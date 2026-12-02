@@ -12,18 +12,29 @@ import rkcc.compiler.types.TypeDescriptor;
 public final class TypedAst {
     private final Map<AstNode, TypeDescriptor> types;
     private final Map<AstNode, BigInteger> constants;
+    private final Map<AstNode, Double> floatingConstants;
 
     TypedAst(Map<AstNode, TypeDescriptor> source) {
-        this(source, Map.of());
+        this(source, Map.of(), Map.of());
     }
 
     TypedAst(Map<AstNode, TypeDescriptor> source, Map<AstNode, BigInteger> constantSource) {
+        this(source, constantSource, Map.of());
+    }
+
+    TypedAst(
+            Map<AstNode, TypeDescriptor> source,
+            Map<AstNode, BigInteger> constantSource,
+            Map<AstNode, Double> floatingConstantSource) {
         IdentityHashMap<AstNode, TypeDescriptor> copy = new IdentityHashMap<>();
         copy.putAll(source);
         this.types = Collections.unmodifiableMap(copy);
         IdentityHashMap<AstNode, BigInteger> constantCopy = new IdentityHashMap<>();
         constantCopy.putAll(constantSource);
         this.constants = Collections.unmodifiableMap(constantCopy);
+        IdentityHashMap<AstNode, Double> fpCopy = new IdentityHashMap<>();
+        fpCopy.putAll(floatingConstantSource);
+        this.floatingConstants = Collections.unmodifiableMap(fpCopy);
     }
 
     /**
@@ -33,6 +44,15 @@ public final class TypedAst {
      */
     public Optional<BigInteger> constantOf(AstNode node) {
         return Optional.ofNullable(constants.get(node));
+    }
+
+    /**
+     * Compile-time IEEE 754 floating-point constant value of a {@code float} or
+     * {@code double} constant expression (including {@code NaN}, {@code Infinity},
+     * {@code -Infinity}, and {@code -0.0}).
+     */
+    public Optional<Double> floatingConstantOf(AstNode node) {
+        return Optional.ofNullable(floatingConstants.get(node));
     }
 
     public Optional<TypeDescriptor> typeOf(AstNode node) {

@@ -16,6 +16,7 @@ import rkcc.compiler.diagnostics.DiagnosticSeverity;
 import rkcc.compiler.lexer.Lexer;
 import rkcc.compiler.lexer.ListTokenStream;
 import rkcc.compiler.lexer.Token;
+import rkcc.compiler.parser.FloatingPointTypeParser;
 import rkcc.compiler.parser.IntegralTypeParser;
 import rkcc.compiler.parser.Parser;
 import rkcc.compiler.semantic.SemanticAnalysisResult;
@@ -282,6 +283,7 @@ public final class CompilerPipeline {
     private static TypeRegistry createDefaultTypeRegistry(X86AssemblyGenerator generator) {
         TypeRegistry registry = new TypeRegistry();
         registry.register(new IntegralTypeParser(generator));
+        registry.register(new FloatingPointTypeParser(generator));
         return registry;
     }
 

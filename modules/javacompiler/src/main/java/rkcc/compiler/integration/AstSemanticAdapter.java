@@ -4,9 +4,11 @@ import java.util.List;
 import rkcc.compiler.ast.AssignmentNode;
 import rkcc.compiler.ast.AstNode;
 import rkcc.compiler.ast.BinaryExpressionNode;
+import rkcc.compiler.ast.CastExpressionNode;
 import rkcc.compiler.ast.CharacterLiteralNode;
 import rkcc.compiler.ast.CompilationUnit;
 import rkcc.compiler.ast.Expression;
+import rkcc.compiler.ast.FloatingPointLiteralNode;
 import rkcc.compiler.ast.IntegerLiteralNode;
 import rkcc.compiler.ast.Statement;
 import rkcc.compiler.ast.UnaryExpressionNode;
@@ -65,6 +67,9 @@ public final class AstSemanticAdapter implements SemanticAstAdapter {
         if (expression instanceof IntegerLiteralNode intLit) {
             return SemanticNode.integerLiteral(intLit, intLit.lexeme());
         }
+        if (expression instanceof FloatingPointLiteralNode fpLit) {
+            return SemanticNode.floatingLiteral(fpLit, fpLit.lexeme());
+        }
         if (expression instanceof CharacterLiteralNode charLit) {
             return SemanticNode.characterLiteral(charLit, charLit.lexeme());
         }
@@ -73,6 +78,9 @@ public final class AstSemanticAdapter implements SemanticAstAdapter {
         }
         if (expression instanceof UnaryExpressionNode unary) {
             return SemanticNode.unary(unary, unary.operator().lexeme(), adaptExpression(unary.operand()));
+        }
+        if (expression instanceof CastExpressionNode cast) {
+            return SemanticNode.cast(cast, cast.targetType(), adaptExpression(cast.operand()));
         }
         if (expression instanceof BinaryExpressionNode binary) {
             return SemanticNode.binary(

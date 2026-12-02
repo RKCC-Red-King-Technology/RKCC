@@ -4,12 +4,12 @@ import java.math.BigInteger;
 import java.util.Objects;
 import java.util.Optional;
 import rkcc.compiler.diagnostics.SourceLocation;
-import rkcc.compiler.types.IntegerType;
+import rkcc.compiler.types.NumericType;
 
 /** Immutable binding for a declared variable. */
 public record Symbol(
         String name,
-        IntegerType type,
+        NumericType type,
         int scopeDepth,
         SourceLocation declarationLocation,
         boolean isFinal,
@@ -25,7 +25,7 @@ public record Symbol(
         }
     }
 
-    public Symbol(String name, IntegerType type, int scopeDepth,
+    public Symbol(String name, NumericType type, int scopeDepth,
                   SourceLocation location, boolean isFinal) {
         this(name, type, scopeDepth, location, isFinal, Optional.empty());
     }

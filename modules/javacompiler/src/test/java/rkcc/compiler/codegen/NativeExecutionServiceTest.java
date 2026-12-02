@@ -209,6 +209,43 @@ class NativeExecutionServiceTest {
     }
 
     @Test
+    void selectsGccLibmLinkerForFloatingPointProgramsAndLdForIntegerOnlyPrograms() throws Exception {
+        ToolchainAvailability linuxToolchain = new ToolchainAvailability(
+                true,
+                "Linux",
+                ToolchainMode.DIRECT_LINUX,
+                Optional.of("NASM 2.16"),
+                Optional.of("GNU ld 2.42"),
+                "Direct Linux",
+                List.of(),
+                List.of(),
+                Optional.of("gcc 13.2"));
+
+        List<List<String>> recordedCommands = new ArrayList<>();
+        NativeExecutionService service = new NativeExecutionService(
+                linuxToolchain,
+                (cmd, dir, timeout) -> {
+                    recordedCommands.add(cmd);
+                    if (cmd.contains("nasm")) {
+                        Files.writeString(dir.resolve("fp.o"), "ELF64_OBJ");
+                    } else if (cmd.contains("gcc")) {
+                        Files.writeString(dir.resolve("fp"), "ELF64_EXE");
+                    }
+                    return new ProcessExecutionResult(0, "d=3.5\n", "", Duration.ofMillis(4), false, cmd);
+                });
+
+        AssemblyExecutionResult result = service.execute(new AssemblyExecutionRequest(
+                "fp",
+                "default rel\nglobal main\nextern printf\nextern fmod\nsection .text\nmain:\nret\n"));
+
+        assertTrue(result.succeededZeroExit());
+        assertEquals(3, recordedCommands.size());
+        assertEquals("gcc", recordedCommands.get(1).get(0));
+        assertTrue(recordedCommands.get(1).contains("-no-pie"));
+        assertTrue(recordedCommands.get(1).contains("-lm"));
+    }
+
+    @Test
     void detectorReportsHonestAvailabilityOnCurrentHost() {
         ToolchainAvailability detected = new NativeToolchainDetector().detect();
         assertFalse(detected.operatingSystem().isBlank());

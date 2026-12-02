@@ -207,7 +207,7 @@ class ParserTest {
         DiagnosticCollector literalDiagnostics = new DiagnosticCollector();
         CompilerException literalError = assertThrows(
                 CompilerException.class,
-                () -> parser.parse(lexer.tokenizeToStream("int a = 1.5;"), literalDiagnostics));
+                () -> parser.parse(lexer.tokenizeToStream("int a = \"text\";"), literalDiagnostics));
         assertEquals(DiagnosticCode.SYN_INVALID_EXPRESSION, literalError.getCode());
     }
 

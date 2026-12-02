@@ -24,7 +24,7 @@ public record SemanticNode(
 
     public enum Kind {
         PROGRAM, BLOCK, VARIABLE_DECLARATION, ASSIGNMENT, EXPRESSION_STATEMENT,
-        IDENTIFIER, INTEGER_LITERAL, CHARACTER_LITERAL, BINARY_EXPRESSION,
+        IDENTIFIER, INTEGER_LITERAL, FLOATING_LITERAL, CHARACTER_LITERAL, BINARY_EXPRESSION,
         UNARY_EXPRESSION, CAST_EXPRESSION
     }
 
@@ -49,6 +49,10 @@ public record SemanticNode(
 
     public static SemanticNode integerLiteral(AstNode source, String literal) {
         return new SemanticNode(source, Kind.INTEGER_LITERAL, null, null, null, literal, false, List.of());
+    }
+
+    public static SemanticNode floatingLiteral(AstNode source, String literal) {
+        return new SemanticNode(source, Kind.FLOATING_LITERAL, null, null, null, literal, false, List.of());
     }
 
     public static SemanticNode characterLiteral(AstNode source, String literal) {

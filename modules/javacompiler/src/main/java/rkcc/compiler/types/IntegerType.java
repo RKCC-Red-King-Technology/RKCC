@@ -8,7 +8,7 @@ import java.util.Optional;
  * Java's five integral primitive types. Values are represented using
  * BigInteger during semantic analysis so range checks never overflow.
  */
-public enum IntegerType implements TypeDescriptor {
+public enum IntegerType implements NumericType {
     BYTE("byte", 1, true, BigInteger.valueOf(Byte.MIN_VALUE), BigInteger.valueOf(Byte.MAX_VALUE), TypeCategory.INTEGRAL),
     SHORT("short", 2, true, BigInteger.valueOf(Short.MIN_VALUE), BigInteger.valueOf(Short.MAX_VALUE), TypeCategory.INTEGRAL),
     CHAR("char", 2, false, BigInteger.ZERO, BigInteger.valueOf(Character.MAX_VALUE), TypeCategory.CHAR),
@@ -40,7 +40,7 @@ public enum IntegerType implements TypeDescriptor {
     @Override public int byteSize() { return byteSize; }
     @Override public boolean isSigned() { return signed; }
     @Override public boolean isPrimitive() { return true; }
-    public int bitWidth() { return byteSize * Byte.SIZE; }
+    @Override public int bitWidth() { return byteSize * Byte.SIZE; }
     public BigInteger minValue() { return minValue; }
     public BigInteger maxValue() { return maxValue; }
 
@@ -50,8 +50,10 @@ public enum IntegerType implements TypeDescriptor {
 
     @Override
     public boolean isAssignableTo(TypeDescriptor target) {
-        if (!(target instanceof IntegerType destination)) return false;
-        return TypeSystem.canWiden(this, destination);
+        if (target instanceof IntegerType destination) {
+            return TypeSystem.canWiden(this, destination);
+        }
+        return target instanceof FloatingPointType;
     }
 
     public static Optional<IntegerType> fromName(String name) {

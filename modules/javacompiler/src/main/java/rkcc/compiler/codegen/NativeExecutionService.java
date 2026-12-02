@@ -101,9 +101,10 @@ public final class NativeExecutionService {
                         Duration.between(totalStart, Instant.now()));
             }
 
-            List<String> ldCmd = wrapCommand(
-                    availability.mode(),
-                    List.of("ld", objArg, "-o", exeArg));
+            List<String> linkBaseCmd = requiresLibcLinking(lfAssembly)
+                    ? List.of("gcc", "-no-pie", objArg, "-lm", "-o", exeArg)
+                    : List.of("ld", objArg, "-o", exeArg);
+            List<String> ldCmd = wrapCommand(availability.mode(), linkBaseCmd);
             ProcessExecutionResult ldRes = processRunner.run(ldCmd, workDir, request.toolTimeout());
             if (!ldRes.succeeded()) {
                 return new AssemblyExecutionResult(
@@ -136,6 +137,19 @@ public final class NativeExecutionService {
         } finally {
             deleteDirectoryQuietly(workDir);
         }
+    }
+
+    static boolean requiresLibcLinking(String assemblySource) {
+        if (assemblySource == null || assemblySource.isBlank()) {
+            return false;
+        }
+        for (String line : assemblySource.split("\n")) {
+            String trimmed = line.trim();
+            if (trimmed.equals("global main") || trimmed.startsWith("extern ")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     static List<String> wrapCommand(ToolchainAvailability.ToolchainMode mode, List<String> baseArgs) {

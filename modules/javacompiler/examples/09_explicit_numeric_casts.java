@@ -1,0 +1,9 @@
+double exact = 300.875;
+float fFromD = (float) exact;
+int iFromD = (int) exact;
+long lFromD = (long) exact;
+short sFromD = (short) exact;
+byte bFromD = (byte) exact;
+char cFromF = (char) 65.9f;
+double dFromI = (double) iFromD;
+float fFromL = (float) 9007199254740993L;

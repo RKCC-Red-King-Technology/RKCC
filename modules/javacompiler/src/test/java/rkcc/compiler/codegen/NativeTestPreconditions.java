@@ -43,6 +43,22 @@ public final class NativeTestPreconditions {
         requireOrAssume(availability, isStrictMode());
     }
 
+    /**
+     * Requires both native execution tools and {@code gcc} + {@code libm} support
+     * for floating-point native verification.
+     */
+    public static void requireLibcMathOrAssume(ToolchainAvailability availability) {
+        Objects.requireNonNull(availability, "availability must not be null");
+        if (availability.supportsLibcMath()) {
+            return;
+        }
+        String message = "Linux x86-64 NASM + gcc/libm toolchain unavailable: " + availability.summary();
+        if (isStrictMode()) {
+            fail(message + " (strict native verification enabled; install: sudo apt install -y nasm binutils gcc)");
+        }
+        Assumptions.assumeTrue(false, message);
+    }
+
     static void requireOrAssume(ToolchainAvailability availability, boolean strict) {
         Objects.requireNonNull(availability, "availability must not be null");
         if (availability.available()) {

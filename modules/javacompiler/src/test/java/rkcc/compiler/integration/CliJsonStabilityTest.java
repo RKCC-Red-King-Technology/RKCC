@@ -109,4 +109,43 @@ class CliJsonStabilityTest {
         assertTrue(largeResult.success());
         assertEquals(151, largeResult.semanticResult().orElseThrow().visibleSymbols().size());
     }
+
+    @Test
+    void serializesFloatingPointSpecialsAsValidQuotedJsonAndDisplaysPrecisionInCli(@TempDir Path tempDir)
+            throws Exception {
+        String source = """
+                float f = -0.0f;
+                double nanVal = 0.0 / 0.0;
+                double infVal = 1.0 / 0.0;
+                int truncated = (int) 3.75;
+                """;
+        CompilationResult result = pipeline.compile("fp_json.java", source);
+        assertTrue(result.success());
+
+        String json = jsonExporter.toJson(result);
+        assertTrue(json.contains("\"nodeKind\": \"FloatingPointLiteral\""));
+        assertTrue(json.contains("\"nodeKind\": \"CastExpression\""));
+        assertTrue(json.contains("\"targetType\": \"int\""));
+        assertTrue(json.contains("\"constantValue\": \"NaN\""));
+        assertTrue(json.contains("\"constantValue\": \"Infinity\""));
+        assertTrue(json.contains("\"constantValue\": \"-0.0\""));
+        assertTrue(json.contains("\"category\": \"FLOATING_POINT\""));
+        assertTrue(json.contains("\"floatingPoint\": true"));
+        assertFalse(json.contains(": NaN"));
+        assertFalse(json.contains(": Infinity"));
+
+        Path src = tempDir.resolve("fp_cli.java");
+        Files.writeString(src, source, StandardCharsets.UTF_8);
+        ByteArrayOutputStream outBytes = new ByteArrayOutputStream();
+        ByteArrayOutputStream errBytes = new ByteArrayOutputStream();
+        int exit = cli.run(
+                new String[] {"--input", src.toString(), "--semantic", "--target"},
+                new PrintStream(outBytes, true, StandardCharsets.UTF_8),
+                new PrintStream(errBytes, true, StandardCharsets.UTF_8));
+        assertEquals(CompilerCli.EXIT_SUCCESS, exit, errBytes.toString(StandardCharsets.UTF_8));
+        String stdout = outBytes.toString(StandardCharsets.UTF_8);
+        assertTrue(stdout.contains("mantissa=24-bit"));
+        assertTrue(stdout.contains("mantissa=53-bit"));
+        assertTrue(stdout.contains("SSE2 + libc"));
+    }
 }

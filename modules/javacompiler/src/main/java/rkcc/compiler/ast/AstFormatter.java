@@ -48,8 +48,13 @@ public final class AstFormatter {
         } else if (node instanceof UnaryExpressionNode unary) {
             appendLine(output, depth, "UnaryExpression: " + unary.operator().lexeme());
             appendNode(unary.operand(), depth + 1, output);
+        } else if (node instanceof CastExpressionNode cast) {
+            appendLine(output, depth, "CastExpression: (" + cast.targetType() + ")");
+            appendNode(cast.operand(), depth + 1, output);
         } else if (node instanceof IntegerLiteralNode literal) {
             appendLine(output, depth, "IntegerLiteral: " + literal.lexeme());
+        } else if (node instanceof FloatingPointLiteralNode fpLiteral) {
+            appendLine(output, depth, "FloatingPointLiteral: " + fpLiteral.lexeme());
         } else if (node instanceof CharacterLiteralNode character) {
             appendLine(output, depth, "CharacterLiteral: " + character.lexeme());
         } else if (node instanceof VariableReferenceNode reference) {

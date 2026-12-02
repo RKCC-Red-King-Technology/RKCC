@@ -50,6 +50,7 @@ public final class NativeToolchainDetector {
 
         Optional<String> nasmVer = probeVersion(List.of("nasm", "-v"));
         Optional<String> ldVer = probeVersion(List.of("ld", "--version"));
+        Optional<String> gccVer = probeVersion(List.of("gcc", "--version"));
         List<String> missing = new ArrayList<>();
         if (nasmVer.isEmpty()) {
             missing.add("nasm");
@@ -66,18 +67,23 @@ public final class NativeToolchainDetector {
                     ldVer,
                     "Missing native Linux tools: " + String.join(", ", missing),
                     missing,
-                    List.of("sudo apt update", "sudo apt install -y nasm binutils gcc gdb"));
+                    List.of("sudo apt update", "sudo apt install -y nasm binutils gcc gdb"),
+                    gccVer);
         }
 
+        String summary = "Direct Linux x86-64 toolchain available ("
+                + nasmVer.get() + ", " + ldVer.get()
+                + gccVer.map(v -> ", " + v).orElse(", gcc unavailable") + ").";
         return new ToolchainAvailability(
                 true,
                 osName,
                 ToolchainAvailability.ToolchainMode.DIRECT_LINUX,
                 nasmVer,
                 ldVer,
-                "Direct Linux x86-64 toolchain available (" + nasmVer.get() + ", " + ldVer.get() + ").",
+                summary,
                 List.of(),
-                List.of());
+                List.of(),
+                gccVer);
     }
 
     private ToolchainAvailability detectViaWsl(String osName) {
@@ -90,7 +96,7 @@ public final class NativeToolchainDetector {
                     Optional.empty(),
                     Optional.empty(),
                     "WSL is not installed on " + osName + "; Linux x86-64 NASM ELF64 execution is blocked.",
-                    List.of("WSL (Ubuntu)", "nasm", "binutils (ld)"),
+                    List.of("WSL (Ubuntu)", "nasm", "binutils (ld)", "gcc"),
                     List.of(
                             "wsl --install -d Ubuntu",
                             "sudo apt update",
@@ -99,6 +105,7 @@ public final class NativeToolchainDetector {
 
         Optional<String> nasmVer = probeVersion(List.of("wsl", "-e", "nasm", "-v"));
         Optional<String> ldVer = probeVersion(List.of("wsl", "-e", "ld", "--version"));
+        Optional<String> gccVer = probeVersion(List.of("wsl", "-e", "gcc", "--version"));
         List<String> missing = new ArrayList<>();
         if (nasmVer.isEmpty()) {
             missing.add("nasm (inside WSL)");
@@ -115,18 +122,23 @@ public final class NativeToolchainDetector {
                     ldVer,
                     "WSL detected, but missing Linux tools: " + String.join(", ", missing),
                     missing,
-                    List.of("sudo apt update", "sudo apt install -y nasm binutils gcc gdb"));
+                    List.of("sudo apt update", "sudo apt install -y nasm binutils gcc gdb"),
+                    gccVer);
         }
 
+        String summary = "WSL Linux x86-64 toolchain available ("
+                + nasmVer.get() + ", " + ldVer.get()
+                + gccVer.map(v -> ", " + v).orElse(", gcc unavailable") + ").";
         return new ToolchainAvailability(
                 true,
                 osName,
                 ToolchainAvailability.ToolchainMode.WSL_LINUX,
                 nasmVer,
                 ldVer,
-                "WSL Linux x86-64 toolchain available (" + nasmVer.get() + ", " + ldVer.get() + ").",
+                summary,
                 List.of(),
-                List.of());
+                List.of(),
+                gccVer);
     }
 
     /**

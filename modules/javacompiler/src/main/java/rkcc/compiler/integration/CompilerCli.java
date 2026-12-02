@@ -17,6 +17,7 @@ import rkcc.compiler.diagnostics.DiagnosticFormatter;
 import rkcc.compiler.lexer.Token;
 import rkcc.compiler.semantic.SemanticAnalysisResult;
 import rkcc.compiler.semantic.Symbol;
+import rkcc.compiler.types.FloatingPointType;
 
 /**
  * Command-line interface for the integrated RKCC JavaCompiler.
@@ -280,10 +281,14 @@ public final class CompilerCli {
         } else {
             for (Map.Entry<String, Symbol> entry : semantic.visibleSymbols().entrySet()) {
                 Symbol sym = entry.getValue();
+                String ieeePrecision = sym.type() instanceof FloatingPointType fp
+                        ? ", mantissa=" + fp.significandPrecisionBits() + "-bit"
+                        : "";
                 out.println("  " + sym.name()
                         + " : " + sym.type().typeName()
                         + " (width=" + sym.type().bitWidth() + "-bit"
                         + ", signed=" + sym.type().isSigned()
+                        + ieeePrecision
                         + ", scope=" + sym.scopeDepth()
                         + (sym.isFinal() ? ", final" : "")
                         + sym.constantValue().map(v -> ", const=" + v).orElse("")
@@ -294,7 +299,7 @@ public final class CompilerCli {
 
     private static void printTargetInfo(PrintStream out) {
         out.println("Backend Target: " + X86AssemblyGenerator.TARGET_NAME
-                + " (Linux x86-64 ELF64, NASM syntax, sys_write/sys_exit syscalls)");
+                + " (Linux x86-64 ELF64, NASM syntax, integer syscalls / SSE2 + libc for float & double)");
     }
 
     private static void printUsage(PrintStream stream) {

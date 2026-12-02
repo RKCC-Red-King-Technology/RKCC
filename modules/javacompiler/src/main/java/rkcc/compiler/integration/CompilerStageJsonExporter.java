@@ -7,8 +7,10 @@ import java.util.Optional;
 import rkcc.compiler.ast.AssignmentNode;
 import rkcc.compiler.ast.AstNode;
 import rkcc.compiler.ast.BinaryExpressionNode;
+import rkcc.compiler.ast.CastExpressionNode;
 import rkcc.compiler.ast.CharacterLiteralNode;
 import rkcc.compiler.ast.CompilationUnit;
+import rkcc.compiler.ast.FloatingPointLiteralNode;
 import rkcc.compiler.ast.IntegerLiteralNode;
 import rkcc.compiler.ast.Statement;
 import rkcc.compiler.ast.UnaryExpressionNode;
@@ -20,6 +22,7 @@ import rkcc.compiler.lexer.Token;
 import rkcc.compiler.semantic.SemanticAnalysisResult;
 import rkcc.compiler.semantic.Symbol;
 import rkcc.compiler.semantic.TypedAst;
+import rkcc.compiler.types.FloatingPointType;
 import rkcc.compiler.types.TypeDescriptor;
 
 /**
@@ -111,6 +114,14 @@ public final class CompilerStageJsonExporter {
         Optional<BigInteger> constant = (typedAst != null)
                 ? typedAst.constantOf(node)
                 : Optional.empty();
+        Optional<Double> floatingConstant = (typedAst != null)
+                ? typedAst.floatingConstantOf(node)
+                : Optional.empty();
+
+        String constantJson = constant
+                .map(c -> quote(c.toString()))
+                .or(() -> floatingConstant.map(v -> quote(formatFloatingConstant(v, resolvedType.orElse(null)))))
+                .orElse("null");
 
         appendField(
                 out,
@@ -122,7 +133,7 @@ public final class CompilerStageJsonExporter {
                 out,
                 depth + 1,
                 "constantValue",
-                constant.map(c -> quote(c.toString())).orElse("null"),
+                constantJson,
                 false);
         appendOptionalLocationField(out, depth + 1, node.location(), false);
 
@@ -166,8 +177,15 @@ public final class CompilerStageJsonExporter {
             indent(out, depth + 1).append("\"operand\": ");
             appendAstNode(out, un.operand(), typedAst, depth + 1);
             out.append('\n');
+        } else if (node instanceof CastExpressionNode cast) {
+            appendStringField(out, depth + 1, "targetType", cast.targetType(), false);
+            indent(out, depth + 1).append("\"operand\": ");
+            appendAstNode(out, cast.operand(), typedAst, depth + 1);
+            out.append('\n');
         } else if (node instanceof IntegerLiteralNode intLit) {
             appendStringField(out, depth + 1, "lexeme", intLit.lexeme(), true);
+        } else if (node instanceof FloatingPointLiteralNode fpLit) {
+            appendStringField(out, depth + 1, "lexeme", fpLit.lexeme(), true);
         } else if (node instanceof CharacterLiteralNode charLit) {
             appendStringField(out, depth + 1, "lexeme", charLit.lexeme(), true);
         } else if (node instanceof VariableReferenceNode ref) {
@@ -194,6 +212,8 @@ public final class CompilerStageJsonExporter {
             indent(out, 3).append("{\n");
             appendStringField(out, 4, "name", sym.name(), false);
             appendStringField(out, 4, "type", sym.type().typeName(), false);
+            appendStringField(out, 4, "category", sym.type().category().name(), false);
+            appendField(out, 4, "floatingPoint", Boolean.toString(sym.type().isFloatingPoint()), false);
             appendField(out, 4, "bitWidth", Integer.toString(sym.type().bitWidth()), false);
             appendField(out, 4, "signed", Boolean.toString(sym.type().isSigned()), false);
             appendField(out, 4, "scopeDepth", Integer.toString(sym.scopeDepth()), false);
@@ -286,6 +306,13 @@ public final class CompilerStageJsonExporter {
             out.append(',');
         }
         out.append('\n');
+    }
+
+    private static String formatFloatingConstant(Double value, TypeDescriptor type) {
+        if (type == FloatingPointType.FLOAT) {
+            return Float.toString(value.floatValue());
+        }
+        return Double.toString(value);
     }
 
     private static StringBuilder indent(StringBuilder out, int depth) {

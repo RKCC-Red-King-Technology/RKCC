@@ -220,7 +220,7 @@ class LexerTest {
         assertEquals(new SourceLocation(1, 1, 0), badHex.getLocation());
 
         LexicalException badHexFloat = assertThrows(
-                LexicalException.class, () -> lexer.tokenize("0x1.0p2"));
+                LexicalException.class, () -> lexer.tokenize("0x1.0"));
         assertEquals(new SourceLocation(1, 1, 0), badHexFloat.getLocation());
 
         LexicalException trailingUnderscore = assertThrows(

@@ -41,6 +41,10 @@ public class RegisterAllocator {
         return freeRegisters.size();
     }
 
+    public List<String> usedRegisters() {
+        return List.copyOf(usedRegisters);
+    }
+
     public static String reg64(String reg) {
         return reg;
     }
