@@ -4,7 +4,12 @@ import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.scene.Node;
+import javafx.scene.control.Button;
 import javafx.scene.control.ContextMenu;
+import javafx.scene.control.Label;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.input.Clipboard;
@@ -12,10 +17,13 @@ import javafx.scene.input.ClipboardContent;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
+import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
 import org.fxmisc.flowless.VirtualizedScrollPane;
 import org.fxmisc.richtext.CodeArea;
-import org.fxmisc.richtext.LineNumberFactory;
-import org.fxmisc.richtext.model.StyleSpansBuilder;
+import org.fxmisc.richtext.model.StyleSpans;
 import org.fxmisc.richtext.util.UndoUtils;
 import org.kordamp.ikonli.codicons.Codicons;
 import org.kordamp.ikonli.javafx.FontIcon;
@@ -26,26 +34,63 @@ import rkcc.studio.editor.EditorSurface;
 import rkcc.studio.editor.LineEnding;
 import rkcc.studio.editor.SearchEngine;
 import rkcc.studio.editor.TextEditOperations;
+import rkcc.studio.language.AutoClosingEditHelper;
+import rkcc.studio.language.BracketMatcher;
+import rkcc.studio.language.CodeSnippet;
+import rkcc.studio.language.FoldingEngine;
+import rkcc.studio.language.HighlightingService;
+import rkcc.studio.language.LanguageDefinition;
+import rkcc.studio.language.LanguageDetector;
+import rkcc.studio.language.LanguageRegistry;
+import rkcc.studio.language.SnippetRegistry;
+import rkcc.studio.language.SyntaxTokenSpan;
 import rkcc.studio.settings.EditorPreferences;
 
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Consumer;
 
 /**
- * RichTextFX-backed implementation of {@link EditorSurface} bound to a {@link DocumentModel}.
+ * RichTextFX-backed implementation of {@link EditorSurface} combining background lexical
+ * syntax highlighting, bracket matching, auto-closing pairs, gutter folding, minimap,
+ * visual guides, sticky scroll, and shared multi-view {@link DocumentModel} sync.
  */
 public final class RichTextEditorSurface implements EditorSurface {
 
     private final DocumentModel document;
     private final EditorPreferences preferences;
+    private final LanguageDetector languageDetector;
+    private final HighlightingService highlightingService;
+    private final SnippetRegistry snippetRegistry;
+
     private final CodeArea codeArea = new CodeArea();
     private final VirtualizedScrollPane<CodeArea> scrollPane = new VirtualizedScrollPane<>(codeArea);
+    private final EditorGuideCanvas guideCanvas;
+    private final StickyScrollHeader stickyScrollHeader;
+    private final CodeMinimap minimap;
+    private final BorderPane rootPane = new BorderPane();
+
     private final BooleanProperty hasSelectionProp = new SimpleBooleanProperty(false);
     private final BooleanProperty undoAvailableProp = new SimpleBooleanProperty(false);
     private final BooleanProperty redoAvailableProp = new SimpleBooleanProperty(false);
 
+    private final AtomicLong highlightVersion = new AtomicLong(0);
+    private final Consumer<DocumentModel.TextSyncEvent> documentSyncListener;
+
+    private volatile LanguageDefinition activeLanguage;
+    private volatile List<SyntaxTokenSpan> latestSyntaxSpans = List.of();
+    private volatile List<FoldingEngine.FoldRegion> latestFoldRegions = List.of();
+    private volatile Map<Integer, FoldingEngine.FoldRegion> foldByStartLine = Collections.emptyMap();
+    private List<SearchEngine.SearchMatch> activeSearchMatches = List.of();
+    private int activeSearchIndex = -1;
+
+    private boolean applyingExternalSync = false;
     private int expandLevel;
     private int savedBeforeExpandAnchor;
     private int savedBeforeExpandCaret;
@@ -57,14 +102,43 @@ public final class RichTextEditorSurface implements EditorSurface {
         Runnable onStateChanged,
         Runnable onFocusLost
     ) {
+        this(
+            document,
+            preferences,
+            commandRegistry,
+            new LanguageDetector(new LanguageRegistry()),
+            new HighlightingService(),
+            new SnippetRegistry(),
+            onStateChanged,
+            onFocusLost
+        );
+    }
+
+    public RichTextEditorSurface(
+        DocumentModel document,
+        EditorPreferences preferences,
+        CommandRegistry commandRegistry,
+        LanguageDetector languageDetector,
+        HighlightingService highlightingService,
+        SnippetRegistry snippetRegistry,
+        Runnable onStateChanged,
+        Runnable onFocusLost
+    ) {
         this.document = Objects.requireNonNull(document, "document must not be null");
         this.preferences = Objects.requireNonNull(preferences, "preferences must not be null");
         Objects.requireNonNull(commandRegistry, "commandRegistry must not be null");
+        this.languageDetector = Objects.requireNonNull(languageDetector, "languageDetector must not be null");
+        this.highlightingService = Objects.requireNonNull(highlightingService, "highlightingService must not be null");
+        this.snippetRegistry = Objects.requireNonNull(snippetRegistry, "snippetRegistry must not be null");
+
+        this.activeLanguage = document.resolveLanguage(languageDetector);
 
         codeArea.getStyleClass().add("studio-code-area");
-        codeArea.setParagraphGraphicFactory(LineNumberFactory.get(codeArea));
+        applyCurrentLineHighlightClass(preferences.isHighlightCurrentLine());
+        codeArea.setParagraphGraphicFactory(this::buildGutterRow);
+
         @SuppressWarnings("unchecked")
-        var plainUndo = (org.fxmisc.undo.UndoManager<java.util.List<org.fxmisc.richtext.model.RichTextChange<java.util.Collection<String>, String, java.util.Collection<String>>>>)
+        var plainUndo = (org.fxmisc.undo.UndoManager<List<org.fxmisc.richtext.model.RichTextChange<Collection<String>, String, Collection<String>>>>)
             (org.fxmisc.undo.UndoManager<?>) UndoUtils.plainTextUndoManager(codeArea);
         codeArea.setUndoManager(plainUndo);
 
@@ -77,15 +151,68 @@ public final class RichTextEditorSurface implements EditorSurface {
         int safeCaret = Math.min(document.caretOffset(), codeArea.getLength());
         codeArea.selectRange(safeAnchor, safeCaret);
 
-        applyFontSize(preferences.fontSize());
+        this.guideCanvas = new EditorGuideCanvas(codeArea, scrollPane, preferences);
+        this.stickyScrollHeader = new StickyScrollHeader(preferences, this::jumpToZeroBasedLine);
+        this.minimap = new CodeMinimap(codeArea, scrollPane, preferences);
+
+        StackPane editorLayer = new StackPane(scrollPane, guideCanvas) {
+            @Override
+            protected void layoutChildren() {
+                super.layoutChildren();
+                guideCanvas.resizeAndRedraw(getWidth(), getHeight());
+            }
+        };
+        rootPane.setTop(stickyScrollHeader);
+        rootPane.setCenter(editorLayer);
+        rootPane.setRight(minimap);
+
+        applyFontAndSpacingStyle();
         codeArea.setWrapText(preferences.isWordWrap());
 
-        preferences.fontSizeProperty().addListener((obs, o, n) -> applyFontSize(n.doubleValue()));
-        preferences.wordWrapProperty().addListener((obs, o, n) -> codeArea.setWrapText(n));
+        bindPreferenceListeners();
+        bindDocumentAndViewportListeners(onStateChanged, onFocusLost);
 
+        this.documentSyncListener = event -> {
+            if (event.source() == this) {
+                return;
+            }
+            Platform.runLater(() -> syncFromSharedDocument(event.text()));
+        };
+        document.addTextSyncListener(documentSyncListener);
+
+        installEditingKeyHandlers();
+        installContextMenu(commandRegistry);
+
+        scheduleSyntaxAnalysis(true);
+    }
+
+    private void bindPreferenceListeners() {
+        preferences.fontFamilyProperty().addListener((obs, o, n) -> applyFontAndSpacingStyle());
+        preferences.fontSizeProperty().addListener((obs, o, n) -> applyFontAndSpacingStyle());
+        preferences.lineSpacingProperty().addListener((obs, o, n) -> applyFontAndSpacingStyle());
+        preferences.wordWrapProperty().addListener((obs, o, n) -> codeArea.setWrapText(n));
+        preferences.highlightCurrentLineProperty().addListener((obs, o, n) -> applyCurrentLineHighlightClass(n));
+        preferences.showLineNumbersProperty().addListener((obs, o, n) -> rebuildGutter());
+        preferences.relativeLineNumbersProperty().addListener((obs, o, n) -> rebuildGutter());
+        preferences.codeFoldingEnabledProperty().addListener((obs, o, n) -> {
+            if (!Boolean.TRUE.equals(n)) {
+                unfoldAll();
+            }
+            rebuildGutter();
+        });
+        preferences.bracketMatchingEnabledProperty().addListener((obs, o, n) -> applyMergedSpans());
+        preferences.bracketColorizationEnabledProperty().addListener((obs, o, n) -> applyMergedSpans());
+        preferences.whitespaceModeProperty().addListener((obs, o, n) -> applyMergedSpans());
+        preferences.stickyScrollEnabledProperty().addListener((obs, o, n) -> updateStickyScrollHeader());
+    }
+
+    private void bindDocumentAndViewportListeners(Runnable onStateChanged, Runnable onFocusLost) {
         codeArea.textProperty().addListener((obs, oldText, newText) -> {
-            document.updateText(newText);
+            if (!applyingExternalSync) {
+                document.updateText(newText, this);
+            }
             expandLevel = 0;
+            scheduleSyntaxAnalysis(false);
             if (onStateChanged != null) {
                 onStateChanged.run();
             }
@@ -101,9 +228,21 @@ public final class RichTextEditorSurface implements EditorSurface {
 
         codeArea.caretPositionProperty().addListener((obs, oldPos, newPos) -> {
             document.updateSelection(codeArea.getAnchor(), codeArea.getCaretPosition());
+            if (preferences.isBracketMatchingEnabled()) {
+                applyMergedSpans();
+            }
+            if (preferences.isRelativeLineNumbers()) {
+                rebuildGutter();
+            }
+            guideCanvas.redraw();
             if (onStateChanged != null) {
                 onStateChanged.run();
             }
+        });
+
+        scrollPane.estimatedScrollYProperty().addListener((obs, o, n) -> {
+            updateStickyScrollHeader();
+            guideCanvas.redraw();
         });
 
         codeArea.getUndoManager().undoAvailableProperty().addListener((obs, o, n) -> {
@@ -124,21 +263,30 @@ public final class RichTextEditorSurface implements EditorSurface {
                 onFocusLost.run();
             }
         });
-
-        installEditingKeyHandlers();
-        installContextMenu(commandRegistry);
     }
 
     public DocumentModel document() {
         return document;
     }
 
-    public VirtualizedScrollPane<CodeArea> viewNode() {
-        return scrollPane;
+    public BorderPane viewNode() {
+        return rootPane;
     }
 
     public CodeArea codeArea() {
         return codeArea;
+    }
+
+    public LanguageDefinition activeLanguage() {
+        return activeLanguage;
+    }
+
+    public void refreshLanguageDetection() {
+        LanguageDefinition updated = document.resolveLanguage(languageDetector);
+        if (!Objects.equals(updated.id(), activeLanguage.id())) {
+            this.activeLanguage = updated;
+        }
+        scheduleSyntaxAnalysis(true);
     }
 
     public boolean isEditorFocused() {
@@ -157,6 +305,196 @@ public final class RichTextEditorSurface implements EditorSurface {
         return codeArea.getSelection().getLength();
     }
 
+    public void dispose() {
+        document.removeTextSyncListener(documentSyncListener);
+        highlightVersion.incrementAndGet();
+    }
+
+    private void syncFromSharedDocument(String newText) {
+        if (Objects.equals(codeArea.getText(), newText)) {
+            return;
+        }
+        applyingExternalSync = true;
+        try {
+            int caret = Math.max(0, Math.min(codeArea.getCaretPosition(), newText.length()));
+            codeArea.replaceText(newText);
+            codeArea.moveTo(caret);
+            scheduleSyntaxAnalysis(true);
+        } finally {
+            applyingExternalSync = false;
+        }
+    }
+
+    private void scheduleSyntaxAnalysis(boolean immediateIfSmall) {
+        String textSnapshot = codeArea.getText();
+        LanguageDefinition lang = document.resolveLanguage(languageDetector);
+        this.activeLanguage = lang;
+        long version = highlightVersion.incrementAndGet();
+
+        if (immediateIfSmall && textSnapshot.length() <= 60_000) {
+            List<SyntaxTokenSpan> spans = highlightingService.highlightSynchronous(lang, textSnapshot);
+            applyAnalysisResult(version, textSnapshot, lang, spans);
+            return;
+        }
+
+        highlightingService.highlightAsync(lang, textSnapshot, version, highlightVersion)
+            .thenAccept(result -> Platform.runLater(() -> {
+                if (highlightVersion.get() != result.version()) {
+                    return;
+                }
+                applyAnalysisResult(result.version(), textSnapshot, lang, result.spans());
+            }));
+    }
+
+    private void applyAnalysisResult(
+        long version,
+        String textSnapshot,
+        LanguageDefinition lang,
+        List<SyntaxTokenSpan> spans
+    ) {
+        if (highlightVersion.get() != version || !Objects.equals(codeArea.getText(), textSnapshot)) {
+            return;
+        }
+        this.latestSyntaxSpans = spans;
+        this.latestFoldRegions = FoldingEngine.computeFoldRegions(textSnapshot, lang, spans);
+        Map<Integer, FoldingEngine.FoldRegion> byStart = new HashMap<>();
+        for (FoldingEngine.FoldRegion region : latestFoldRegions) {
+            byStart.put(region.startLine(), region);
+        }
+        this.foldByStartLine = byStart;
+
+        applyMergedSpans();
+        minimap.updateContent(textSnapshot, spans);
+        updateStickyScrollHeader();
+        guideCanvas.redraw();
+        rebuildGutter();
+    }
+
+    private void applyMergedSpans() {
+        String text = codeArea.getText();
+        int length = text.length();
+        if (length == 0) {
+            return;
+        }
+        BracketMatcher.MatchResult bracketMatch = preferences.isBracketMatchingEnabled()
+            ? BracketMatcher.findMatchAtCaret(text, codeArea.getCaretPosition(), activeLanguage, latestSyntaxSpans)
+            : BracketMatcher.MatchResult.NONE;
+
+        List<BracketMatcher.ColoredBracket> bracketColors = List.of();
+        if (preferences.isBracketColorizationEnabled()) {
+            int start = Math.max(0, codeArea.getCaretPosition() - 4000);
+            int end = Math.min(length, codeArea.getCaretPosition() + 4000);
+            bracketColors = BracketMatcher.colorizeRange(text, start, end, activeLanguage, latestSyntaxSpans);
+        }
+
+        boolean highlightTrailing = preferences.whitespaceMode() == EditorPreferences.WhitespaceMode.TRAILING
+            || preferences.whitespaceMode() == EditorPreferences.WhitespaceMode.ALL;
+
+        StyleSpans<Collection<String>> merged = StyleSpanMerger.buildMergedSpans(
+            length,
+            text,
+            latestSyntaxSpans,
+            bracketMatch,
+            bracketColors,
+            highlightTrailing,
+            activeSearchMatches,
+            activeSearchIndex
+        );
+        codeArea.setStyleSpans(0, merged);
+    }
+
+    private Node buildGutterRow(int paragraphIndex) {
+        HBox row = new HBox(4);
+        row.setAlignment(Pos.CENTER_RIGHT);
+        row.getStyleClass().add("editor-gutter-row");
+
+        Label lineNumLabel = new Label();
+        lineNumLabel.getStyleClass().add("editor-gutter-lineno");
+        if (!preferences.isShowLineNumbers()) {
+            lineNumLabel.setVisible(false);
+            lineNumLabel.setManaged(false);
+        } else {
+            int activePar = codeArea.getCurrentParagraph();
+            int displayNumber = (preferences.isRelativeLineNumbers() && paragraphIndex != activePar)
+                ? Math.abs(paragraphIndex - activePar)
+                : (paragraphIndex + 1);
+            int digits = Math.max(3, String.valueOf(Math.max(1, codeArea.getParagraphs().size())).length());
+            lineNumLabel.setText(String.format("%" + digits + "d", displayNumber));
+            if (paragraphIndex == activePar) {
+                lineNumLabel.getStyleClass().add("editor-gutter-lineno-active");
+            }
+        }
+
+        Button foldBtn = new Button();
+        foldBtn.getStyleClass().add("editor-fold-toggle");
+        foldBtn.setFocusTraversable(false);
+        foldBtn.setMinWidth(14);
+        foldBtn.setPrefWidth(14);
+        foldBtn.setMaxWidth(14);
+
+        FoldingEngine.FoldRegion region = preferences.isCodeFoldingEnabled()
+            ? foldByStartLine.get(paragraphIndex)
+            : null;
+        if (region != null) {
+            boolean folded = isRegionFolded(region);
+            foldBtn.setGraphic(new FontIcon(folded ? Codicons.CHEVRON_RIGHT : Codicons.CHEVRON_DOWN));
+            if (folded) {
+                foldBtn.getStyleClass().add("editor-fold-toggle-collapsed");
+            }
+            foldBtn.setOnAction(e -> {
+                toggleFoldRegion(region);
+                codeArea.requestFocus();
+            });
+        } else {
+            foldBtn.setMouseTransparent(true);
+            foldBtn.setVisible(false);
+        }
+
+        row.getChildren().addAll(lineNumLabel, foldBtn);
+        return row;
+    }
+
+    private void rebuildGutter() {
+        codeArea.setParagraphGraphicFactory(this::buildGutterRow);
+    }
+
+    private boolean isRegionFolded(FoldingEngine.FoldRegion region) {
+        int nextLine = region.startLine() + 1;
+        return nextLine < codeArea.getParagraphs().size() && codeArea.isFolded(nextLine);
+    }
+
+    private void toggleFoldRegion(FoldingEngine.FoldRegion region) {
+        if (region == null) {
+            return;
+        }
+        int start = region.startLine();
+        int end = Math.min(region.endLine(), codeArea.getParagraphs().size() - 1);
+        if (end <= start) {
+            return;
+        }
+        if (isRegionFolded(region)) {
+            codeArea.unfoldParagraphs(start);
+        } else {
+            codeArea.foldParagraphs(start, end);
+        }
+        rebuildGutter();
+        guideCanvas.redraw();
+        minimap.redraw();
+    }
+
+    private void updateStickyScrollHeader() {
+        if (!preferences.isStickyScrollEnabled() || codeArea.getVisibleParagraphs().isEmpty()) {
+            stickyScrollHeader.hide();
+            return;
+        }
+        int topVisible = codeArea.visibleParToAllParIndex(0);
+        stickyScrollHeader.update(codeArea.getText(), topVisible, activeLanguage);
+    }
+
+    private void jumpToZeroBasedLine(int lineIndex) {
+        goToLine(lineIndex + 1, 1);
+    }
+
     private void installEditingKeyHandlers() {
         codeArea.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
             if (event.getCode() == KeyCode.TAB && !event.isControlDown() && !event.isAltDown()) {
@@ -168,18 +506,92 @@ public final class RichTextEditorSurface implements EditorSurface {
                 event.consume();
                 return;
             }
-            if (event.getCode() == KeyCode.ENTER && !event.isControlDown() && !event.isAltDown() && !event.isShiftDown()) {
-                String indent = TextEditOperations.computeAutoIndentForNewline(
+            if (event.getCode() == KeyCode.BACK_SPACE && !event.isControlDown() && !event.isAltDown() && !event.isShiftDown()) {
+                var sel = codeArea.getSelection();
+                var action = AutoClosingEditHelper.handleBackspacePairDelete(
                     codeArea.getText(),
-                    codeArea.getSelection().getStart(),
-                    preferences.tabWidth(),
-                    preferences.isInsertSpaces()
+                    sel.getStart(),
+                    sel.getEnd(),
+                    activeLanguage,
+                    preferences.isAutoCloseBracketsEnabled()
                 );
-                codeArea.replaceSelection("\n" + indent);
+                if (action.handled()) {
+                    codeArea.replaceText(action.replaceStart(), action.replaceEnd(), action.replacement());
+                    codeArea.selectRange(action.newSelectionStart(), action.newSelectionEnd());
+                    codeArea.requestFollowCaret();
+                    event.consume();
+                    return;
+                }
+            }
+            if (event.getCode() == KeyCode.ENTER && !event.isControlDown() && !event.isAltDown() && !event.isShiftDown()) {
+                if (!preferences.isAutoIndentEnabled()) {
+                    return;
+                }
+                String text = codeArea.getText();
+                int caret = codeArea.getSelection().getStart();
+                var increaseSuffixes = activeLanguage.languageConfiguration().indentIncreaseSuffixes();
+                String baseIndent = TextEditOperations.computeAutoIndentForNewline(
+                    text,
+                    caret,
+                    preferences.tabWidth(),
+                    preferences.isInsertSpaces(),
+                    increaseSuffixes
+                );
+                if (preferences.isAutoCloseBracketsEnabled()
+                    && AutoClosingEditHelper.isBetweenOpeningAndClosingBrace(text, caret, activeLanguage)
+                    && codeArea.getSelection().getLength() == 0) {
+                    String unit = preferences.isInsertSpaces() ? " ".repeat(Math.max(1, preferences.tabWidth())) : "\t";
+                    String closingIndent = leadingSpacesOnCurrentLine(text, caret);
+                    String innerIndent = closingIndent + unit;
+                    String insert = "\n" + innerIndent + "\n" + closingIndent;
+                    codeArea.replaceSelection(insert);
+                    codeArea.moveTo(caret + 1 + innerIndent.length());
+                    codeArea.requestFollowCaret();
+                    event.consume();
+                    return;
+                }
+                codeArea.replaceSelection("\n" + baseIndent);
                 codeArea.requestFollowCaret();
                 event.consume();
             }
         });
+
+        codeArea.addEventFilter(KeyEvent.KEY_TYPED, event -> {
+            if (event.isControlDown() || event.isAltDown() || event.isMetaDown()) {
+                return;
+            }
+            String ch = event.getCharacter();
+            if (ch == null || ch.length() != 1) {
+                return;
+            }
+            var sel = codeArea.getSelection();
+            var action = AutoClosingEditHelper.handleTypedCharacter(
+                codeArea.getText(),
+                sel.getStart(),
+                sel.getEnd(),
+                ch,
+                activeLanguage,
+                latestSyntaxSpans,
+                preferences.isAutoCloseBracketsEnabled()
+            );
+            if (action.handled()) {
+                if (!action.replacement().isEmpty() || action.replaceEnd() > action.replaceStart()) {
+                    codeArea.replaceText(action.replaceStart(), action.replaceEnd(), action.replacement());
+                }
+                codeArea.selectRange(action.newSelectionStart(), action.newSelectionEnd());
+                codeArea.requestFollowCaret();
+                event.consume();
+            }
+        });
+    }
+
+    private static String leadingSpacesOnCurrentLine(String text, int caret) {
+        int start = TextEditOperations.lineStart(text, caret);
+        int i = start;
+        while (i < text.length() && (text.charAt(i) == ' ' || text.charAt(i) == '\t')) {
+            i++;
+        }
+        return text.substring(start, i);
     }
 
     private void installContextMenu(CommandRegistry registry) {
@@ -204,6 +616,10 @@ public final class RichTextEditorSurface implements EditorSurface {
         selectAllItem.disableProperty().bind(Bindings.createBooleanBinding(
             () -> codeArea.getLength() == 0, codeArea.lengthProperty()));
 
+        MenuItem lineCommentItem = menuItem("Toggle Line Comment", Codicons.COMMENT, () -> registry.execute(StudioCommands.TOGGLE_LINE_COMMENT));
+        MenuItem blockCommentItem = menuItem("Toggle Block Comment", Codicons.COMMENT_DISCUSSION, () -> registry.execute(StudioCommands.TOGGLE_BLOCK_COMMENT));
+        MenuItem snippetItem = menuItem("Insert Snippet...", Codicons.SYMBOL_SNIPPET, () -> registry.execute(StudioCommands.INSERT_SNIPPET));
+        MenuItem jumpBracketItem = menuItem("Jump to Matching Bracket", Codicons.CODE, () -> registry.execute(StudioCommands.JUMP_TO_BRACKET));
         MenuItem findItem = menuItem("Find", Codicons.SEARCH, () -> registry.execute(StudioCommands.FIND));
         MenuItem replaceItem = menuItem("Replace", Codicons.REPLACE, () -> registry.execute(StudioCommands.REPLACE));
         MenuItem goToLineItem = menuItem("Go to Line...", Codicons.ARROW_RIGHT, () -> registry.execute(StudioCommands.GO_TO_LINE));
@@ -212,22 +628,16 @@ public final class RichTextEditorSurface implements EditorSurface {
         menu.setOnShowing(e -> {
             Clipboard clipboard = Clipboard.getSystemClipboard();
             pasteItem.setDisable(!clipboard.hasString() || clipboard.getString() == null || clipboard.getString().isEmpty());
+            blockCommentItem.setDisable(!activeLanguage.commentConfiguration().supportsBlockComment());
+            lineCommentItem.setDisable(!activeLanguage.commentConfiguration().supportsLineComment());
         });
 
         menu.getItems().addAll(
-            undoItem,
-            redoItem,
-            new SeparatorMenuItem(),
-            cutItem,
-            copyItem,
-            pasteItem,
-            new SeparatorMenuItem(),
-            selectAllItem,
-            new SeparatorMenuItem(),
-            findItem,
-            replaceItem,
-            goToLineItem,
-            new SeparatorMenuItem(),
+            undoItem, redoItem, new SeparatorMenuItem(),
+            cutItem, copyItem, pasteItem, new SeparatorMenuItem(),
+            selectAllItem, new SeparatorMenuItem(),
+            lineCommentItem, blockCommentItem, snippetItem, jumpBracketItem, new SeparatorMenuItem(),
+            findItem, replaceItem, goToLineItem, new SeparatorMenuItem(),
             wordWrapItem
         );
 
@@ -369,6 +779,31 @@ public final class RichTextEditorSurface implements EditorSurface {
     }
 
     @Override
+    public void deleteCurrentLine() {
+        var sel = codeArea.getSelection();
+        var result = TextEditOperations.deleteLines(codeArea.getText(), sel.getStart(), sel.getEnd());
+        applyWholeTextOperation(result);
+    }
+
+    @Override
+    public void insertLineAbove() {
+        var result = TextEditOperations.insertLineAbove(codeArea.getText(), codeArea.getCaretPosition());
+        applyWholeTextOperation(result);
+    }
+
+    @Override
+    public void insertLineBelow() {
+        var result = TextEditOperations.insertLineBelow(
+            codeArea.getText(),
+            codeArea.getCaretPosition(),
+            preferences.tabWidth(),
+            preferences.isInsertSpaces(),
+            activeLanguage.languageConfiguration().indentIncreaseSuffixes()
+        );
+        applyWholeTextOperation(result);
+    }
+
+    @Override
     public void expandSelection() {
         var sel = codeArea.getSelection();
         String text = codeArea.getText();
@@ -418,9 +853,9 @@ public final class RichTextEditorSurface implements EditorSurface {
 
     @Override
     public void toggleLineComment() {
-        String prefix = document.languageMode().lineCommentPrefix();
-        if (prefix == null) {
-            prefix = "//";
+        String prefix = activeLanguage.commentConfiguration().lineCommentPrefix();
+        if (prefix == null || prefix.isBlank()) {
+            return;
         }
         var sel = codeArea.getSelection();
         var result = TextEditOperations.toggleLineComment(
@@ -430,6 +865,147 @@ public final class RichTextEditorSurface implements EditorSurface {
             prefix
         );
         applyWholeTextOperation(result);
+    }
+
+    @Override
+    public void toggleBlockComment() {
+        var comments = activeLanguage.commentConfiguration();
+        if (!comments.supportsBlockComment()) {
+            return;
+        }
+        var sel = codeArea.getSelection();
+        var result = TextEditOperations.toggleBlockComment(
+            codeArea.getText(),
+            sel.getStart(),
+            sel.getEnd(),
+            comments.blockCommentStart(),
+            comments.blockCommentEnd()
+        );
+        applyWholeTextOperation(result);
+    }
+
+    @Override
+    public void trimTrailingWhitespace() {
+        var result = TextEditOperations.trimTrailingWhitespace(codeArea.getText(), codeArea.getCaretPosition());
+        applyWholeTextOperation(result);
+    }
+
+    @Override
+    public void convertIndentationToSpaces() {
+        var result = TextEditOperations.convertIndentationToSpaces(codeArea.getText(), preferences.tabWidth());
+        applyWholeTextOperation(result);
+    }
+
+    @Override
+    public void convertIndentationToTabs() {
+        var result = TextEditOperations.convertIndentationToTabs(codeArea.getText(), preferences.tabWidth());
+        applyWholeTextOperation(result);
+    }
+
+    @Override
+    public void jumpToMatchingBracket() {
+        var target = BracketMatcher.jumpTargetForCaret(
+            codeArea.getText(),
+            codeArea.getCaretPosition(),
+            activeLanguage,
+            latestSyntaxSpans
+        );
+        if (target.isPresent()) {
+            codeArea.moveTo(target.getAsInt());
+            codeArea.requestFollowCaret();
+        }
+    }
+
+    @Override
+    public void foldCurrentBlock() {
+        if (!preferences.isCodeFoldingEnabled() || codeArea.getWidth() <= 0) {
+            return;
+        }
+        int caretLine = codeArea.getCurrentParagraph();
+        findEnclosingRegion(caretLine).ifPresent(region -> {
+            int end = Math.min(region.endLine(), codeArea.getParagraphs().size() - 1);
+            if (end > region.startLine()) {
+                codeArea.foldParagraphs(region.startLine(), end);
+                rebuildGutter();
+                guideCanvas.redraw();
+                minimap.redraw();
+            }
+        });
+    }
+
+    @Override
+    public void unfoldCurrentBlock() {
+        if (codeArea.getWidth() <= 0) {
+            return;
+        }
+        int caretLine = codeArea.getCurrentParagraph();
+        findEnclosingRegion(caretLine).ifPresent(region -> {
+            codeArea.unfoldParagraphs(region.startLine());
+            rebuildGutter();
+            guideCanvas.redraw();
+            minimap.redraw();
+        });
+    }
+
+    @Override
+    public void foldAll() {
+        if (!preferences.isCodeFoldingEnabled() || codeArea.getWidth() <= 0) {
+            return;
+        }
+        int maxPar = codeArea.getParagraphs().size() - 1;
+        for (FoldingEngine.FoldRegion region : latestFoldRegions) {
+            int end = Math.min(region.endLine(), maxPar);
+            if (end > region.startLine()) {
+                codeArea.foldParagraphs(region.startLine(), end);
+            }
+        }
+        rebuildGutter();
+        guideCanvas.redraw();
+        minimap.redraw();
+    }
+
+    @Override
+    public void unfoldAll() {
+        for (FoldingEngine.FoldRegion region : latestFoldRegions) {
+            if (region.startLine() < codeArea.getParagraphs().size()) {
+                codeArea.unfoldParagraphs(region.startLine());
+            }
+        }
+        rebuildGutter();
+        guideCanvas.redraw();
+        minimap.redraw();
+    }
+
+    private Optional<FoldingEngine.FoldRegion> findEnclosingRegion(int lineIndex) {
+        FoldingEngine.FoldRegion best = null;
+        for (FoldingEngine.FoldRegion r : latestFoldRegions) {
+            if (lineIndex >= r.startLine() && lineIndex <= r.endLine()) {
+                if (best == null || r.startLine() >= best.startLine()) {
+                    best = r;
+                }
+            }
+        }
+        return Optional.ofNullable(best);
+    }
+
+    public void insertSnippet(CodeSnippet snippet) {
+        if (snippet == null) {
+            return;
+        }
+        String text = codeArea.getText();
+        int selStart = codeArea.getSelection().getStart();
+        int selEnd = codeArea.getSelection().getEnd();
+        String lineIndent = leadingSpacesOnCurrentLine(text, selStart);
+        SnippetRegistry.ExpandedSnippet expanded = snippetRegistry.expand(snippet, lineIndent);
+
+        codeArea.getUndoManager().preventMerge();
+        codeArea.replaceText(selStart, selEnd, expanded.text());
+        int absStart = Math.min(selStart + expanded.selectionStartOffset(), codeArea.getLength());
+        int absEnd = Math.min(selStart + expanded.selectionEndOffset(), codeArea.getLength());
+        codeArea.selectRange(absStart, absEnd);
+        codeArea.requestFollowCaret();
+        codeArea.getUndoManager().preventMerge();
+        codeArea.requestFocus();
     }
 
     private void applyWholeTextOperation(TextEditOperations.TextChangeResult result) {
@@ -463,15 +1039,34 @@ public final class RichTextEditorSurface implements EditorSurface {
 
     @Override
     public void setEditorFontSize(double fontSize) {
-        applyFontSize(fontSize);
+        preferences.setFontSize(fontSize);
+        applyFontAndSpacingStyle();
     }
 
-    private void applyFontSize(double fontSize) {
-        codeArea.setStyle("-fx-font-size: " + fontSize + "px;");
+    private void applyCurrentLineHighlightClass(boolean enabled) {
+        codeArea.getStyleClass().remove("caret-line-highlight");
+        if (enabled) {
+            codeArea.getStyleClass().add("caret-line-highlight");
+        }
+    }
+
+    private void applyFontAndSpacingStyle() {
+        String family = preferences.fontFamily().replace("\"", "");
+        double size = preferences.fontSize();
+        codeArea.setStyle(
+            "-fx-font-family: \"" + family + "\", \"JetBrains Mono\", \"Consolas\", \"Monospaced\";"
+                + " -fx-font-size: " + size + "px;"
+        );
+        guideCanvas.recomputeFontMetrics();
+        guideCanvas.redraw();
     }
 
     @Override
     public void goToLine(int oneBasedLine, int oneBasedColumn) {
+        int zeroLine = Math.max(0, Math.min(oneBasedLine - 1, codeArea.getParagraphs().size() - 1));
+        if (codeArea.isFolded(zeroLine)) {
+            unfoldAll();
+        }
         int targetOffset = TextEditOperations.offsetForLineColumn(
             codeArea.getText(), oneBasedLine, oneBasedColumn);
         codeArea.moveTo(targetOffset);
@@ -498,36 +1093,17 @@ public final class RichTextEditorSurface implements EditorSurface {
 
     @Override
     public void highlightSearchMatches(List<SearchEngine.SearchMatch> matches, int activeIndex) {
-        int length = codeArea.getLength();
-        if (length == 0 || matches == null || matches.isEmpty()) {
-            clearSearchHighlights();
-            return;
-        }
-        StyleSpansBuilder<Collection<String>> builder = new StyleSpansBuilder<>();
-        int cursor = 0;
-        for (int i = 0; i < matches.size(); i++) {
-            SearchEngine.SearchMatch match = matches.get(i);
-            int start = Math.max(cursor, Math.min(match.start(), length));
-            int end = Math.max(start, Math.min(match.end(), length));
-            if (start > cursor) {
-                builder.add(Collections.emptyList(), start - cursor);
-            }
-            if (end > start) {
-                String styleClass = (i == activeIndex) ? "search-match-active" : "search-match";
-                builder.add(Collections.singleton(styleClass), end - start);
-            }
-            cursor = end;
-        }
-        if (cursor < length) {
-            builder.add(Collections.emptyList(), length - cursor);
-        }
-        codeArea.setStyleSpans(0, builder.create());
+        this.activeSearchMatches = matches != null ? List.copyOf(matches) : List.of();
+        this.activeSearchIndex = activeIndex;
+        applyMergedSpans();
     }
 
     @Override
     public void clearSearchHighlights() {
-        if (codeArea.getLength() > 0) {
-            codeArea.setStyle(0, codeArea.getLength(), Collections.emptyList());
+        if (!activeSearchMatches.isEmpty()) {
+            this.activeSearchMatches = List.of();
+            this.activeSearchIndex = -1;
+            applyMergedSpans();
         }
     }
 
@@ -554,6 +1130,23 @@ public final class RichTextEditorSurface implements EditorSurface {
     @Override
     public void requestEditorFocus() {
         Platform.runLater(codeArea::requestFocus);
+    }
+
+    @Override
+    public void reloadExternalContent(String newText) {
+        String safeText = newText != null ? newText : "";
+        int previousCaret = Math.max(0, Math.min(codeArea.getCaretPosition(), safeText.length()));
+        applyingExternalSync = true;
+        try {
+            codeArea.replaceText(safeText);
+            codeArea.getUndoManager().forgetHistory();
+            codeArea.getUndoManager().mark();
+            codeArea.moveTo(previousCaret);
+            codeArea.requestFollowCaret();
+            scheduleSyntaxAnalysis(true);
+        } finally {
+            applyingExternalSync = false;
+        }
     }
 
     public void markSavedSnapshot() {

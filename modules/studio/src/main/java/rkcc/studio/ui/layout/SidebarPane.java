@@ -46,6 +46,14 @@ public final class SidebarPane extends VBox {
     private final Runnable onCollapse;
 
     private ActivityRail.Section currentSection = ActivityRail.Section.EXPLORER;
+    private String extensionsSummaryText =
+        "Discover local VS Code extensions read-only, import JSON inventories, or inspect .vsix packages.";
+    private final ScrollPane scroll;
+    private final VBox explorerOpenEditorsBox = new VBox(2);
+    private final VBox explorerSectionBox = new VBox(6);
+    private final VBox searchSectionBox = new VBox(8);
+    private ExplorerTreeView explorerTreeView;
+    private WorkspaceSearchPane workspaceSearchPane;
 
     public SidebarPane(
         WorkspaceService workspaceService,
@@ -84,22 +92,91 @@ public final class SidebarPane extends VBox {
 
         bodyContainer.getStyleClass().add("sidebar-body");
 
-        ScrollPane scroll = new ScrollPane(bodyContainer);
+        this.scroll = new ScrollPane(bodyContainer);
         scroll.getStyleClass().add("sidebar-scroll");
         scroll.setFitToWidth(true);
         VBox.setVgrow(scroll, Priority.ALWAYS);
+
+        explorerSectionBox.getStyleClass().add("explorer-pane");
+        VBox.setVgrow(explorerSectionBox, Priority.ALWAYS);
+        searchSectionBox.setPadding(new javafx.geometry.Insets(10));
+        VBox.setVgrow(searchSectionBox, Priority.ALWAYS);
 
         getChildren().addAll(header, scroll);
         showSection(ActivityRail.Section.EXPLORER);
     }
 
+    public void attachWorkspaceViews(ExplorerTreeView explorerTreeView, WorkspaceSearchPane workspaceSearchPane) {
+        this.explorerTreeView = explorerTreeView;
+        this.workspaceSearchPane = workspaceSearchPane;
+        if (workspaceSearchPane != null) {
+            VBox.setVgrow(workspaceSearchPane, Priority.ALWAYS);
+            searchSectionBox.getChildren().setAll(workspaceSearchPane);
+        }
+        rebuildExplorerSectionLayout();
+        showSection(currentSection);
+    }
+
+    public Optional<ExplorerTreeView> explorerTreeView() {
+        return Optional.ofNullable(explorerTreeView);
+    }
+
+    public void refreshExplorer() {
+        if (explorerTreeView != null) {
+            explorerTreeView.refreshTree();
+        }
+    }
+
+    public void revealInExplorer(Path path) {
+        if (explorerTreeView != null && path != null) {
+            explorerTreeView.revealPath(path);
+        }
+    }
+
+    public void focusWorkspaceSearch() {
+        if (workspaceSearchPane != null) {
+            workspaceSearchPane.focusSearchInput();
+        }
+    }
+
     public void showSection(ActivityRail.Section section) {
         this.currentSection = Objects.requireNonNull(section, "section must not be null");
         titleLabel.setText(section.label().toUpperCase());
+        if (currentSection == ActivityRail.Section.EXPLORER && explorerTreeView != null) {
+            getChildren().set(1, explorerSectionBox);
+        } else if (currentSection == ActivityRail.Section.SEARCH && workspaceSearchPane != null) {
+            getChildren().set(1, searchSectionBox);
+        } else {
+            getChildren().set(1, scroll);
+        }
         refresh();
     }
 
+    private void rebuildExplorerSectionLayout() {
+        explorerSectionBox.getChildren().clear();
+        VBox openHeaderBox = new VBox(4);
+        openHeaderBox.setPadding(new javafx.geometry.Insets(8, 10, 4, 12));
+        Label openEditorsHeading = new Label("OPEN EDITORS");
+        openEditorsHeading.getStyleClass().add("sidebar-section-label");
+        openHeaderBox.getChildren().addAll(openEditorsHeading, explorerOpenEditorsBox);
+        explorerSectionBox.getChildren().add(openHeaderBox);
+        if (explorerTreeView != null) {
+            VBox.setVgrow(explorerTreeView, Priority.ALWAYS);
+            explorerSectionBox.getChildren().add(explorerTreeView);
+        }
+        refreshOpenEditorsList();
+    }
+
     public void refresh() {
+        if (currentSection == ActivityRail.Section.EXPLORER && explorerTreeView != null) {
+            refreshOpenEditorsList();
+            Path activePath = documentManager.activeDocument().map(DocumentModel::filePath).orElse(null);
+            explorerTreeView.setActiveFile(activePath);
+            return;
+        }
+        if (currentSection == ActivityRail.Section.SEARCH && workspaceSearchPane != null) {
+            return;
+        }
         bodyContainer.getChildren().clear();
         switch (currentSection) {
             case EXPLORER -> renderExplorer();
@@ -133,6 +210,30 @@ public final class SidebarPane extends VBox {
                 null
             );
             case SETTINGS -> renderSettingsSidebar();
+        }
+    }
+
+    private void refreshOpenEditorsList() {
+        explorerOpenEditorsBox.getChildren().clear();
+        List<DocumentModel> docs = documentManager.openDocuments();
+        if (docs.isEmpty()) {
+            Label emptyDocs = new Label("No open documents");
+            emptyDocs.getStyleClass().add("empty-state-body");
+            explorerOpenEditorsBox.getChildren().add(emptyDocs);
+            return;
+        }
+        for (DocumentModel doc : docs) {
+            boolean active = documentManager.activeDocument().map(doc::equals).orElse(false);
+            Button btn = new Button(doc.displayName() + (doc.isDirty() ? " ●" : ""));
+            btn.setMnemonicParsing(false);
+            btn.setMaxWidth(Double.MAX_VALUE);
+            FontIcon icon = doc.filePath() != null
+                ? rkcc.studio.ui.components.FileIconProvider.forFilePath(doc.filePath())
+                : new FontIcon(Codicons.FILE_CODE);
+            btn.setGraphic(icon);
+            btn.getStyleClass().addAll("sidebar-item-button", active ? "sidebar-item-active" : "sidebar-item-idle");
+            btn.setOnAction(e -> onSelectDocument.accept(doc));
+            explorerOpenEditorsBox.getChildren().add(btn);
         }
     }
 
@@ -212,23 +313,53 @@ public final class SidebarPane extends VBox {
         }
     }
 
+    public void setExtensionsSummaryText(String summaryText) {
+        this.extensionsSummaryText = (summaryText == null || summaryText.isBlank())
+            ? "Discover local VS Code extensions read-only, import JSON inventories, or inspect .vsix packages."
+            : summaryText;
+        if (currentSection == ActivityRail.Section.EXTENSIONS) {
+            showSection(ActivityRail.Section.EXTENSIONS);
+        }
+    }
+
     private void renderExtensionsSidebar() {
-        Label info = new Label(
-            "No installed extensions yet. Marketplace browsing & VSIX host runtime arrive in Milestone 05.");
+        Label info = new Label(extensionsSummaryText);
         info.getStyleClass().add("empty-state-body");
         info.setWrapText(true);
 
+        Button discoverBtn = new Button("Discover Local Extensions");
+        discoverBtn.getStyleClass().add("primary-button");
+        discoverBtn.setMaxWidth(Double.MAX_VALUE);
+        discoverBtn.setOnAction(e -> commandRegistry.execute(StudioCommands.EXTENSIONS_DISCOVER));
+
         Button hubBtn = new Button("Open Extensions Hub");
-        hubBtn.getStyleClass().add("primary-button");
+        hubBtn.getStyleClass().add("secondary-button");
         hubBtn.setMaxWidth(Double.MAX_VALUE);
         hubBtn.setOnAction(e -> commandRegistry.execute(StudioCommands.OPEN_EXTENSIONS));
 
-        Button vsixBtn = new Button("Install from VSIX...");
-        vsixBtn.getStyleClass().add("header-action-button");
+        Button importBtn = new Button("Import Inventory JSON...");
+        importBtn.getStyleClass().add("secondary-button");
+        importBtn.setMaxWidth(Double.MAX_VALUE);
+        importBtn.setOnAction(e -> commandRegistry.execute(StudioCommands.EXTENSIONS_IMPORT_INVENTORY));
+
+        Button vsixBtn = new Button("Inspect VSIX Package...");
+        vsixBtn.getStyleClass().add("secondary-button");
         vsixBtn.setMaxWidth(Double.MAX_VALUE);
         vsixBtn.setOnAction(e -> commandRegistry.execute(StudioCommands.EXTENSIONS_INSTALL_VSIX));
 
-        bodyContainer.getChildren().addAll(info, hubBtn, vsixBtn);
+        Button compatBtn = new Button("Compatibility Overview");
+        compatBtn.getStyleClass().add("secondary-button");
+        compatBtn.setMaxWidth(Double.MAX_VALUE);
+        compatBtn.setOnAction(e -> commandRegistry.execute(StudioCommands.EXTENSIONS_COMPATIBILITY));
+
+        Button dirBtn = new Button("Open Extensions Directory");
+        dirBtn.getStyleClass().add("secondary-button");
+        dirBtn.setMaxWidth(Double.MAX_VALUE);
+        dirBtn.setOnAction(e -> commandRegistry.execute(StudioCommands.EXTENSIONS_OPEN_DIRECTORY));
+
+        bodyContainer.getChildren().addAll(
+            info, discoverBtn, hubBtn, importBtn, vsixBtn, compatBtn, dirBtn
+        );
     }
 
     private void renderSettingsSidebar() {

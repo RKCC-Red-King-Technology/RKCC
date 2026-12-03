@@ -141,6 +141,37 @@ public final class DocumentManager {
         return openDocuments.stream().filter(DocumentModel::isDirty).toList();
     }
 
+    public List<DocumentModel> rebaseOpenDocuments(Path oldPath, Path newPath) {
+        Objects.requireNonNull(oldPath, "oldPath must not be null");
+        Objects.requireNonNull(newPath, "newPath must not be null");
+        Path normOld = oldPath.toAbsolutePath().normalize();
+        Path normNew = newPath.toAbsolutePath().normalize();
+        List<DocumentModel> updated = new ArrayList<>();
+        for (DocumentModel doc : openDocuments) {
+            Path docPath = doc.filePath();
+            if (docPath == null) {
+                continue;
+            }
+            if (docPath.equals(normOld)) {
+                doc.rebaseFilePath(normNew);
+                updated.add(doc);
+            } else if (docPath.startsWith(normOld)) {
+                Path rel = normOld.relativize(docPath);
+                doc.rebaseFilePath(normNew.resolve(rel));
+                updated.add(doc);
+            }
+        }
+        return updated;
+    }
+
+    public Optional<DocumentModel> findByPath(Path filePath) {
+        if (filePath == null) {
+            return Optional.empty();
+        }
+        Path norm = filePath.toAbsolutePath().normalize();
+        return openDocuments.stream().filter(d -> norm.equals(d.filePath())).findFirst();
+    }
+
     private String nextUntitledName() {
         while (true) {
             String candidate = "Untitled-" + untitledSequence++;

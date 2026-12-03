@@ -1,49 +1,39 @@
 package rkcc.studio.ui;
 
-import javafx.geometry.Pos;
+import javafx.geometry.Orientation;
 import javafx.scene.Node;
 import javafx.scene.control.Alert;
-import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
-import javafx.scene.control.ContextMenu;
-import javafx.scene.control.Label;
-import javafx.scene.control.MenuItem;
-import javafx.scene.control.ScrollPane;
-import javafx.scene.control.SeparatorMenuItem;
+import javafx.scene.control.SplitPane;
 import javafx.scene.layout.BorderPane;
-import javafx.scene.layout.HBox;
-import javafx.scene.layout.Priority;
-import javafx.scene.layout.Region;
-import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.Window;
-import org.kordamp.ikonli.codicons.Codicons;
-import org.kordamp.ikonli.javafx.FontIcon;
 import rkcc.studio.app.StudioMetadata;
 import rkcc.studio.commands.CommandRegistry;
-import rkcc.studio.commands.StudioCommands;
 import rkcc.studio.editor.DocumentManager;
 import rkcc.studio.editor.DocumentModel;
-import rkcc.studio.editor.LanguageMode;
+import rkcc.studio.language.HighlightingService;
+import rkcc.studio.language.LanguageDetector;
+import rkcc.studio.language.LanguageRegistry;
+import rkcc.studio.language.SnippetRegistry;
 import rkcc.studio.settings.EditorPreferences;
-import rkcc.studio.ui.components.FindReplaceBar;
-import rkcc.studio.ui.components.GoToLineBar;
+import rkcc.studio.ui.components.BreadcrumbBar;
 import rkcc.studio.ui.editor.RichTextEditorSurface;
 
-import java.util.LinkedHashMap;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 /**
- * Multi-tab workspace center host managing open documents, special hub tabs (Welcome, Extensions, Settings),
- * Find/Replace, Go to Line, and empty editor state.
+ * Multi-group workspace center host supporting horizontal & vertical split editors,
+ * shared synchronized {@link DocumentModel} views, tab/group lifecycle, and special hub tabs.
  */
-public final class EditorWorkspacePane extends BorderPane {
+public final class EditorWorkspacePane extends BorderPane implements EditorGroupPane.GroupHost {
 
     public enum SpecialViewKind {
         WELCOME,
@@ -54,23 +44,22 @@ public final class EditorWorkspacePane extends BorderPane {
     private final DocumentManager documentManager;
     private final EditorPreferences preferences;
     private final CommandRegistry commandRegistry;
+    private final LanguageDetector languageDetector;
+    private final HighlightingService highlightingService;
+    private final SnippetRegistry snippetRegistry;
     private final Runnable onStateChanged;
     private final Function<DocumentModel, Boolean> saveHandler;
     private final Runnable onAutoSaveFocusLost;
+    private final Consumer<String> onFindFeedback;
 
-    private final HBox tabStrip = new HBox(0);
-    private final ScrollPane tabScroll = new ScrollPane(tabStrip);
-    private final StackPane centerContainer = new StackPane();
-    private final FindReplaceBar findReplaceBar;
-    private final GoToLineBar goToLineBar = new GoToLineBar();
-    private final VBox emptyStatePane;
-
-    private final Map<UUID, RichTextEditorSurface> surfacesByDocId = new LinkedHashMap<>();
+    private final SplitPane groupsSplitPane = new SplitPane();
+    private final VBox topContainer = new VBox();
+    private final List<EditorGroupPane> groups = new ArrayList<>();
+    private EditorGroupPane activeGroup;
 
     private WelcomeView welcomeView;
     private Node extensionsView;
     private Node settingsView;
-    private SpecialViewKind activeSpecialView = SpecialViewKind.WELCOME;
 
     public EditorWorkspacePane(
         DocumentManager documentManager,
@@ -79,345 +68,447 @@ public final class EditorWorkspacePane extends BorderPane {
         Runnable onStateChanged,
         Function<DocumentModel, Boolean> saveHandler,
         Runnable onAutoSaveFocusLost,
-        java.util.function.Consumer<String> onFindFeedback
+        Consumer<String> onFindFeedback
+    ) {
+        this(
+            documentManager,
+            preferences,
+            commandRegistry,
+            new LanguageDetector(new LanguageRegistry()),
+            new HighlightingService(),
+            new SnippetRegistry(),
+            onStateChanged,
+            saveHandler,
+            onAutoSaveFocusLost,
+            onFindFeedback
+        );
+    }
+
+    public EditorWorkspacePane(
+        DocumentManager documentManager,
+        EditorPreferences preferences,
+        CommandRegistry commandRegistry,
+        LanguageDetector languageDetector,
+        HighlightingService highlightingService,
+        SnippetRegistry snippetRegistry,
+        Runnable onStateChanged,
+        Function<DocumentModel, Boolean> saveHandler,
+        Runnable onAutoSaveFocusLost,
+        Consumer<String> onFindFeedback
     ) {
         this.documentManager = Objects.requireNonNull(documentManager, "documentManager must not be null");
         this.preferences = Objects.requireNonNull(preferences, "preferences must not be null");
         this.commandRegistry = Objects.requireNonNull(commandRegistry, "commandRegistry must not be null");
+        this.languageDetector = Objects.requireNonNull(languageDetector, "languageDetector must not be null");
+        this.highlightingService = Objects.requireNonNull(highlightingService, "highlightingService must not be null");
+        this.snippetRegistry = Objects.requireNonNull(snippetRegistry, "snippetRegistry must not be null");
         this.onStateChanged = Objects.requireNonNull(onStateChanged, "onStateChanged must not be null");
         this.saveHandler = Objects.requireNonNull(saveHandler, "saveHandler must not be null");
         this.onAutoSaveFocusLost = onAutoSaveFocusLost;
-        this.findReplaceBar = new FindReplaceBar(onFindFeedback);
-        this.emptyStatePane = buildEmptyStatePane();
+        this.onFindFeedback = onFindFeedback;
 
-        tabStrip.getStyleClass().add("editor-tab-strip");
-        tabStrip.setAlignment(Pos.CENTER_LEFT);
-
-        tabScroll.getStyleClass().add("editor-tab-scroll");
-        tabScroll.setFitToHeight(true);
-        tabScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
-        tabScroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-
-        VBox topOverlayBars = new VBox(4, findReplaceBar, goToLineBar);
-        topOverlayBars.setPickOnBounds(false);
-        StackPane.setAlignment(topOverlayBars, Pos.TOP_RIGHT);
-        StackPane.setMargin(topOverlayBars, new javafx.geometry.Insets(8, 18, 0, 18));
-
-        VBox topContainer = new VBox(tabScroll);
         topContainer.getStyleClass().add("editor-tabs-container");
         setTop(topContainer);
 
-        centerContainer.getChildren().add(emptyStatePane);
-        centerContainer.getChildren().add(topOverlayBars);
-        setCenter(centerContainer);
+        groupsSplitPane.getStyleClass().addAll("studio-split-pane", "editor-group-split");
+        groupsSplitPane.setOrientation(Orientation.HORIZONTAL);
+        setCenter(groupsSplitPane);
+
+        EditorGroupPane primary = createGroup();
+        this.activeGroup = primary;
+        groups.add(primary);
+        groupsSplitPane.getItems().add(primary);
+        primary.setFocusedStyle(true);
+    }
+
+    private EditorGroupPane createGroup() {
+        EditorGroupPane group = new EditorGroupPane(
+            preferences,
+            commandRegistry,
+            languageDetector,
+            highlightingService,
+            snippetRegistry,
+            this,
+            onFindFeedback
+        );
+        group.attachSpecialViews(welcomeView, extensionsView, settingsView);
+        return group;
+    }
+
+    public void attachBreadcrumbBar(BreadcrumbBar bar) {
+        if (bar != null && !topContainer.getChildren().contains(bar)) {
+            topContainer.getChildren().add(bar);
+        }
     }
 
     public void attachSpecialViews(WelcomeView welcomeView, Node extensionsView, Node settingsView) {
         this.welcomeView = Objects.requireNonNull(welcomeView, "welcomeView must not be null");
         this.extensionsView = Objects.requireNonNull(extensionsView, "extensionsView must not be null");
         this.settingsView = Objects.requireNonNull(settingsView, "settingsView must not be null");
+        for (EditorGroupPane group : groups) {
+            group.attachSpecialViews(welcomeView, extensionsView, settingsView);
+        }
         showSpecialView(SpecialViewKind.WELCOME);
+    }
+
+    public int groupCount() {
+        return groups.size();
+    }
+
+    public Orientation splitOrientation() {
+        return groupsSplitPane.getOrientation();
     }
 
     public void openOrSelectDocument(DocumentModel doc) {
         Objects.requireNonNull(doc, "doc must not be null");
-        surfacesByDocId.computeIfAbsent(doc.id(), id -> new RichTextEditorSurface(
-            doc,
-            preferences,
-            commandRegistry,
-            () -> {
-                refreshTabs();
-                findReplaceBar.refreshIfVisible();
-                onStateChanged.run();
-            },
-            onAutoSaveFocusLost
-        ));
+        activeGroup.openOrSelectDocument(doc);
         documentManager.setActiveDocument(doc);
-        activeSpecialView = null;
-        renderActiveContent();
+        onStateChanged.run();
     }
 
     public void showSpecialView(SpecialViewKind kind) {
-        this.activeSpecialView = kind;
-        findReplaceBar.hideBar();
-        goToLineBar.hideBar();
-        renderActiveContent();
+        activeGroup.showSpecialView(kind);
     }
 
     public Optional<SpecialViewKind> activeSpecialView() {
-        return Optional.ofNullable(activeSpecialView);
+        return activeGroup.activeSpecialView();
     }
 
     public Optional<RichTextEditorSurface> activeEditorSurface() {
-        if (activeSpecialView != null) {
-            return Optional.empty();
+        return activeGroup.activeEditorSurface();
+    }
+
+    public void splitEditor(Orientation orientation, boolean duplicateActiveDoc) {
+        groupsSplitPane.setOrientation(orientation);
+        EditorGroupPane newGroup = createGroup();
+        int insertIndex = Math.min(groups.indexOf(activeGroup) + 1, groups.size());
+        groups.add(insertIndex, newGroup);
+        groupsSplitPane.getItems().add(insertIndex, newGroup);
+
+        Optional<DocumentModel> current = activeGroup.activeDocument();
+        setActiveGroup(newGroup);
+        if (duplicateActiveDoc && current.isPresent()) {
+            newGroup.openOrSelectDocument(current.get());
+        } else {
+            newGroup.renderActiveContent();
         }
-        return documentManager.activeDocument().map(doc -> surfacesByDocId.get(doc.id()));
+        distributeGroupDividers();
+        onStateChanged.run();
+    }
+
+    private void distributeGroupDividers() {
+        int count = groups.size();
+        if (count <= 1) {
+            return;
+        }
+        double[] positions = new double[count - 1];
+        for (int i = 0; i < count - 1; i++) {
+            positions[i] = (double) (i + 1) / count;
+        }
+        groupsSplitPane.setDividerPositions(positions);
     }
 
     public void openFind(boolean withReplace) {
-        activeEditorSurface().ifPresent(surface -> {
-            goToLineBar.hideBar();
-            findReplaceBar.open(surface, withReplace);
-        });
+        activeGroup.openFind(withReplace);
     }
 
     public void openGoToLine() {
-        activeEditorSurface().ifPresent(surface -> {
-            findReplaceBar.hideBar();
-            goToLineBar.open(surface, surface.document().lineCount());
-        });
+        activeGroup.openGoToLine();
     }
 
     public boolean closeActivePopup() {
         boolean closed = false;
-        if (findReplaceBar.isVisible()) {
-            findReplaceBar.hideBar();
-            closed = true;
-        }
-        if (goToLineBar.isVisible()) {
-            goToLineBar.hideBar();
-            closed = true;
+        for (EditorGroupPane group : groups) {
+            if (group.closeActivePopup()) {
+                closed = true;
+            }
         }
         return closed;
     }
 
     public void markDocumentSaved(DocumentModel doc) {
-        RichTextEditorSurface surface = surfacesByDocId.get(doc.id());
-        if (surface != null) {
-            surface.markSavedSnapshot();
+        for (EditorGroupPane group : groups) {
+            group.markDocumentSaved(doc);
         }
-        refreshTabs();
+        onStateChanged.run();
+    }
+
+    public void reloadDocumentSurface(DocumentModel doc) {
+        if (doc == null) {
+            return;
+        }
+        for (EditorGroupPane group : groups) {
+            group.reloadDocumentSurface(doc);
+        }
+        onStateChanged.run();
+    }
+
+    public void refreshLanguageForDocument(DocumentModel doc) {
+        if (doc == null) {
+            return;
+        }
+        for (EditorGroupPane group : groups) {
+            group.refreshLanguageForDocument(doc);
+        }
+        onStateChanged.run();
+    }
+
+    public void jumpToLocation(DocumentModel doc, int oneBasedLine, int oneBasedColumn, int matchLength) {
+        activeGroup.jumpToLocation(doc, oneBasedLine, oneBasedColumn, matchLength);
+        documentManager.setActiveDocument(doc);
+        onStateChanged.run();
+    }
+
+    public void closeDeletedDocumentsUnder(Path deletedPath) {
+        if (deletedPath == null) {
+            return;
+        }
+        Path normalized = deletedPath.toAbsolutePath().normalize();
+        List<DocumentModel> toClose = documentManager.openDocuments().stream()
+            .filter(d -> d.filePath() != null && d.filePath().startsWith(normalized))
+            .toList();
+        for (DocumentModel doc : toClose) {
+            for (EditorGroupPane group : groups) {
+                group.removeDocumentView(doc);
+            }
+            documentManager.closeDocument(doc);
+        }
         onStateChanged.run();
     }
 
     public boolean closeDocumentWithConfirmation(DocumentModel doc, Window owner) {
-        if (doc == null) {
-            return true;
-        }
-        if (doc.isDirty()) {
-            ButtonType saveBtn = new ButtonType("Save", ButtonBar.ButtonData.YES);
-            ButtonType discardBtn = new ButtonType("Don't Save", ButtonBar.ButtonData.NO);
-            ButtonType cancelBtn = new ButtonType("Cancel", ButtonBar.ButtonData.CANCEL_CLOSE);
-
-            Alert alert = new Alert(
-                Alert.AlertType.CONFIRMATION,
-                "Do you want to save the changes you made to " + doc.displayName() + "?",
-                saveBtn,
-                discardBtn,
-                cancelBtn
-            );
-            alert.initOwner(owner);
-            alert.setTitle(StudioMetadata.APP_NAME);
-            alert.setHeaderText("Unsaved Changes");
-
-            Optional<ButtonType> choice = alert.showAndWait();
-            if (choice.isEmpty() || choice.get() == cancelBtn) {
-                return false;
-            }
-            if (choice.get() == saveBtn && !Boolean.TRUE.equals(saveHandler.apply(doc))) {
-                return false;
-            }
-        }
-        surfacesByDocId.remove(doc.id());
-        documentManager.closeDocument(doc);
-        if (documentManager.openDocuments().isEmpty() && activeSpecialView == null) {
-            activeSpecialView = null;
-        }
-        renderActiveContent();
-        return true;
+        return closeDocumentFromGroup(activeGroup, doc, owner);
     }
 
     public boolean closeOtherDocuments(DocumentModel keep, Window owner) {
-        List<DocumentModel> others = documentManager.otherDocuments(keep);
-        for (DocumentModel other : others) {
-            if (!closeDocumentWithConfirmation(other, owner)) {
-                return false;
-            }
-        }
-        return true;
+        return closeOtherDocumentsInGroup(activeGroup, keep, owner);
     }
 
     public boolean closeAllDocuments(Window owner) {
         List<DocumentModel> snapshot = List.copyOf(documentManager.openDocuments());
         for (DocumentModel doc : snapshot) {
-            if (!closeDocumentWithConfirmation(doc, owner)) {
+            if (doc.isDirty() && !confirmDirtyClose(doc, owner)) {
+                return false;
+            }
+        }
+        for (EditorGroupPane group : List.copyOf(groups)) {
+            group.disposeAllSurfaces();
+        }
+        for (DocumentModel doc : snapshot) {
+            documentManager.closeDocument(doc);
+        }
+        while (groups.size() > 1) {
+            EditorGroupPane extra = groups.remove(groups.size() - 1);
+            groupsSplitPane.getItems().remove(extra);
+        }
+        activeGroup = groups.get(0);
+        activeGroup.setFocusedStyle(true);
+        activeGroup.renderActiveContent();
+        onStateChanged.run();
+        return true;
+    }
+
+    public void switchNextDocument() {
+        activeGroup.switchNextDocument();
+        activeGroup.activeDocument().ifPresent(documentManager::setActiveDocument);
+        onStateChanged.run();
+    }
+
+    public void refreshTabs() {
+        for (EditorGroupPane group : groups) {
+            group.refreshTabs();
+        }
+    }
+
+    @Override
+    public void onGroupFocused(EditorGroupPane group) {
+        setActiveGroup(group);
+        activeGroup.activeDocument().ifPresent(documentManager::setActiveDocument);
+        onStateChanged.run();
+    }
+
+    private void setActiveGroup(EditorGroupPane target) {
+        if (target == null || !groups.contains(target)) {
+            return;
+        }
+        this.activeGroup = target;
+        for (EditorGroupPane g : groups) {
+            g.setFocusedStyle(g == activeGroup);
+        }
+    }
+
+    @Override
+    public void onStateChanged() {
+        onStateChanged.run();
+    }
+
+    @Override
+    public boolean saveDocument(DocumentModel doc) {
+        return Boolean.TRUE.equals(saveHandler.apply(doc));
+    }
+
+    @Override
+    public void onAutoSaveFocusLost() {
+        if (onAutoSaveFocusLost != null) {
+            onAutoSaveFocusLost.run();
+        }
+    }
+
+    @Override
+    public boolean closeDocumentFromGroup(EditorGroupPane group, DocumentModel doc, Window owner) {
+        if (doc == null || group == null) {
+            return true;
+        }
+        long groupsHoldingDoc = groups.stream().filter(g -> g.containsDocument(doc)).count();
+        boolean lastView = groupsHoldingDoc <= 1;
+        if (lastView && doc.isDirty() && !confirmDirtyClose(doc, owner)) {
+            return false;
+        }
+        group.removeDocumentView(doc);
+        if (lastView) {
+            documentManager.closeDocument(doc);
+        } else {
+            activeGroup.activeDocument().ifPresent(documentManager::setActiveDocument);
+        }
+        onStateChanged.run();
+        return true;
+    }
+
+    @Override
+    public boolean closeOtherDocumentsInGroup(EditorGroupPane group, DocumentModel keep, Window owner) {
+        List<DocumentModel> snapshot = List.copyOf(group.documents());
+        for (DocumentModel doc : snapshot) {
+            if (!doc.equals(keep) && !closeDocumentFromGroup(group, doc, owner)) {
                 return false;
             }
         }
         return true;
     }
 
-    public void switchNextDocument() {
-        if (documentManager.openDocuments().isEmpty()) {
-            return;
-        }
-        documentManager.switchNext().ifPresent(this::openOrSelectDocument);
-    }
-
-    public void refreshTabs() {
-        tabStrip.getChildren().clear();
-        for (DocumentModel doc : documentManager.openDocuments()) {
-            boolean isActive = activeSpecialView == null
-                && documentManager.activeDocument().map(doc::equals).orElse(false);
-            tabStrip.getChildren().add(buildDocumentTab(doc, isActive));
-        }
-
-        if (activeSpecialView == SpecialViewKind.EXTENSIONS) {
-            tabStrip.getChildren().add(buildSpecialTab("Extensions Hub", Codicons.EXTENSIONS, SpecialViewKind.EXTENSIONS));
-        } else if (activeSpecialView == SpecialViewKind.SETTINGS) {
-            tabStrip.getChildren().add(buildSpecialTab("Settings", Codicons.SETTINGS_GEAR, SpecialViewKind.SETTINGS));
-        } else if (activeSpecialView == SpecialViewKind.WELCOME) {
-            tabStrip.getChildren().add(buildSpecialTab("Welcome", Codicons.HOME, SpecialViewKind.WELCOME));
-        }
-
-        boolean showStrip = !tabStrip.getChildren().isEmpty();
-        tabScroll.setVisible(showStrip);
-        tabScroll.setManaged(showStrip);
-    }
-
-    private void renderActiveContent() {
-        Node mainContent;
-        if (activeSpecialView == SpecialViewKind.WELCOME && welcomeView != null) {
-            mainContent = welcomeView;
-            findReplaceBar.updateTarget(null);
-        } else if (activeSpecialView == SpecialViewKind.EXTENSIONS && extensionsView != null) {
-            mainContent = extensionsView;
-            findReplaceBar.updateTarget(null);
-        } else if (activeSpecialView == SpecialViewKind.SETTINGS && settingsView != null) {
-            mainContent = settingsView;
-            findReplaceBar.updateTarget(null);
-        } else {
-            Optional<DocumentModel> active = documentManager.activeDocument();
-            if (active.isPresent()) {
-                RichTextEditorSurface surface = surfacesByDocId.get(active.get().id());
-                mainContent = surface != null ? surface.viewNode() : emptyStatePane;
-                findReplaceBar.updateTarget(surface);
-                if (surface != null) {
-                    surface.requestEditorFocus();
-                }
-            } else {
-                mainContent = emptyStatePane;
-                findReplaceBar.updateTarget(null);
+    @Override
+    public boolean closeAllDocumentsInGroup(EditorGroupPane group, Window owner) {
+        List<DocumentModel> snapshot = List.copyOf(group.documents());
+        for (DocumentModel doc : snapshot) {
+            if (!closeDocumentFromGroup(group, doc, owner)) {
+                return false;
             }
         }
+        return true;
+    }
 
-        if (centerContainer.getChildren().size() >= 2) {
-            centerContainer.getChildren().set(0, mainContent);
+    @Override
+    public void openDocumentToSide(DocumentModel doc) {
+        if (doc == null) {
+            return;
         }
-        refreshTabs();
+        if (groups.size() == 1) {
+            splitEditor(Orientation.HORIZONTAL, false);
+            activeGroup.openOrSelectDocument(doc);
+        } else {
+            int idx = (groups.indexOf(activeGroup) + 1) % groups.size();
+            EditorGroupPane target = groups.get(idx);
+            setActiveGroup(target);
+            target.openOrSelectDocument(doc);
+        }
+        documentManager.setActiveDocument(doc);
         onStateChanged.run();
     }
 
-    private HBox buildDocumentTab(DocumentModel doc, boolean active) {
-        HBox tab = new HBox(7);
-        tab.getStyleClass().addAll("editor-tab", active ? "editor-tab-active" : "editor-tab-inactive");
-        tab.setAlignment(Pos.CENTER_LEFT);
-
-        FontIcon icon = new FontIcon(iconForLanguage(doc.languageMode()));
-        icon.getStyleClass().add("tab-file-icon");
-
-        String labelText = doc.displayName();
-        Label nameLabel = new Label(labelText);
-        nameLabel.getStyleClass().add("editor-tab-label");
-
-        Label dirtyDot = new Label("●");
-        dirtyDot.getStyleClass().add("tab-dirty-dot");
-        dirtyDot.setVisible(doc.isDirty());
-        dirtyDot.setManaged(doc.isDirty());
-
-        Button closeBtn = new Button();
-        closeBtn.setGraphic(new FontIcon(Codicons.CLOSE));
-        closeBtn.getStyleClass().add("tab-close-button");
-        closeBtn.setOnAction(e -> {
-            e.consume();
-            closeDocumentWithConfirmation(doc, getScene() != null ? getScene().getWindow() : null);
-        });
-
-        tab.getChildren().addAll(icon, nameLabel, dirtyDot, closeBtn);
-        tab.setOnMouseClicked(e -> {
-            if (e.getButton() == javafx.scene.input.MouseButton.PRIMARY) {
-                openOrSelectDocument(doc);
-            } else if (e.getButton() == javafx.scene.input.MouseButton.MIDDLE) {
-                closeDocumentWithConfirmation(doc, getScene() != null ? getScene().getWindow() : null);
-            }
-        });
-
-        ContextMenu tabMenu = new ContextMenu();
-        MenuItem closeItem = new MenuItem("Close");
-        closeItem.setOnAction(e -> closeDocumentWithConfirmation(doc, getScene() != null ? getScene().getWindow() : null));
-        MenuItem closeOthersItem = new MenuItem("Close Others");
-        closeOthersItem.setOnAction(e -> closeOtherDocuments(doc, getScene() != null ? getScene().getWindow() : null));
-        MenuItem closeAllItem = new MenuItem("Close All");
-        closeAllItem.setOnAction(e -> closeAllDocuments(getScene() != null ? getScene().getWindow() : null));
-        MenuItem saveItem = new MenuItem("Save");
-        saveItem.setOnAction(e -> saveHandler.apply(doc));
-        tabMenu.getItems().addAll(closeItem, closeOthersItem, closeAllItem, new SeparatorMenuItem(), saveItem);
-        tab.setOnContextMenuRequested(e -> tabMenu.show(tab, e.getScreenX(), e.getScreenY()));
-        return tab;
+    @Override
+    public void moveDocumentToNextGroup(EditorGroupPane sourceGroup, DocumentModel doc) {
+        if (sourceGroup == null || doc == null) {
+            return;
+        }
+        if (groups.size() == 1) {
+            splitEditor(Orientation.HORIZONTAL, false);
+            EditorGroupPane target = activeGroup;
+            sourceGroup.removeDocumentView(doc);
+            target.openOrSelectDocument(doc);
+            documentManager.setActiveDocument(doc);
+        } else {
+            int nextIdx = (groups.indexOf(sourceGroup) + 1) % groups.size();
+            EditorGroupPane target = groups.get(nextIdx);
+            sourceGroup.removeDocumentView(doc);
+            setActiveGroup(target);
+            target.openOrSelectDocument(doc);
+            documentManager.setActiveDocument(doc);
+        }
+        onStateChanged.run();
     }
 
-    private HBox buildSpecialTab(String title, Codicons iconCode, SpecialViewKind kind) {
-        HBox tab = new HBox(7);
-        tab.getStyleClass().addAll("editor-tab", "editor-tab-active");
-        tab.setAlignment(Pos.CENTER_LEFT);
-
-        FontIcon icon = new FontIcon(iconCode);
-        icon.getStyleClass().add("tab-file-icon");
-
-        Label label = new Label(title);
-        label.getStyleClass().add("editor-tab-label");
-
-        Button closeBtn = new Button();
-        closeBtn.setGraphic(new FontIcon(Codicons.CLOSE));
-        closeBtn.getStyleClass().add("tab-close-button");
-        closeBtn.setOnAction(e -> {
-            e.consume();
-            activeSpecialView = null;
-            renderActiveContent();
-        });
-
-        tab.getChildren().addAll(icon, label, closeBtn);
-        tab.setOnMouseClicked(e -> showSpecialView(kind));
-        return tab;
+    @Override
+    public void splitHorizontal(EditorGroupPane sourceGroup) {
+        setActiveGroup(sourceGroup);
+        splitEditor(Orientation.HORIZONTAL, true);
     }
 
-    private VBox buildEmptyStatePane() {
-        FontIcon icon = new FontIcon(Codicons.CODE);
-        icon.getStyleClass().add("empty-editor-icon");
-
-        Label title = new Label("No Open Editors");
-        title.getStyleClass().add("welcome-heading");
-
-        Label subtitle = new Label("Create a new file, open an existing file, or return to the Welcome screen.");
-        subtitle.getStyleClass().add("welcome-subtitle");
-
-        Button newBtn = new Button("New File (Ctrl+N)");
-        newBtn.getStyleClass().add("primary-button");
-        newBtn.setOnAction(e -> commandRegistry.execute(StudioCommands.NEW_FILE));
-
-        Button openBtn = new Button("Open File (Ctrl+O)");
-        openBtn.getStyleClass().add("header-action-button");
-        openBtn.setOnAction(e -> commandRegistry.execute(StudioCommands.OPEN_FILE));
-
-        Button welcomeBtn = new Button("Open Welcome");
-        welcomeBtn.getStyleClass().add("header-action-button");
-        welcomeBtn.setOnAction(e -> showSpecialView(SpecialViewKind.WELCOME));
-
-        HBox buttons = new HBox(10, newBtn, openBtn, welcomeBtn);
-        buttons.setAlignment(Pos.CENTER);
-
-        VBox box = new VBox(12, icon, title, subtitle, buttons);
-        box.setAlignment(Pos.CENTER);
-        box.getStyleClass().add("studio-shell");
-        return box;
+    @Override
+    public void splitVertical(EditorGroupPane sourceGroup) {
+        setActiveGroup(sourceGroup);
+        splitEditor(Orientation.VERTICAL, true);
     }
 
-    private static Codicons iconForLanguage(LanguageMode mode) {
-        return switch (mode) {
-            case JAVA, C, CPP, PYTHON, CSS, SHELL -> Codicons.FILE_CODE;
-            case MARKDOWN -> Codicons.BOOK;
-            default -> Codicons.FILE;
-        };
+    @Override
+    public void closeGroup(EditorGroupPane group) {
+        if (groups.size() <= 1 || group == null) {
+            return;
+        }
+        Window owner = getScene() != null ? getScene().getWindow() : null;
+        if (!closeAllDocumentsInGroup(group, owner)) {
+            return;
+        }
+        int idx = groups.indexOf(group);
+        groups.remove(group);
+        groupsSplitPane.getItems().remove(group);
+        EditorGroupPane nextFocus = groups.get(Math.max(0, Math.min(idx, groups.size() - 1)));
+        setActiveGroup(nextFocus);
+        nextFocus.activeDocument().ifPresent(documentManager::setActiveDocument);
+        distributeGroupDividers();
+        onStateChanged.run();
+    }
+
+    @Override
+    public boolean canCloseGroup() {
+        return groups.size() > 1;
+    }
+
+    public void closeActiveGroup() {
+        closeGroup(activeGroup);
+    }
+
+    public void moveActiveDocumentToNextGroup() {
+        activeGroup.activeDocument().ifPresent(doc -> moveDocumentToNextGroup(activeGroup, doc));
+    }
+
+    public void openActiveDocumentToSide() {
+        activeGroup.activeDocument().ifPresent(this::openDocumentToSide);
+    }
+
+    private boolean confirmDirtyClose(DocumentModel doc, Window owner) {
+        ButtonType saveBtn = new ButtonType("Save", ButtonBar.ButtonData.YES);
+        ButtonType discardBtn = new ButtonType("Don't Save", ButtonBar.ButtonData.NO);
+        ButtonType cancelBtn = new ButtonType("Cancel", ButtonBar.ButtonData.CANCEL_CLOSE);
+
+        Alert alert = new Alert(
+            Alert.AlertType.CONFIRMATION,
+            "Do you want to save the changes you made to " + doc.displayName() + "?",
+            saveBtn,
+            discardBtn,
+            cancelBtn
+        );
+        if (owner != null) {
+            alert.initOwner(owner);
+        }
+        alert.setTitle(StudioMetadata.APP_NAME);
+        alert.setHeaderText("Unsaved Changes");
+
+        Optional<ButtonType> choice = alert.showAndWait();
+        if (choice.isEmpty() || choice.get() == cancelBtn) {
+            return false;
+        }
+        if (choice.get() == saveBtn && !Boolean.TRUE.equals(saveHandler.apply(doc))) {
+            return false;
+        }
+        return true;
     }
 }

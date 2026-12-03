@@ -46,10 +46,13 @@ public final class ShortcutManager {
         bindGlobal(StudioCommands.OPEN_EXTENSIONS, new KeyCodeCombination(KeyCode.X, KeyCombination.SHORTCUT_DOWN, KeyCombination.SHIFT_DOWN));
         bindGlobal(StudioCommands.FIND, new KeyCodeCombination(KeyCode.F, KeyCombination.SHORTCUT_DOWN));
         bindGlobal(StudioCommands.REPLACE, new KeyCodeCombination(KeyCode.H, KeyCombination.SHORTCUT_DOWN));
+        bindGlobal(StudioCommands.FIND_IN_FILES, new KeyCodeCombination(KeyCode.F, KeyCombination.SHORTCUT_DOWN, KeyCombination.SHIFT_DOWN));
+        bindGlobal(StudioCommands.GO_TO_FILE, new KeyCodeCombination(KeyCode.P, KeyCombination.SHORTCUT_DOWN));
         bindGlobal(StudioCommands.GO_TO_LINE, new KeyCodeCombination(KeyCode.G, KeyCombination.SHORTCUT_DOWN));
         bindGlobal(StudioCommands.ZOOM_IN, new KeyCodeCombination(KeyCode.EQUALS, KeyCombination.SHORTCUT_DOWN));
         bindGlobal(StudioCommands.ZOOM_OUT, new KeyCodeCombination(KeyCode.MINUS, KeyCombination.SHORTCUT_DOWN));
         bindGlobal(StudioCommands.ZOOM_RESET, new KeyCodeCombination(KeyCode.DIGIT0, KeyCombination.SHORTCUT_DOWN));
+        bindGlobal(StudioCommands.SPLIT_EDITOR_HORIZONTAL, new KeyCodeCombination(KeyCode.BACK_SLASH, KeyCombination.SHORTCUT_DOWN));
         bindGlobal(StudioCommands.FULL_SCREEN, new KeyCodeCombination(KeyCode.F11));
         bindGlobal(StudioCommands.CLOSE_POPUP, new KeyCodeCombination(KeyCode.ESCAPE));
 
@@ -62,9 +65,26 @@ public final class ShortcutManager {
         bindEditor(StudioCommands.PASTE, new KeyCodeCombination(KeyCode.V, KeyCombination.SHORTCUT_DOWN));
         bindEditor(StudioCommands.SELECT_ALL, new KeyCodeCombination(KeyCode.A, KeyCombination.SHORTCUT_DOWN));
         bindEditor(StudioCommands.TOGGLE_LINE_COMMENT, new KeyCodeCombination(KeyCode.SLASH, KeyCombination.SHORTCUT_DOWN));
+        bindEditor(StudioCommands.TOGGLE_BLOCK_COMMENT, new KeyCodeCombination(KeyCode.SLASH, KeyCombination.SHORTCUT_DOWN, KeyCombination.SHIFT_DOWN));
         bindEditor(StudioCommands.DUPLICATE_LINE, new KeyCodeCombination(KeyCode.D, KeyCombination.SHORTCUT_DOWN, KeyCombination.SHIFT_DOWN));
         bindEditor(StudioCommands.MOVE_LINE_UP, new KeyCodeCombination(KeyCode.UP, KeyCombination.ALT_DOWN));
         bindEditor(StudioCommands.MOVE_LINE_DOWN, new KeyCodeCombination(KeyCode.DOWN, KeyCombination.ALT_DOWN));
+        bindEditor(StudioCommands.DELETE_LINE, new KeyCodeCombination(KeyCode.K, KeyCombination.SHORTCUT_DOWN, KeyCombination.SHIFT_DOWN));
+        bindEditor(StudioCommands.INSERT_LINE_ABOVE, new KeyCodeCombination(KeyCode.ENTER, KeyCombination.SHORTCUT_DOWN, KeyCombination.SHIFT_DOWN));
+        bindEditor(StudioCommands.INSERT_LINE_BELOW, new KeyCodeCombination(KeyCode.ENTER, KeyCombination.SHORTCUT_DOWN));
+        bindEditor(StudioCommands.JUMP_TO_BRACKET, new KeyCodeCombination(KeyCode.BACK_SLASH, KeyCombination.SHORTCUT_DOWN, KeyCombination.SHIFT_DOWN));
+        bindEditor(StudioCommands.INSERT_SNIPPET, new KeyCodeCombination(KeyCode.SPACE, KeyCombination.SHORTCUT_DOWN));
+    }
+
+    private final Map<KeyCombination, String> explorerScopedBindings = new LinkedHashMap<>();
+
+    {
+        explorerScopedBindings.put(new KeyCodeCombination(KeyCode.F2), StudioCommands.EXPLORER_RENAME);
+        explorerScopedBindings.put(new KeyCodeCombination(KeyCode.DELETE), StudioCommands.EXPLORER_DELETE);
+        explorerScopedBindings.put(new KeyCodeCombination(KeyCode.C, KeyCombination.SHORTCUT_DOWN), StudioCommands.EXPLORER_COPY);
+        explorerScopedBindings.put(new KeyCodeCombination(KeyCode.X, KeyCombination.SHORTCUT_DOWN), StudioCommands.EXPLORER_CUT);
+        explorerScopedBindings.put(new KeyCodeCombination(KeyCode.V, KeyCombination.SHORTCUT_DOWN), StudioCommands.EXPLORER_PASTE);
+        explorerScopedBindings.put(new KeyCodeCombination(KeyCode.F5), StudioCommands.EXPLORER_REFRESH);
     }
 
     private void bindGlobal(String commandId, KeyCombination combination) {
@@ -100,6 +120,7 @@ public final class ShortcutManager {
         Scene scene,
         CommandRegistry registry,
         BooleanSupplier isEditorFocused,
+        BooleanSupplier isExplorerFocused,
         Runnable onChordArmed,
         Runnable onChordCleared
     ) {
@@ -114,10 +135,17 @@ public final class ShortcutManager {
                 if (onChordCleared != null) {
                     onChordCleared.run();
                 }
-                if (withinWindow && event.getCode() == KeyCode.S && !event.isAltDown()) {
-                    registry.execute(StudioCommands.SAVE_ALL);
-                    event.consume();
-                    return;
+                if (withinWindow && !event.isAltDown()) {
+                    if (event.getCode() == KeyCode.S) {
+                        registry.execute(StudioCommands.SAVE_ALL);
+                        event.consume();
+                        return;
+                    }
+                    if (event.getCode() == KeyCode.O) {
+                        registry.execute(StudioCommands.OPEN_FOLDER);
+                        event.consume();
+                        return;
+                    }
                 }
             }
 
@@ -133,6 +161,17 @@ public final class ShortcutManager {
 
             Node focusOwner = scene.getFocusOwner();
             boolean inSmallInput = focusOwner instanceof TextInputControl;
+
+            if (!inSmallInput && isExplorerFocused != null && isExplorerFocused.getAsBoolean()) {
+                for (var entry : explorerScopedBindings.entrySet()) {
+                    if (entry.getKey().match(event)) {
+                        if (registry.execute(entry.getValue())) {
+                            event.consume();
+                            return;
+                        }
+                    }
+                }
+            }
 
             if (!inSmallInput && isEditorFocused.getAsBoolean()) {
                 for (var entry : editorScopedBindings.entrySet()) {

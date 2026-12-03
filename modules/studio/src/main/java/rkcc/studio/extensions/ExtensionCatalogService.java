@@ -1,22 +1,15 @@
 package rkcc.studio.extensions;
 
 import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
-import java.util.Optional;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipFile;
 
 /**
- * Honest Extensions Hub foundation service. Does not fabricate marketplace items or claim
- * native VS Code extension execution inside JavaFX; inspects real local VSIX archives only.
+ * Facade bridging existing Extensions Hub callers and ExtensionEntry views with the Milestone 05
+ * ExtensionDiscoveryService, ExtensionRegistry, and hardened VsixInspectionService.
  */
 public final class ExtensionCatalogService {
 
@@ -26,39 +19,66 @@ public final class ExtensionCatalogService {
         String publisher,
         String version,
         String description,
-        boolean hasPackageManifest
+        boolean hasPackageManifest,
+        VsixInspectionService.VsixInspectionReport report
     ) {
+        public VsixInspectionResult(
+            Path vsixPath,
+            String name,
+            String publisher,
+            String version,
+            String description,
+            boolean hasPackageManifest
+        ) {
+            this(vsixPath, name, publisher, version, description, hasPackageManifest, null);
+        }
     }
 
-    private final Path extensionsDirectory;
-    private final List<ExtensionEntry> installedExtensions = new ArrayList<>();
+    private final ExtensionDiscoveryService discoveryService;
 
     public ExtensionCatalogService() {
-        this(defaultExtensionsDirectory());
+        this(new ExtensionDiscoveryService(ExtensionStoragePaths.defaultPaths()));
     }
 
     public ExtensionCatalogService(Path extensionsDirectory) {
-        this.extensionsDirectory = Objects.requireNonNull(
-            extensionsDirectory, "extensionsDirectory must not be null");
+        this(new ExtensionDiscoveryService(new ExtensionStoragePaths(
+            Objects.requireNonNull(extensionsDirectory, "extensionsDirectory must not be null"))));
+    }
+
+    public ExtensionCatalogService(ExtensionDiscoveryService discoveryService) {
+        this.discoveryService = Objects.requireNonNull(
+            discoveryService, "discoveryService must not be null");
     }
 
     public static Path defaultExtensionsDirectory() {
-        return Path.of(System.getProperty("user.home"), ".rkcc-studio", "extensions");
+        return ExtensionStoragePaths.resolveDefaultRootDirectory();
     }
 
     public Path extensionsDirectory() {
-        return extensionsDirectory;
+        return discoveryService.storagePaths().rootDirectory();
+    }
+
+    public ExtensionDiscoveryService discoveryService() {
+        return discoveryService;
     }
 
     public List<ExtensionEntry> entriesForCategory(ExtensionEntry.Status category, String searchQuery) {
         String needle = searchQuery == null ? "" : searchQuery.trim().toLowerCase(Locale.ROOT);
-        List<ExtensionEntry> source = category == ExtensionEntry.Status.INSTALLED
-            ? installedExtensions
-            : List.of();
+        List<ExtensionEntry> mapped = discoveryService.registry().allExtensions().stream()
+            .filter(d -> switch (category) {
+                case INSTALLED -> d.installedInRkcc();
+                case AVAILABLE -> true;
+                case RECOMMENDED -> d.compatibility().state()
+                    == ExtensionStatus.CompatibilityState.IMPORT_CANDIDATE;
+                case UPDATE_AVAILABLE -> false;
+            })
+            .map(ExtensionCatalogService::toExtensionEntry)
+            .toList();
+
         if (needle.isEmpty()) {
-            return Collections.unmodifiableList(source);
+            return Collections.unmodifiableList(mapped);
         }
-        return source.stream()
+        return mapped.stream()
             .filter(e -> e.displayName().toLowerCase(Locale.ROOT).contains(needle)
                 || e.id().toLowerCase(Locale.ROOT).contains(needle)
                 || e.description().toLowerCase(Locale.ROOT).contains(needle))
@@ -66,64 +86,37 @@ public final class ExtensionCatalogService {
     }
 
     /**
-     * Inspects a real .vsix archive (ZIP package) without executing external code or installing
-     * an unverified runtime bundle.
+     * Inspects a real .vsix archive (ZIP package) safely via VsixInspectionService without executing
+     * external code or extracting archive contents.
      */
     public VsixInspectionResult inspectVsixArchive(Path vsixFile) throws IOException {
-        Objects.requireNonNull(vsixFile, "vsixFile must not be null");
-        Path normalized = vsixFile.toAbsolutePath().normalize();
-        if (!Files.isRegularFile(normalized)) {
-            throw new IOException("VSIX file does not exist: " + normalized);
-        }
-        try (ZipFile zip = new ZipFile(normalized.toFile(), StandardCharsets.UTF_8)) {
-            ZipEntry manifest = zip.getEntry("extension/package.json");
-            if (manifest == null) {
-                return new VsixInspectionResult(
-                    normalized,
-                    normalized.getFileName().toString(),
-                    "Unknown",
-                    "Unknown",
-                    "No extension/package.json manifest found inside VSIX archive.",
-                    false
-                );
-            }
-            try (InputStream stream = zip.getInputStream(manifest)) {
-                String json = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
-                String name = extractJsonField(json, "displayName")
-                    .or(() -> extractJsonField(json, "name"))
-                    .orElse(normalized.getFileName().toString());
-                String publisher = extractJsonField(json, "publisher").orElse("Unspecified");
-                String version = extractJsonField(json, "version").orElse("Unspecified");
-                String description = extractJsonField(json, "description")
-                    .orElse("Inspected VSIX manifest; runtime installation is planned for Milestone 05.");
-                return new VsixInspectionResult(normalized, name, publisher, version, description, true);
-            }
-        } catch (IOException ex) {
-            throw ex;
-        } catch (RuntimeException ex) {
-            throw new IOException("Invalid VSIX archive: " + normalized, ex);
-        }
+        VsixInspectionService.VsixInspectionReport report = discoveryService.inspectVsixPackage(vsixFile);
+        ExtensionManifest m = report.extensionDescriptor().manifest();
+        String desc = m.description() == null || m.description().isBlank()
+            ? report.extensionDescriptor().compatibility().explanation()
+            : m.description();
+        return new VsixInspectionResult(
+            report.vsixPath(),
+            m.displayName().isBlank() ? report.vsixPath().getFileName().toString() : m.displayName(),
+            m.publisher().isBlank() ? "Unspecified" : m.publisher(),
+            m.version().isBlank() ? "Unspecified" : m.version(),
+            desc,
+            report.hasPackageManifest(),
+            report
+        );
     }
 
-    private static Optional<String> extractJsonField(String json, String fieldName) {
-        String key = "\"" + fieldName + "\"";
-        int keyIdx = json.indexOf(key);
-        if (keyIdx < 0) {
-            return Optional.empty();
-        }
-        int colon = json.indexOf(':', keyIdx + key.length());
-        if (colon < 0) {
-            return Optional.empty();
-        }
-        int firstQuote = json.indexOf('"', colon + 1);
-        if (firstQuote < 0) {
-            return Optional.empty();
-        }
-        int endQuote = json.indexOf('"', firstQuote + 1);
-        if (endQuote <= firstQuote) {
-            return Optional.empty();
-        }
-        String value = json.substring(firstQuote + 1, endQuote).trim();
-        return value.isEmpty() ? Optional.empty() : Optional.of(value);
+    private static ExtensionEntry toExtensionEntry(ExtensionDescriptor d) {
+        return new ExtensionEntry(
+            d.extensionId(),
+            d.displayName(),
+            d.publisher(),
+            d.version(),
+            d.manifest().description(),
+            d.installedInRkcc() ? ExtensionEntry.Status.INSTALLED : ExtensionEntry.Status.AVAILABLE,
+            d.installedInRkcc(),
+            d.compatibility().explanation(),
+            d.localPath()
+        );
     }
 }

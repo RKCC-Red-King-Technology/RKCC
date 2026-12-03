@@ -1,23 +1,35 @@
 package rkcc.studio.editor;
 
+import rkcc.studio.language.LanguageDefinition;
+import rkcc.studio.language.LanguageDetector;
+
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
 
 /**
- * Engine-independent document state representing an open buffer or file.
+ * Engine-independent document state representing an open buffer or file,
+ * shareable across split editor groups with synchronized edits and manual language override.
  */
 public final class DocumentModel {
 
+    public record TextSyncEvent(Object source, String text) {
+    }
+
     private final UUID id;
+    private final List<Consumer<TextSyncEvent>> textSyncListeners = new CopyOnWriteArrayList<>();
     private Path filePath;
     private String untitledName;
     private String savedText;
     private String currentText;
     private LineEnding lineEnding;
     private Charset encoding;
+    private String manualLanguageId;
     private int caretOffset;
     private int anchorOffset;
 
@@ -58,7 +70,29 @@ public final class DocumentModel {
     }
 
     public void updateText(String newLfText) {
-        this.currentText = LineEnding.normalizeToLf(newLfText != null ? newLfText : "");
+        updateText(newLfText, null);
+    }
+
+    public void updateText(String newLfText, Object source) {
+        String normalized = LineEnding.normalizeToLf(newLfText != null ? newLfText : "");
+        if (Objects.equals(this.currentText, normalized)) {
+            return;
+        }
+        this.currentText = normalized;
+        TextSyncEvent event = new TextSyncEvent(source, normalized);
+        for (Consumer<TextSyncEvent> listener : textSyncListeners) {
+            listener.accept(event);
+        }
+    }
+
+    public void addTextSyncListener(Consumer<TextSyncEvent> listener) {
+        if (listener != null) {
+            textSyncListeners.add(listener);
+        }
+    }
+
+    public void removeTextSyncListener(Consumer<TextSyncEvent> listener) {
+        textSyncListeners.remove(listener);
     }
 
     public boolean isDirty() {
@@ -72,6 +106,20 @@ public final class DocumentModel {
         String normalized = LineEnding.normalizeToLf(savedLfContent != null ? savedLfContent : currentText);
         this.savedText = normalized;
         this.currentText = normalized;
+    }
+
+    public void rebaseFilePath(Path newFilePath) {
+        this.filePath = Objects.requireNonNull(newFilePath, "newFilePath must not be null")
+            .toAbsolutePath().normalize();
+    }
+
+    public void reloadFromDisk(String lfContent, LineEnding lineEnding) {
+        String normalized = LineEnding.normalizeToLf(lfContent != null ? lfContent : "");
+        this.savedText = normalized;
+        this.currentText = normalized;
+        if (lineEnding != null) {
+            this.lineEnding = lineEnding;
+        }
     }
 
     public LineEnding lineEnding() {
@@ -91,7 +139,26 @@ public final class DocumentModel {
     }
 
     public LanguageMode languageMode() {
+        if (manualLanguageId != null && !manualLanguageId.isBlank()) {
+            return LanguageMode.fromLanguageId(manualLanguageId);
+        }
         return LanguageMode.fromPath(filePath);
+    }
+
+    public LanguageDefinition resolveLanguage(LanguageDetector detector) {
+        return detector.detect(filePath, currentText, manualLanguageId);
+    }
+
+    public String manualLanguageId() {
+        return manualLanguageId;
+    }
+
+    public void setManualLanguageId(String languageId) {
+        this.manualLanguageId = (languageId == null || languageId.isBlank()) ? null : languageId.trim();
+    }
+
+    public void clearManualLanguageOverride() {
+        this.manualLanguageId = null;
     }
 
     public int caretOffset() {

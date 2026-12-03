@@ -891,7 +891,61 @@
 .studio-combo {
     -fx-background-color: -rkcc-bg-editor;
     -fx-border-color: -rkcc-border;
+    -fx-border-width: 1;
+    -fx-border-radius: 3;
+    -fx-background-radius: 3;
     -fx-text-fill: -rkcc-text-primary;
+}
+
+.studio-combo .list-cell {
+    -fx-background-color: -rkcc-bg-editor;
+    -fx-text-fill: -rkcc-text-primary;
+}
+
+.studio-combo .list-view .list-cell:hover,
+.studio-combo .list-view .list-cell:selected {
+    -fx-background-color: -rkcc-selection;
+    -fx-text-fill: -rkcc-accent-secondary;
+}
+
+.studio-combo .text-input {
+    -fx-background-color: -rkcc-bg-editor;
+    -fx-text-fill: -rkcc-text-primary;
+}
+
+.studio-combo .arrow-button {
+    -fx-background-color: -rkcc-bg-toolbar;
+}
+
+.studio-combo .arrow {
+    -fx-background-color: -rkcc-text-secondary;
+}
+
+.secondary-button {
+    -fx-background-color: -rkcc-bg-toolbar;
+    -fx-border-color: -rkcc-border;
+    -fx-border-width: 1;
+    -fx-border-radius: 3;
+    -fx-background-radius: 3;
+    -fx-text-fill: -rkcc-text-primary;
+    -fx-font-size: 12px;
+    -fx-padding: 5 12 5 12;
+    -fx-cursor: hand;
+}
+
+.secondary-button:hover {
+    -fx-background-color: -rkcc-bg-elevated;
+    -fx-border-color: -rkcc-accent-primary;
+}
+
+.secondary-button .ikonli-font-icon {
+    -fx-icon-color: -rkcc-accent-secondary;
+    -fx-icon-size: 13px;
+}
+
+.primary-button .ikonli-font-icon {
+    -fx-icon-color: #FFFFFF;
+    -fx-icon-size: 13px;
 }
 
 /* Minimal status bar */
@@ -967,4 +1021,564 @@
 .scroll-bar .decrement-arrow {
     -fx-shape: " ";
     -fx-padding: 0;
+}
+
+/* =========================================================================
+   Milestone 03: Explorer Tree, File Icons, Breadcrumbs & Workspace Search
+   ========================================================================= */
+
+.explorer-pane {
+    -fx-background-color: -rkcc-bg-sidebar;
+}
+
+.explorer-toolbar {
+    -fx-background-color: -rkcc-bg-sidebar;
+    -fx-border-color: transparent transparent -rkcc-border transparent;
+    -fx-border-width: 0 0 1 0;
+}
+
+.explorer-root-title {
+    -fx-text-fill: -rkcc-text-secondary;
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+}
+
+.explorer-action-button {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-background-radius: 3;
+    -fx-border-radius: 3;
+    -fx-padding: 2 3 2 3;
+    -fx-cursor: hand;
+}
+
+.explorer-action-button:hover {
+    -fx-background-color: -rkcc-bg-elevated;
+}
+
+.explorer-action-button:selected {
+    -fx-background-color: -rkcc-selection;
+    -fx-border-color: -rkcc-accent-primary;
+}
+
+.explorer-toolbar-icon {
+    -fx-icon-color: -rkcc-text-secondary;
+    -fx-icon-size: 13px;
+}
+
+.explorer-action-button:hover .explorer-toolbar-icon,
+.explorer-action-button:selected .explorer-toolbar-icon {
+    -fx-icon-color: -rkcc-accent-secondary;
+}
+
+.explorer-tree {
+    -fx-background-color: -rkcc-bg-sidebar;
+    -fx-border-color: transparent;
+    -fx-padding: 4 0 8 0;
+}
+
+.explorer-tree .tree-cell {
+    -fx-background-color: transparent;
+    -fx-text-fill: -rkcc-text-primary;
+    -fx-font-size: 12.5px;
+    -fx-padding: 3 8 3 6;
+    -fx-border-color: transparent;
+    -fx-border-width: 1;
+}
+
+.explorer-tree .tree-cell:hover {
+    -fx-background-color: -rkcc-bg-elevated;
+}
+
+.explorer-tree .tree-cell:selected {
+    -fx-background-color: -rkcc-selection;
+    -fx-text-fill: -rkcc-text-primary;
+}
+
+.explorer-tree .tree-cell .tree-disclosure-node .arrow {
+    -fx-background-color: -rkcc-text-secondary;
+}
+
+.explorer-cell-root {
+    -fx-font-weight: bold;
+    -fx-text-fill: -rkcc-accent-secondary;
+}
+
+.explorer-cell-active {
+    -fx-text-fill: -rkcc-accent-secondary;
+    -fx-background-color: rgba(167, 139, 250, 0.14);
+}
+
+.explorer-cell-cut {
+    -fx-opacity: 0.52;
+    -fx-font-style: italic;
+}
+
+.explorer-cell-inaccessible {
+    -fx-text-fill: -rkcc-error;
+}
+
+.explorer-drop-valid {
+    -fx-background-color: rgba(167, 139, 250, 0.22);
+    -fx-border-color: -rkcc-accent-primary;
+    -fx-border-width: 1;
+}
+
+.explorer-drop-invalid {
+    -fx-background-color: rgba(248, 113, 113, 0.18);
+    -fx-border-color: -rkcc-error;
+    -fx-border-width: 1;
+}
+
+.explorer-empty-state {
+    -fx-background-color: -rkcc-bg-sidebar;
+}
+
+/* File type icons */
+.file-icon-base {
+    -fx-icon-size: 14px;
+}
+
+.file-icon-root {
+    -fx-icon-size: 14px;
+    -fx-icon-color: -rkcc-accent-secondary;
+}
+
+.file-icon-folder {
+    -fx-icon-size: 14px;
+    -fx-icon-color: #C4B5FD;
+}
+
+.file-icon-symlink {
+    -fx-icon-size: 14px;
+    -fx-icon-color: #7DD3A5;
+}
+
+.file-icon-java {
+    -fx-icon-color: #F59E0B;
+}
+
+.file-icon-python {
+    -fx-icon-color: #60A5FA;
+}
+
+.file-icon-c {
+    -fx-icon-color: #38BDF8;
+}
+
+.file-icon-json {
+    -fx-icon-color: #FBBF24;
+}
+
+.file-icon-markdown {
+    -fx-icon-color: #C4B5FD;
+}
+
+.file-icon-config {
+    -fx-icon-color: #9296A5;
+}
+
+.file-icon-media {
+    -fx-icon-color: #F472B6;
+}
+
+.file-icon-pdf {
+    -fx-icon-color: #F87171;
+}
+
+.file-icon-archive {
+    -fx-icon-color: #A78BFA;
+}
+
+.file-icon-binary,
+.file-icon-default {
+    -fx-icon-color: #9296A5;
+}
+
+/* Breadcrumb navigation bar */
+.breadcrumb-bar {
+    -fx-background-color: -rkcc-bg-editor;
+    -fx-border-color: transparent transparent -rkcc-border transparent;
+    -fx-border-width: 0 0 1 0;
+    -fx-padding: 3 12 4 12;
+    -fx-min-height: 26px;
+}
+
+.breadcrumb-segment-button,
+.breadcrumb-leaf-button {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-padding: 2 5 2 5;
+    -fx-background-radius: 3;
+    -fx-font-size: 11.5px;
+    -fx-text-fill: -rkcc-text-secondary;
+    -fx-cursor: hand;
+}
+
+.breadcrumb-leaf-button {
+    -fx-text-fill: -rkcc-text-primary;
+    -fx-font-weight: bold;
+}
+
+.breadcrumb-segment-button:hover,
+.breadcrumb-leaf-button:hover {
+    -fx-background-color: -rkcc-bg-elevated;
+    -fx-text-fill: -rkcc-accent-secondary;
+}
+
+.breadcrumb-separator {
+    -fx-icon-color: -rkcc-text-secondary;
+    -fx-icon-size: 11px;
+}
+
+.breadcrumb-leaf-label {
+    -fx-text-fill: -rkcc-text-secondary;
+    -fx-font-size: 11.5px;
+    -fx-padding: 2 4 2 4;
+}
+
+/* Workspace search sidebar pane */
+.search-results-tree {
+    -fx-background-color: -rkcc-bg-sidebar;
+    -fx-border-color: -rkcc-border;
+    -fx-border-width: 1;
+    -fx-border-radius: 3;
+    -fx-background-radius: 3;
+}
+
+.search-results-tree .tree-cell {
+    -fx-background-color: transparent;
+    -fx-text-fill: -rkcc-text-primary;
+    -fx-font-size: 12px;
+    -fx-padding: 3 6 3 4;
+}
+
+.search-results-tree .tree-cell:hover {
+    -fx-background-color: -rkcc-bg-elevated;
+}
+
+.search-results-tree .tree-cell:selected {
+    -fx-background-color: -rkcc-selection;
+}
+
+.search-result-file-name {
+    -fx-text-fill: -rkcc-text-primary;
+    -fx-font-weight: bold;
+    -fx-font-size: 12px;
+}
+
+.search-result-count {
+    -fx-background-color: -rkcc-bg-elevated;
+    -fx-text-fill: -rkcc-accent-secondary;
+    -fx-background-radius: 9;
+    -fx-padding: 1 6 1 6;
+    -fx-font-size: 10.5px;
+}
+
+.search-result-line-num {
+    -fx-text-fill: -rkcc-accent-primary;
+    -fx-font-family: "JetBrains Mono", "Consolas", monospace;
+    -fx-font-size: 11px;
+}
+
+.search-result-preview {
+    -fx-text-fill: -rkcc-text-secondary;
+    -fx-font-family: "JetBrains Mono", "Consolas", monospace;
+    -fx-font-size: 11.5px;
+}
+
+.search-progress {
+    -fx-accent: -rkcc-accent-primary;
+    -fx-control-inner-background: -rkcc-bg-editor;
+}
+
+/* =========================================================================
+   Milestone 04: Syntax Palette, Gutter Folding, Sticky Scroll, Minimap & Groups
+   ========================================================================= */
+
+.studio-code-area .syn-plain { -fx-fill: #E4E4E7; }
+.studio-code-area .syn-keyword { -fx-fill: #C4B5FD; -fx-font-weight: bold; }
+.studio-code-area .syn-type { -fx-fill: #67D4D1; }
+.studio-code-area .syn-string { -fx-fill: #7DD3A5; }
+.studio-code-area .syn-char { -fx-fill: #7DD3A5; }
+.studio-code-area .syn-escape { -fx-fill: #FBBF24; }
+.studio-code-area .syn-number { -fx-fill: #F6C177; }
+.studio-code-area .syn-boolean { -fx-fill: #F6C177; -fx-font-weight: bold; }
+.studio-code-area .syn-comment { -fx-fill: #858B9C; -fx-font-style: italic; }
+.studio-code-area .syn-operator { -fx-fill: #D8DEE9; }
+.studio-code-area .syn-annotation { -fx-fill: #FBBF24; }
+.studio-code-area .syn-function { -fx-fill: #82AAFF; }
+.studio-code-area .syn-class { -fx-fill: #67D4D1; -fx-font-weight: bold; }
+.studio-code-area .syn-tag { -fx-fill: #C4B5FD; }
+.studio-code-area .syn-attribute { -fx-fill: #82AAFF; }
+.studio-code-area .syn-heading { -fx-fill: #C4B5FD; -fx-font-weight: bold; }
+.studio-code-area .syn-json-key { -fx-fill: #82AAFF; }
+.studio-code-area .syn-error { -fx-fill: #F87171; }
+
+/* Bracket matching & pair colorization */
+.studio-code-area .bracket-match {
+    -rtfx-background-color: rgba(167, 139, 250, 0.34);
+    -rtfx-border-stroke-color: #C4B5FD;
+    -rtfx-border-stroke-width: 1px;
+}
+
+.studio-code-area .bracket-unmatched {
+    -rtfx-background-color: rgba(248, 113, 113, 0.30);
+    -fx-fill: #F87171;
+}
+
+.studio-code-area .bracket-depth-0 { -fx-fill: #F6C177; }
+.studio-code-area .bracket-depth-1 { -fx-fill: #C4B5FD; }
+.studio-code-area .bracket-depth-2 { -fx-fill: #67D4D1; }
+.studio-code-area .bracket-depth-3 { -fx-fill: #82AAFF; }
+
+.studio-code-area .ws-trailing {
+    -rtfx-background-color: rgba(248, 113, 113, 0.22);
+}
+
+/* RichTextFX collapsed fold paragraphs & custom editor gutter */
+.studio-code-area .collapse {
+    visibility: collapse;
+    -fx-max-height: 0;
+    -fx-pref-height: 0;
+    -fx-padding: 0;
+}
+
+.studio-code-area.caret-line-highlight .paragraph-box:has-caret {
+    -fx-background-color: rgba(37, 40, 51, 0.55);
+}
+
+.editor-gutter-row {
+    -fx-background-color: -rkcc-bg-editor;
+    -fx-padding: 0 6 0 8;
+}
+
+.editor-gutter-lineno {
+    -fx-text-fill: #676B79;
+    -fx-font-family: "Consolas", "Cascadia Mono", monospace;
+    -fx-font-size: 12px;
+}
+
+.editor-gutter-lineno-active {
+    -fx-text-fill: -rkcc-accent-secondary;
+    -fx-font-weight: bold;
+}
+
+.editor-fold-toggle {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-padding: 0 2 0 2;
+    -fx-cursor: hand;
+}
+
+.editor-fold-toggle .ikonli-font-icon {
+    -fx-icon-color: #676B79;
+    -fx-icon-size: 11px;
+}
+
+.editor-fold-toggle:hover .ikonli-font-icon,
+.editor-fold-toggle-collapsed .ikonli-font-icon {
+    -fx-icon-color: -rkcc-accent-secondary;
+}
+
+/* Sticky Scroll header */
+.sticky-scroll-header {
+    -fx-background-color: #161820;
+    -fx-border-color: transparent transparent -rkcc-border transparent;
+    -fx-border-width: 0 0 1 0;
+}
+
+.sticky-scope-row {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-text-fill: -rkcc-text-secondary;
+    -fx-font-family: "Consolas", "Cascadia Mono", monospace;
+    -fx-font-size: 11.5px;
+    -fx-padding: 2 12 2 12;
+    -fx-cursor: hand;
+    -fx-alignment: CENTER_LEFT;
+}
+
+.sticky-scope-row:hover {
+    -fx-background-color: -rkcc-bg-elevated;
+    -fx-text-fill: -rkcc-accent-secondary;
+}
+
+/* Interactive Minimap */
+.editor-minimap-pane {
+    -fx-background-color: #14161D;
+    -fx-border-color: transparent transparent transparent -rkcc-border;
+    -fx-border-width: 0 0 0 1;
+}
+
+/* Split Editor Groups */
+.editor-group-pane {
+    -fx-background-color: -rkcc-bg-editor;
+    -fx-border-color: -rkcc-border;
+    -fx-border-width: 0;
+}
+
+.editor-group-focused .editor-tabs-container {
+    -fx-border-color: transparent transparent -rkcc-accent-primary transparent;
+}
+
+.editor-group-split .split-pane-divider {
+    -fx-background-color: -rkcc-border;
+    -fx-padding: 1;
+}
+
+.status-clickable-button {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-text-fill: -rkcc-accent-secondary;
+    -fx-font-size: 11px;
+    -fx-padding: 1 5 1 5;
+    -fx-background-radius: 3;
+    -fx-cursor: hand;
+}
+
+.status-clickable-button:hover {
+    -fx-background-color: -rkcc-bg-elevated;
+    -fx-text-fill: -rkcc-text-primary;
+}
+
+/* =========================================================================
+   Milestone 05: Extensions Hub Cards, Compatibility Badges & Details
+   ========================================================================= */
+
+.ext-list-view {
+    -fx-background-color: -rkcc-bg-editor;
+    -fx-background-insets: 0;
+    -fx-padding: 0;
+    -fx-border-color: transparent -rkcc-border transparent transparent;
+    -fx-border-width: 0 1 0 0;
+}
+
+.ext-list-view:focused {
+    -fx-background-color: -rkcc-bg-editor;
+    -fx-background-insets: 0;
+}
+
+.ext-list-view .virtual-flow,
+.ext-list-view .viewport {
+    -fx-background-color: -rkcc-bg-editor;
+}
+
+.ext-list-view .list-cell {
+    -fx-background-color: transparent;
+    -fx-padding: 5 12 5 16;
+}
+
+.ext-list-view .list-cell:selected .ext-card {
+    -fx-background-color: -rkcc-selection;
+    -fx-border-color: -rkcc-accent-primary;
+}
+
+.ext-card {
+    -fx-background-color: -rkcc-bg-sidebar;
+    -fx-border-color: -rkcc-border;
+    -fx-border-width: 1;
+    -fx-border-radius: 5;
+    -fx-background-radius: 5;
+    -fx-padding: 10 12 10 12;
+    -fx-cursor: hand;
+}
+
+.ext-card:hover {
+    -fx-background-color: -rkcc-bg-elevated;
+    -fx-border-color: #454B60;
+}
+
+.ext-card-icon-badge {
+    -fx-background-color: -rkcc-bg-toolbar;
+    -fx-border-color: -rkcc-border;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-min-width: 34px;
+    -fx-min-height: 34px;
+    -fx-max-width: 34px;
+    -fx-max-height: 34px;
+    -fx-alignment: CENTER;
+}
+
+.ext-card-title {
+    -fx-fill: -rkcc-text-primary;
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+}
+
+.ext-card-highlight {
+    -fx-fill: -rkcc-accent-secondary;
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+}
+
+.ext-card-meta {
+    -fx-text-fill: -rkcc-text-secondary;
+    -fx-font-size: 11px;
+}
+
+.ext-card-desc {
+    -fx-text-fill: #B8BCC9;
+    -fx-font-size: 11.5px;
+}
+
+.ext-pill {
+    -fx-background-color: -rkcc-bg-toolbar;
+    -fx-border-color: -rkcc-border;
+    -fx-border-width: 1;
+    -fx-border-radius: 10;
+    -fx-background-radius: 10;
+    -fx-padding: 1 7 1 7;
+    -fx-font-size: 10px;
+    -fx-text-fill: -rkcc-text-secondary;
+}
+
+.ext-badge-import {
+    -fx-background-color: rgba(125, 211, 165, 0.14);
+    -fx-border-color: rgba(125, 211, 165, 0.45);
+    -fx-text-fill: #7DD3A5;
+}
+
+.ext-badge-host {
+    -fx-background-color: rgba(251, 191, 36, 0.14);
+    -fx-border-color: rgba(251, 191, 36, 0.45);
+    -fx-text-fill: #FBBF24;
+}
+
+.ext-badge-invalid {
+    -fx-background-color: rgba(248, 113, 113, 0.15);
+    -fx-border-color: rgba(248, 113, 113, 0.45);
+    -fx-text-fill: #F87171;
+}
+
+.ext-badge-manifest {
+    -fx-background-color: rgba(167, 139, 250, 0.16);
+    -fx-border-color: rgba(167, 139, 250, 0.45);
+    -fx-text-fill: #C4B5FD;
+}
+
+.ext-badge-neutral {
+    -fx-background-color: rgba(146, 150, 165, 0.14);
+    -fx-border-color: rgba(146, 150, 165, 0.40);
+    -fx-text-fill: #B2B6C4;
+}
+
+.ext-manifest-code {
+    -fx-background-color: #101218;
+    -fx-border-color: -rkcc-border;
+    -fx-border-width: 1;
+    -fx-border-radius: 4;
+    -fx-background-radius: 4;
+    -fx-text-fill: -rkcc-text-primary;
+    -fx-control-inner-background: #101218;
+    -fx-font-family: "Consolas", "Cascadia Mono", monospace;
+    -fx-font-size: 11.5px;
+}
+
+.ext-progress-bar {
+    -fx-accent: -rkcc-accent-primary;
+    -fx-control-inner-background: -rkcc-bg-editor;
+    -fx-pref-height: 5px;
 }

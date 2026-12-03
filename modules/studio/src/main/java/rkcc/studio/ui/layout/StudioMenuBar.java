@@ -132,6 +132,7 @@ public final class StudioMenuBar extends MenuBar {
             new SeparatorMenuItem(),
             commandItem("Open File...", StudioCommands.OPEN_FILE),
             commandItem("Open Folder...", StudioCommands.OPEN_FOLDER),
+            commandItem("Add Folder to Workspace...", StudioCommands.ADD_FOLDER_TO_WORKSPACE),
             openRecentMenu,
             new SeparatorMenuItem(),
             saveItem,
@@ -179,11 +180,16 @@ public final class StudioMenuBar extends MenuBar {
             new SeparatorMenuItem(),
             commandItem("Find", StudioCommands.FIND),
             commandItem("Replace", StudioCommands.REPLACE),
-            pendingItem("Find in Files", "Milestone 03"),
-            pendingItem("Replace in Files", "Milestone 03"),
+            commandItem("Find in Files...", StudioCommands.FIND_IN_FILES),
+            pendingItem("Replace in Files", "Milestone 05"),
             new SeparatorMenuItem(),
             commandItem("Toggle Line Comment", StudioCommands.TOGGLE_LINE_COMMENT),
-            pendingItem("Toggle Block Comment", "Milestone 03")
+            commandItem("Toggle Block Comment", StudioCommands.TOGGLE_BLOCK_COMMENT),
+            new SeparatorMenuItem(),
+            commandItem("Insert Snippet...", StudioCommands.INSERT_SNIPPET),
+            commandItem("Trim Trailing Whitespace", StudioCommands.TRIM_TRAILING_WHITESPACE),
+            commandItem("Convert Indentation to Spaces", StudioCommands.CONVERT_INDENT_SPACES),
+            commandItem("Convert Indentation to Tabs", StudioCommands.CONVERT_INDENT_TABS)
         );
         return edit;
     }
@@ -198,9 +204,12 @@ public final class StudioMenuBar extends MenuBar {
             commandItem("Duplicate Line", StudioCommands.DUPLICATE_LINE),
             commandItem("Move Line Up", StudioCommands.MOVE_LINE_UP),
             commandItem("Move Line Down", StudioCommands.MOVE_LINE_DOWN),
+            commandItem("Delete Line", StudioCommands.DELETE_LINE),
+            commandItem("Insert Line Above", StudioCommands.INSERT_LINE_ABOVE),
+            commandItem("Insert Line Below", StudioCommands.INSERT_LINE_BELOW),
             new SeparatorMenuItem(),
-            pendingItem("Add Cursor Above", "Milestone 03"),
-            pendingItem("Add Cursor Below", "Milestone 03")
+            pendingItem("Add Cursor Above", "Pending"),
+            pendingItem("Add Cursor Below", "Pending")
         );
         return selection;
     }
@@ -211,8 +220,17 @@ public final class StudioMenuBar extends MenuBar {
         fullScreenItem.setAccelerator(new KeyCodeCombination(KeyCode.F11));
         fullScreenItem.setOnAction(e -> commands.execute(StudioCommands.FULL_SCREEN));
 
+        Menu foldingMenu = new Menu("Code Folding");
+        foldingMenu.getItems().addAll(
+            commandItem("Fold Block", StudioCommands.FOLD_BLOCK),
+            commandItem("Unfold Block", StudioCommands.UNFOLD_BLOCK),
+            commandItem("Fold All", StudioCommands.FOLD_ALL),
+            commandItem("Unfold All", StudioCommands.UNFOLD_ALL)
+        );
+
         view.getItems().addAll(
             commandItem("Command Palette...", StudioCommands.COMMAND_PALETTE),
+            commandItem("Change Language Mode...", StudioCommands.CHANGE_LANGUAGE_MODE),
             new SeparatorMenuItem(),
             commandItem("Explorer", StudioCommands.VIEW_EXPLORER),
             commandItem("Search", StudioCommands.VIEW_SEARCH),
@@ -225,7 +243,17 @@ public final class StudioMenuBar extends MenuBar {
             commandItem("Output", StudioCommands.DOCK_OUTPUT),
             commandItem("Debug Console", StudioCommands.DOCK_DEBUG_CONSOLE),
             new SeparatorMenuItem(),
-            pendingItem("Split Editor", "Milestone 03"),
+            commandItem("Split Editor Right", StudioCommands.SPLIT_EDITOR_HORIZONTAL),
+            commandItem("Split Editor Down", StudioCommands.SPLIT_EDITOR_VERTICAL),
+            commandItem("Move Tab to Next Group", StudioCommands.MOVE_TO_NEXT_GROUP),
+            commandItem("Close Editor Group", StudioCommands.CLOSE_EDITOR_GROUP),
+            new SeparatorMenuItem(),
+            commandItem("Toggle Minimap", StudioCommands.TOGGLE_MINIMAP),
+            commandItem("Toggle Sticky Scroll", StudioCommands.TOGGLE_STICKY_SCROLL),
+            commandItem("Toggle Whitespace", StudioCommands.TOGGLE_WHITESPACE),
+            commandItem("Toggle Indentation Guides", StudioCommands.TOGGLE_INDENT_GUIDES),
+            foldingMenu,
+            new SeparatorMenuItem(),
             focusModeItem,
             fullScreenItem,
             new SeparatorMenuItem(),
@@ -239,14 +267,15 @@ public final class StudioMenuBar extends MenuBar {
     private Menu buildGoMenu() {
         Menu go = new Menu("Go");
         go.getItems().addAll(
-            pendingItem("Go to File...", "Milestone 03"),
+            commandItem("Go to File...", StudioCommands.GO_TO_FILE),
             commandItem("Go to Line...", StudioCommands.GO_TO_LINE),
-            pendingItem("Go to Symbol...", "Milestone 04"),
-            pendingItem("Go to Definition", "Milestone 04"),
-            pendingItem("Go to References", "Milestone 04"),
+            commandItem("Jump to Matching Bracket", StudioCommands.JUMP_TO_BRACKET),
+            pendingItem("Go to Symbol...", "Milestone 05"),
+            pendingItem("Go to Definition", "Milestone 05"),
+            pendingItem("Go to References", "Milestone 05"),
             new SeparatorMenuItem(),
-            pendingItem("Navigate Back", "Milestone 03"),
-            pendingItem("Navigate Forward", "Milestone 03")
+            pendingItem("Navigate Back", "Milestone 05"),
+            pendingItem("Navigate Forward", "Milestone 05")
         );
         return go;
     }
@@ -280,12 +309,17 @@ public final class StudioMenuBar extends MenuBar {
     private Menu buildExtensionsMenu() {
         Menu extensions = new Menu("Extensions");
         extensions.getItems().addAll(
-            commandItem("Browse Extensions", StudioCommands.EXTENSIONS_BROWSE),
-            commandItem("Installed Extensions", StudioCommands.EXTENSIONS_INSTALLED),
-            commandItem("Recommended Extensions", StudioCommands.EXTENSIONS_RECOMMENDED),
-            commandItem("Check for Updates", StudioCommands.EXTENSIONS_UPDATES),
+            commandItem("Discover Local Extensions", StudioCommands.EXTENSIONS_DISCOVER),
+            commandItem("Refresh Extension Inventory", StudioCommands.EXTENSIONS_REFRESH),
+            commandItem("Import Extension Inventory...", StudioCommands.EXTENSIONS_IMPORT_INVENTORY),
+            commandItem("Inspect VSIX Package...", StudioCommands.EXTENSIONS_INSTALL_VSIX),
             new SeparatorMenuItem(),
-            commandItem("Install from VSIX...", StudioCommands.EXTENSIONS_INSTALL_VSIX),
+            commandItem("Captured Extensions", StudioCommands.EXTENSIONS_BROWSE),
+            commandItem("Installed Extensions", StudioCommands.EXTENSIONS_INSTALLED),
+            commandItem("Show Extension Compatibility", StudioCommands.EXTENSIONS_COMPATIBILITY),
+            new SeparatorMenuItem(),
+            commandItem("Open Extensions Directory", StudioCommands.EXTENSIONS_OPEN_DIRECTORY),
+            commandItem("Open Extension Settings", StudioCommands.EXTENSIONS_SETTINGS),
             commandItem("Manage Extensions", StudioCommands.OPEN_EXTENSIONS)
         );
         return extensions;

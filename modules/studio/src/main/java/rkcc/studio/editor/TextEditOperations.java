@@ -1,6 +1,7 @@
 package rkcc.studio.editor;
 
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Pure text transformation operations for indentation, line manipulation, comments, and selection.
@@ -82,6 +83,16 @@ public final class TextEditOperations {
     }
 
     public static String computeAutoIndentForNewline(String text, int caretOffset, int tabWidth, boolean insertSpaces) {
+        return computeAutoIndentForNewline(text, caretOffset, tabWidth, insertSpaces, Set.of("{", ":"));
+    }
+
+    public static String computeAutoIndentForNewline(
+        String text,
+        int caretOffset,
+        int tabWidth,
+        boolean insertSpaces,
+        Set<String> increaseSuffixes
+    ) {
         Objects.requireNonNull(text, "text must not be null");
         int clamped = Math.max(0, Math.min(caretOffset, text.length()));
         int start = lineStart(text, clamped);
@@ -96,10 +107,179 @@ public final class TextEditOperations {
             }
         }
         String trimmed = beforeCaretOnLine.trim();
-        if (trimmed.endsWith("{") || trimmed.endsWith(":")) {
+        boolean increase = false;
+        if (increaseSuffixes != null) {
+            for (String suffix : increaseSuffixes) {
+                if (trimmed.endsWith(suffix)) {
+                    increase = true;
+                    break;
+                }
+            }
+        }
+        if (increase) {
             leading.append(insertSpaces ? " ".repeat(Math.max(1, tabWidth)) : "\t");
         }
         return leading.toString();
+    }
+
+    public static TextChangeResult deleteLines(String text, int selStart, int selEnd) {
+        Objects.requireNonNull(text, "text must not be null");
+        if (text.isEmpty()) {
+            return new TextChangeResult("", 0, 0);
+        }
+        int blockStart = lineStart(text, selStart);
+        int blockEnd = lineEnd(text, selEnd);
+        int removeFrom = blockStart;
+        int removeTo = blockEnd;
+        if (blockEnd < text.length() && text.charAt(blockEnd) == '\n') {
+            removeTo = blockEnd + 1;
+        } else if (blockStart > 0 && text.charAt(blockStart - 1) == '\n') {
+            removeFrom = blockStart - 1;
+        }
+        String updated = text.substring(0, removeFrom) + text.substring(removeTo);
+        int newCaret = Math.min(blockStart, updated.length());
+        return new TextChangeResult(updated, newCaret, newCaret);
+    }
+
+    public static TextChangeResult insertLineAbove(String text, int caretOffset) {
+        Objects.requireNonNull(text, "text must not be null");
+        int start = lineStart(text, caretOffset);
+        String lineIndent = leadingWhitespace(text, start);
+        String updated = text.substring(0, start) + lineIndent + "\n" + text.substring(start);
+        int newCaret = start + lineIndent.length();
+        return new TextChangeResult(updated, newCaret, newCaret);
+    }
+
+    public static TextChangeResult insertLineBelow(String text, int caretOffset, int tabWidth, boolean insertSpaces, Set<String> increaseSuffixes) {
+        Objects.requireNonNull(text, "text must not be null");
+        int end = lineEnd(text, caretOffset);
+        String indent = computeAutoIndentForNewline(text, end, tabWidth, insertSpaces, increaseSuffixes);
+        String updated = text.substring(0, end) + "\n" + indent + text.substring(end);
+        int newCaret = end + 1 + indent.length();
+        return new TextChangeResult(updated, newCaret, newCaret);
+    }
+
+    public static TextChangeResult toggleBlockComment(
+        String text,
+        int selStart,
+        int selEnd,
+        String blockStart,
+        String blockEnd
+    ) {
+        Objects.requireNonNull(text, "text must not be null");
+        if (blockStart == null || blockStart.isBlank() || blockEnd == null || blockEnd.isBlank()) {
+            return new TextChangeResult(text, selStart, selEnd);
+        }
+        int safeStart = Math.max(0, Math.min(selStart, text.length()));
+        int safeEnd = Math.max(safeStart, Math.min(selEnd, text.length()));
+        if (safeStart == safeEnd) {
+            safeStart = lineStart(text, safeStart);
+            safeEnd = lineEnd(text, safeEnd);
+        }
+        String selected = text.substring(safeStart, safeEnd);
+        String trimmed = selected.trim();
+        if (trimmed.startsWith(blockStart) && trimmed.endsWith(blockEnd) && trimmed.length() >= blockStart.length() + blockEnd.length()) {
+            int openRel = selected.indexOf(blockStart);
+            int closeRel = selected.lastIndexOf(blockEnd);
+            String inner = selected.substring(openRel + blockStart.length(), closeRel);
+            if (inner.startsWith(" ") && inner.endsWith(" ") && inner.length() >= 2) {
+                inner = inner.substring(1, inner.length() - 1);
+            }
+            String replacement = selected.substring(0, openRel) + inner + selected.substring(closeRel + blockEnd.length());
+            String updated = text.substring(0, safeStart) + replacement + text.substring(safeEnd);
+            return new TextChangeResult(updated, safeStart, safeStart + replacement.length());
+        }
+        String wrapped = blockStart + " " + selected + " " + blockEnd;
+        String updated = text.substring(0, safeStart) + wrapped + text.substring(safeEnd);
+        return new TextChangeResult(updated, safeStart, safeStart + wrapped.length());
+    }
+
+    public static TextChangeResult trimTrailingWhitespace(String text, int caretOffset) {
+        Objects.requireNonNull(text, "text must not be null");
+        String[] lines = text.split("\n", -1);
+        StringBuilder out = new StringBuilder(text.length());
+        for (int i = 0; i < lines.length; i++) {
+            if (i > 0) {
+                out.append('\n');
+            }
+            String line = lines[i];
+            int end = line.length();
+            while (end > 0 && (line.charAt(end - 1) == ' ' || line.charAt(end - 1) == '\t')) {
+                end--;
+            }
+            out.append(line, 0, end);
+        }
+        String updated = out.toString();
+        int newCaret = Math.min(caretOffset, updated.length());
+        return new TextChangeResult(updated, newCaret, newCaret);
+    }
+
+    public static TextChangeResult convertIndentationToSpaces(String text, int tabWidth) {
+        Objects.requireNonNull(text, "text must not be null");
+        String spaces = " ".repeat(Math.max(1, tabWidth));
+        String[] lines = text.split("\n", -1);
+        StringBuilder out = new StringBuilder(text.length());
+        for (int i = 0; i < lines.length; i++) {
+            if (i > 0) {
+                out.append('\n');
+            }
+            String line = lines[i];
+            int idx = 0;
+            StringBuilder prefix = new StringBuilder();
+            while (idx < line.length() && (line.charAt(idx) == ' ' || line.charAt(idx) == '\t')) {
+                prefix.append(line.charAt(idx) == '\t' ? spaces : " ");
+                idx++;
+            }
+            out.append(prefix).append(line.substring(idx));
+        }
+        String updated = out.toString();
+        return new TextChangeResult(updated, 0, 0);
+    }
+
+    public static TextChangeResult convertIndentationToTabs(String text, int tabWidth) {
+        Objects.requireNonNull(text, "text must not be null");
+        int width = Math.max(1, tabWidth);
+        String[] lines = text.split("\n", -1);
+        StringBuilder out = new StringBuilder(text.length());
+        for (int i = 0; i < lines.length; i++) {
+            if (i > 0) {
+                out.append('\n');
+            }
+            String line = lines[i];
+            int idx = 0;
+            int spaceCount = 0;
+            StringBuilder prefix = new StringBuilder();
+            while (idx < line.length() && (line.charAt(idx) == ' ' || line.charAt(idx) == '\t')) {
+                if (line.charAt(idx) == '\t') {
+                    if (spaceCount > 0) {
+                        prefix.append(" ".repeat(spaceCount));
+                        spaceCount = 0;
+                    }
+                    prefix.append('\t');
+                } else {
+                    spaceCount++;
+                    if (spaceCount == width) {
+                        prefix.append('\t');
+                        spaceCount = 0;
+                    }
+                }
+                idx++;
+            }
+            if (spaceCount > 0) {
+                prefix.append(" ".repeat(spaceCount));
+            }
+            out.append(prefix).append(line.substring(idx));
+        }
+        String updated = out.toString();
+        return new TextChangeResult(updated, 0, 0);
+    }
+
+    private static String leadingWhitespace(String text, int lineStartOffset) {
+        int i = lineStartOffset;
+        while (i < text.length() && (text.charAt(i) == ' ' || text.charAt(i) == '\t')) {
+            i++;
+        }
+        return text.substring(lineStartOffset, i);
     }
 
     public static TextChangeResult duplicateLine(String text, int caretOffset) {

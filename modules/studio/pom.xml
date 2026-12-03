@@ -19,10 +19,18 @@
         <richtextfx.version>0.11.7</richtextfx.version>
         <ikonli.version>12.4.0</ikonli.version>
         <junit.version>5.11.4</junit.version>
+        <jackson.version>2.19.2</jackson.version>
         <studio.main.class>rkcc.studio.app.StudioLauncher</studio.main.class>
     </properties>
 
     <dependencies>
+        <!-- Jackson JSON processing for structured extension inventories & manifests -->
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+            <version>${jackson.version}</version>
+        </dependency>
+
         <!-- JavaFX 21 LTS -->
         <dependency>
             <groupId>org.openjfx</groupId>

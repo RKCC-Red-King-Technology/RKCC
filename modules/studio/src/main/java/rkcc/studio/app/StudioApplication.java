@@ -45,9 +45,12 @@ public final class StudioApplication extends Application {
             scene,
             services.commandRegistry(),
             shell::isEditorFocused,
+            shell::isExplorerFocused,
             shell::onChordArmed,
             shell::onChordCleared
         );
+
+        shell.restoreSessionOnStartup(stage, rawArgs == null || rawArgs.isEmpty());
 
         stage.setOnCloseRequest(event -> {
             if (!shell.confirmWindowClose()) {
@@ -72,12 +75,28 @@ public final class StudioApplication extends Application {
                     shell.newFileAction();
                 } else if ("--extensions".equals(arg)) {
                     shell.services().commandRegistry().execute(rkcc.studio.commands.StudioCommands.OPEN_EXTENSIONS);
+                } else if ("--compat".equals(arg)) {
+                    shell.services().commandRegistry().execute(rkcc.studio.commands.StudioCommands.EXTENSIONS_COMPATIBILITY);
                 } else if ("--dock".equals(arg)) {
                     shell.services().commandRegistry().execute(rkcc.studio.commands.StudioCommands.TOGGLE_DOCK);
+                } else if ("--search".equals(arg)) {
+                    shell.services().commandRegistry().execute(rkcc.studio.commands.StudioCommands.FIND_IN_FILES);
+                } else if ("--quick-open".equals(arg)) {
+                    shell.services().commandRegistry().execute(rkcc.studio.commands.StudioCommands.GO_TO_FILE);
+                } else if ("--split".equals(arg)) {
+                    shell.services().commandRegistry().execute(rkcc.studio.commands.StudioCommands.SPLIT_EDITOR_HORIZONTAL);
+                } else if ("--snippets".equals(arg)) {
+                    shell.services().commandRegistry().execute(rkcc.studio.commands.StudioCommands.INSERT_SNIPPET);
+                } else if ("--settings".equals(arg)) {
+                    shell.services().commandRegistry().execute(rkcc.studio.commands.StudioCommands.OPEN_SETTINGS);
                 } else {
                     Path candidate = Path.of(arg).toAbsolutePath().normalize();
                     if (Files.isDirectory(candidate)) {
-                        shell.openFolderPath(candidate);
+                        if (shell.services().workspaceManager().currentWorkspace().isEmpty()) {
+                            shell.openFolderPath(candidate);
+                        } else {
+                            shell.addFolderPath(candidate);
+                        }
                     } else if (Files.isRegularFile(candidate)) {
                         shell.openFilePath(candidate);
                     }

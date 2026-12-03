@@ -4,10 +4,20 @@ import rkcc.studio.commands.CommandRegistry;
 import rkcc.studio.commands.ShortcutManager;
 import rkcc.studio.editor.DocumentManager;
 import rkcc.studio.extensions.ExtensionCatalogService;
+import rkcc.studio.extensions.StudioExtensionContext;
+import rkcc.studio.language.HighlightingService;
+import rkcc.studio.language.LanguageDetector;
+import rkcc.studio.language.LanguageRegistry;
+import rkcc.studio.language.SnippetRegistry;
+import rkcc.studio.search.QuickFileSearchService;
+import rkcc.studio.search.WorkspaceSearchService;
 import rkcc.studio.settings.EditorPreferences;
 import rkcc.studio.settings.RecentProjectsStore;
+import rkcc.studio.settings.SessionPersistenceService;
 import rkcc.studio.settings.StudioSettings;
 import rkcc.studio.ui.theme.ThemeManager;
+import rkcc.studio.workspace.FileOperationService;
+import rkcc.studio.workspace.WorkspaceManager;
 import rkcc.studio.workspace.WorkspaceService;
 
 import java.util.Objects;
@@ -20,13 +30,23 @@ public final class ServiceRegistry {
     private final StudioSettings settings;
     private final EditorPreferences preferences;
     private final RecentProjectsStore recentProjectsStore;
+    private final SessionPersistenceService sessionPersistenceService;
     private final WorkspaceService workspaceService;
+    private final WorkspaceManager workspaceManager;
+    private final FileOperationService fileOperationService;
+    private final QuickFileSearchService quickFileSearchService;
+    private final WorkspaceSearchService workspaceSearchService;
     private final DocumentManager documentManager;
     private final CommandRegistry commandRegistry;
     private final ShortcutManager shortcutManager;
     private final ExtensionCatalogService extensionCatalogService;
+    private final StudioExtensionContext extensionContext;
     private final NotificationService notificationService;
     private final ThemeManager themeManager;
+    private final LanguageRegistry languageRegistry;
+    private final LanguageDetector languageDetector;
+    private final HighlightingService highlightingService;
+    private final SnippetRegistry snippetRegistry;
 
     public ServiceRegistry(
         StudioSettings settings,
@@ -39,7 +59,12 @@ public final class ServiceRegistry {
             settings,
             new EditorPreferences(),
             recentProjectsStore,
+            new SessionPersistenceService(),
             workspaceService,
+            new WorkspaceManager(workspaceService),
+            new FileOperationService(),
+            new QuickFileSearchService(),
+            new WorkspaceSearchService(),
             new DocumentManager(workspaceService),
             commandRegistry,
             new ShortcutManager(),
@@ -53,7 +78,12 @@ public final class ServiceRegistry {
         StudioSettings settings,
         EditorPreferences preferences,
         RecentProjectsStore recentProjectsStore,
+        SessionPersistenceService sessionPersistenceService,
         WorkspaceService workspaceService,
+        WorkspaceManager workspaceManager,
+        FileOperationService fileOperationService,
+        QuickFileSearchService quickFileSearchService,
+        WorkspaceSearchService workspaceSearchService,
         DocumentManager documentManager,
         CommandRegistry commandRegistry,
         ShortcutManager shortcutManager,
@@ -65,8 +95,18 @@ public final class ServiceRegistry {
         this.preferences = Objects.requireNonNull(preferences, "preferences must not be null");
         this.recentProjectsStore = Objects.requireNonNull(
             recentProjectsStore, "recentProjectsStore must not be null");
+        this.sessionPersistenceService = Objects.requireNonNull(
+            sessionPersistenceService, "sessionPersistenceService must not be null");
         this.workspaceService = Objects.requireNonNull(
             workspaceService, "workspaceService must not be null");
+        this.workspaceManager = Objects.requireNonNull(
+            workspaceManager, "workspaceManager must not be null");
+        this.fileOperationService = Objects.requireNonNull(
+            fileOperationService, "fileOperationService must not be null");
+        this.quickFileSearchService = Objects.requireNonNull(
+            quickFileSearchService, "quickFileSearchService must not be null");
+        this.workspaceSearchService = Objects.requireNonNull(
+            workspaceSearchService, "workspaceSearchService must not be null");
         this.documentManager = Objects.requireNonNull(
             documentManager, "documentManager must not be null");
         this.commandRegistry = Objects.requireNonNull(
@@ -78,6 +118,12 @@ public final class ServiceRegistry {
         this.notificationService = Objects.requireNonNull(
             notificationService, "notificationService must not be null");
         this.themeManager = Objects.requireNonNull(themeManager, "themeManager must not be null");
+        this.languageRegistry = new LanguageRegistry();
+        this.languageDetector = new LanguageDetector(this.languageRegistry);
+        this.highlightingService = new HighlightingService();
+        this.snippetRegistry = new SnippetRegistry();
+        this.extensionContext = new StudioExtensionContext(
+            workspaceManager, documentManager, commandRegistry, this.languageRegistry, this.snippetRegistry);
     }
 
     public static ServiceRegistry createDefault() {
@@ -107,8 +153,32 @@ public final class ServiceRegistry {
         return recentProjectsStore;
     }
 
+    public SessionPersistenceService sessionPersistenceService() {
+        return sessionPersistenceService;
+    }
+
     public WorkspaceService workspaceService() {
         return workspaceService;
+    }
+
+    public WorkspaceManager workspaceManager() {
+        return workspaceManager;
+    }
+
+    public FileOperationService fileOperationService() {
+        return fileOperationService;
+    }
+
+    public QuickFileSearchService quickFileSearchService() {
+        return quickFileSearchService;
+    }
+
+    public WorkspaceSearchService workspaceSearchService() {
+        return workspaceSearchService;
+    }
+
+    public StudioExtensionContext extensionContext() {
+        return extensionContext;
     }
 
     public DocumentManager documentManager() {
@@ -127,11 +197,31 @@ public final class ServiceRegistry {
         return extensionCatalogService;
     }
 
+    public rkcc.studio.extensions.ExtensionDiscoveryService extensionDiscoveryService() {
+        return extensionCatalogService.discoveryService();
+    }
+
     public NotificationService notificationService() {
         return notificationService;
     }
 
     public ThemeManager themeManager() {
         return themeManager;
+    }
+
+    public LanguageRegistry languageRegistry() {
+        return languageRegistry;
+    }
+
+    public LanguageDetector languageDetector() {
+        return languageDetector;
+    }
+
+    public HighlightingService highlightingService() {
+        return highlightingService;
+    }
+
+    public SnippetRegistry snippetRegistry() {
+        return snippetRegistry;
     }
 }

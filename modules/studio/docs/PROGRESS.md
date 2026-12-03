@@ -4,25 +4,48 @@
 **Status**: Completed (Approved)
 
 ## Milestone 02 — Complete IDE Components & Functional Text Editing Engine
-**Status**: Completed (awaiting user review before Milestone 03)
+**Status**: Completed (Approved)
+
+## Milestone 03 — Advanced File Explorer & Intelligent Workspace Management
+**Status**: Completed (Approved)
+
+## Milestone 04 — Advanced Code Editing, Syntax Highlighting & Extensible Language Support
+**Status**: Completed (Approved baseline on `krishna/editor-workspace`)
+
+## Milestone 05 — VS Code Extension Capture, Discovery & Compatibility Foundation
+**Status**: Completed (awaiting user review & push approval before Milestone 06)
 
 ### Completed Deliverables
-- [x] Verified Git branch (`krishna/code-editor`), remotes (`origin` + `upstream`), and launched Milestone 01 baseline prior to changes.
-- [x] Complete 9-menu bar (`File`, `Edit`, `Selection`, `View`, `Go`, `Run`, `Terminal`, `Extensions`, `Help`) with live state sync and honest planned-milestone annotations.
-- [x] Engine-independent document layer (`DocumentModel`, `DocumentManager`, `EditorSurface`, `LineEnding`, `LanguageMode`, `TextEditOperations`, `SearchEngine`).
-- [x] Functional RichTextFX editing surface (`RichTextEditorSurface`) supporting typing, multiline editing, selection, line numbers, current-line highlight, Tab/Shift+Tab indentation, Enter auto-indent, word wrap, font zoom, duplicate/move line, line comments, and right-click context menu.
-- [x] Real OS clipboard integration (`Cut`, `Copy`, `Paste`, Unicode & multiline) and per-document independent `UndoManager` history.
-- [x] Multi-tab `EditorWorkspacePane` with dirty-state markers, confirmation dialogs, `Close` / `Close Others` / `Close All`, cursor preservation, and empty editor state.
-- [x] UTF-8 file operations (`Open`, `Save`, `Save As`, `Save All`, `Auto Save`, overwrite confirmation, `LF`/`CRLF`/`CR` line-ending preservation, UTF-8 BOM stripping, binary/invalid UTF-8 error reporting).
-- [x] Inline Find & Replace (`Aa`, match count, Next/Prev, highlight without undo pollution, Replace/All, `Esc`) and Go to Line (`Ctrl+G`).
-- [x] Centralized `ShortcutManager` (including `Ctrl+K, S` chord) and searchable `CommandPaletteOverlay` (`Ctrl+Shift+P`).
-- [x] Complete IDE navigation (`ActivityRail`, collapsible/resizable `SidebarPane` and `DeveloperDock`, `SettingsView`, `ExtensionsHubView` with `.vsix` inspection, and dynamic `StatusBar`).
-- [x] Automated JUnit 5 + JavaFX UI test suite (`22` passing tests via `mvn clean verify`).
-- [x] Live application launch (`mvn javafx:run`), visual inspection, bug fixes (init NPE, UTF-8 BOM glyph, narrow-window shortcut badge truncation, VSIX icon color, rail sync), and screenshots saved under `docs/screenshots/milestone-02/`.
-- [x] Updated documentation (`README.md`, `ARCHITECTURE.md`, `UI_DESIGN_SYSTEM.md`, `ROADMAP.md`, `FEATURE_MATRIX.md`, `KEYBOARD_SHORTCUTS.md`, `PROGRESS.md`, `WORK_LOG.md`).
+- [x] Replaced single-milestone commit workflow with permanent granular Conventional Commits policy in `AGENTS.md`, preserving Milestones 01–04 and Pull Request #3 (`krishna/code-editor`) untouched.
+- [x] Researched VS Code extension manifests, Extension Host IPC, VSIX packaging, LSP/DAP, and Neovim plugin differences (`docs/VSCODE_EXTENSION_RESEARCH.md`).
+- [x] Created Python 3 stdlib capture script (`scripts/capture-vscode-extensions.py`) supporting `code --list-extensions --show-versions`, `%USERPROFILE%\.vscode\extensions`, Insiders, `--extensions-dir`, `--source`, `--output`, `--format` (`json`/`csv`), `--include`, `--exclude`, `--dry-run`, `--verbose`, NLS resolution, and duplicate version preservation.
+- [x] Implemented Java extension domain, storage (`%LOCALAPPDATA%\RKCCStudio\extensions`), compatibility analyzer (`ExtensionCompatibilityAnalyzer`), Jackson repository (`ExtensionInventoryRepository`), registry (`ExtensionRegistry`), search/sort engine (`ExtensionSearchService`), Python detector & async capture runner (`ExtensionCaptureService`), and hardened VSIX inspector (`VsixInspectionService`).
+- [x] Upgraded `ExtensionsHubView`, `ExtensionCardListCell`, `ExtensionDetailsPane`, `StudioCommands`, `StudioMenuBar`, `SidebarPane`, and `MainShell` with real discovery, filtering, sorting, manifest JSON viewer, repository link/directory actions, and cross-restart inventory persistence.
+- [x] Verified real local VS Code discovery (`47` real extensions across `45` CLI + `47` local directories, including `1` multi-version duplicate and `3` declarative import candidates), `6` Python `unittest` tests, and `53` Maven JUnit 5 tests (`mvn clean verify`).
+- [x] Captured and inspected live Midnight Violet desktop screenshots under `docs/screenshots/milestone-05/`, fixing extension card width fitting, button icon contrast, and `1000x650` header flow wrapping.
+- [x] Documented pipeline, inventory schema, compatibility rules, security boundaries, Mermaid architecture diagram, and compiler-centric extension hooks.
 
-### Upcoming Milestones
-- [ ] Milestone 03 — Workspace Filesystem Tree, Syntax Highlighting & Persistent JSON Settings
-- [ ] Milestone 04 — LSP4J, Run Configurations & Integrated PTY Terminal
-- [ ] Milestone 05 — JGit Source Control & Extension Ecosystem (including supervisor's VS Code extension capture script)
-- [ ] Future Milestones — Neovim RPC Integration & Supervisor Reverse-Engineering Requirement
+### Pending / Remaining TODO Tasks (Honest Scope Boundaries)
+- [ ] **Milestone 06 — Declarative Extension Resource Import**: Safely ingest `themes`, `snippets`, `languages`, and `grammars` into `ThemeManager`, `SnippetRegistry`, and `LanguageRegistry` with explicit user consent.
+- [ ] **Milestone 06+ — JavaCompiler Diagnostics, LSP4J, JGit, Integrated Terminal & Multi-File Replace**: Tracked in `ROADMAP.md` without placeholder implementations.
+- [ ] **Future Milestones — Permission-Gated Extension Host, Open VSX API, Neovim RPC & Supervisor Compiler Visualization Hooks** (AST/IR/MLIR/LLVM/x86/registers, awaiting supervisor approval).
+- [ ] **Multi-Cursor Editing (`Add Cursor Above/Below`, `Select Next/All Occurrences`)**: Still pending RichTextFX `CodeArea` custom multi-caret support.
+
+### Completed Deliverables
+- [x] Verified Git state and created continuation branch `krishna/editor-workspace` preserving `krishna/code-editor` (`2f7a9f5`) and Pull Request #3 untouched.
+- [x] Extensible language architecture (`LanguageRegistry`, `LanguageDefinition`, `LanguageDetector`, `HighlightingService`, `CommentConfiguration`, `BracketConfiguration`, `LanguageConfiguration`, `SnippetRegistry`) supporting 17 built-in languages plus extension registration via `StudioExtensionContext`.
+- [x] Fast single-pass `LexicalHighlighters` + Midnight Violet syntax CSS palette (`syn-*`) with background offloading (`>60k` chars), stale-version cancellation, and comment/string false-highlight protection.
+- [x] Searchable `LanguagePickerOverlay` accessible from the clickable `StatusBar` language badge and `View > Change Language Mode...`.
+- [x] Lexical-aware smart bracket matching (`()`, `[]`, `{}`), unmatched indicators, bracket pair colorization, `Jump to Matching Bracket`, automatic bracket/quote closing, selection wrapping, overtype skipping, and safe Backspace pair removal.
+- [x] Language-aware indentation, `Toggle Line Comment`, `Toggle Block Comment`, `Delete Line`, `Insert Line Above/Below`, `Trim Trailing Whitespace`, and `Convert Indentation to Spaces/Tabs`.
+- [x] Non-destructive RichTextFX gutter code folding (`Fold`/`Unfold` blocks & All for Brace, Python indentation, and Markdown headings).
+- [x] Lightweight interactive Canvas minimap (`CodeMinimap`) with syntax color sampling, viewport lens drag-scrolling, width/toggle settings, and strided rendering for 10k+ line files.
+- [x] Genuine horizontal and vertical Split Editor Groups (`EditorWorkspacePane`, `EditorGroupPane`) supporting multiple documents side-by-side and synchronized shared `DocumentModel` views with independent scroll/carets.
+- [x] Searchable language-scoped `SnippetPickerOverlay` (`Ctrl+Space`) for Java, Python, C, C++, and HTML with indent preservation and placeholder stops.
+- [x] `StickyScrollHeader` (for supported brace/Python/Markdown structures) and viewport-only `EditorGuideCanvas` (indentation guides, optional column ruler, trailing/all whitespace rendering).
+- [x] Expanded persisted `SettingsView` with typography, spacing, ruler, folding, minimap, guide, and `Restore Defaults` controls.
+- [x] Automated JUnit 5 + JavaFX UI + 100/1k/10k benchmark tests (`46` passing tests via `mvn clean verify`) and live application screenshots captured under `docs/screenshots/milestone-04/` (fixing `SizeTracker`/`EditorGuideCanvas` pre-layout NPE and `SettingsView` button/combobox Midnight Violet contrast).
+- [x] Created `LANGUAGE_SUPPORT.md`, `SYNTAX_HIGHLIGHTING.md`, `EDITOR_ARCHITECTURE.md`, `EXTENSION_COMPATIBILITY.md`, `PERFORMANCE_REPORT.md`, and updated all milestone tracking docs.
+
+### Pending / Remaining TODO Tasks (Milestone 04 Carryover — Kept Open)
+- [ ] **Multi-Cursor Editing (`Add Cursor Above/Below`, `Select Next/All Occurrences`)**: Pending — deferred honestly because RichTextFX `0.11.7` binds `CodeArea` to a single `CaretSelectionBind`; reliable multi-caret rendering requires custom skin/caret layers or alternate backend.

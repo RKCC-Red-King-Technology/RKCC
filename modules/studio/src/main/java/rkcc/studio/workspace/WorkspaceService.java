@@ -69,9 +69,13 @@ public final class WorkspaceService {
 
         WorkspaceSummary summary = new WorkspaceSummary(normalized, name, fileCount, dirCount);
         this.activeWorkspace = summary;
-        recentProjectsStore.record(
-            new RecentEntry(normalized, RecentEntry.EntryKind.FOLDER, clock.instant()));
+        recordFolderRecent(normalized);
         return summary;
+    }
+
+    public void recordFolderRecent(Path folder) throws IOException {
+        recentProjectsStore.record(
+            new RecentEntry(folder.toAbsolutePath().normalize(), RecentEntry.EntryKind.FOLDER, clock.instant()));
     }
 
     public String readFile(Path file) throws IOException {

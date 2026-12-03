@@ -1,2 +1,11 @@
 target/
 *.log
+*.vsix
+__pycache__/
+*.py[cod]
+.rkcc-studio/
+extension-captures/
+local-inventory/
+extensions-inventory*.json
+extensions-inventory*.csv
+!src/test/resources/**

@@ -20,8 +20,9 @@ All contributors and coding agents working inside `modules/studio/` must strictl
 
 ## Git & Timekeeping Integrity
 
-11. **Maintain meaningful Git commit messages.** Use clear Conventional Commits (e.g., `feat(editor): ...`).
+11. **Follow granular incremental Git commits starting with Milestone 05.** Preserve Milestones 01–04 and all existing commits as-is; never rewrite history. Prefer one independently meaningful file per commit, or group tightly dependent files only when necessary to keep the repository buildable. For each component: inspect dependencies, implement, review diffs (`git diff --check`), run relevant tests, fix defects, explicitly stage relevant files (`git add <file>...`), commit locally with Conventional Commits (`feat`, `fix`, `refactor`, `test`, `docs`, `style`, `perf`, `build`, `chore` with descriptive scopes), and verify the commit before moving to the next component.
 12. **Use accurate system timestamps.** Record actual start, end, and elapsed durations in `docs/WORK_LOG.md`.
-13. **Never manipulate the system clock or Git timestamps.**
-14. **Never push automatically.** Only create local commits as instructed; never push to `origin` or `upstream` without explicit user approval.
-15. **Stop after completing the assigned milestone.** Wait for user review and approval before starting the next milestone.
+13. **Never manipulate the system clock or Git timestamps, insert artificial delays, batch commits retrospectively, create empty commits, or inflate commit counts.**
+14. **Never misrepresent AI-assisted work as human-only work, and never commit personal extension inventories, private paths, credentials, third-party extension packages, or build outputs.**
+15. **Never push automatically.** Only create local commits as instructed; never push to `origin` or `upstream` without explicit user approval.
+16. **Stop after completing the assigned milestone.** Wait for user review and approval before starting the next milestone.
