@@ -11,7 +11,10 @@ import java.util.Objects;
 public final class ExtensionSearchService {
 
     public enum Filter {
-        ALL("All Captured"),
+        ALL("All Extensions"),
+        INSTALLED("Installed Extensions"),
+        ENABLED("Enabled Extensions"),
+        DISABLED("Disabled Extensions"),
         IMPORT_CANDIDATES("Import Candidates"),
         THEMES("Themes"),
         ICON_THEMES("Icon Themes"),
@@ -58,13 +61,24 @@ public final class ExtensionSearchService {
         ExtensionSource.Kind sourceFilter,
         SortOrder sortOrder
     ) {
+        return query(source, searchQuery, filter, sourceFilter, sortOrder, null);
+    }
+
+    public List<ExtensionDescriptor> query(
+        List<ExtensionDescriptor> source,
+        String searchQuery,
+        Filter filter,
+        ExtensionSource.Kind sourceFilter,
+        SortOrder sortOrder,
+        InstalledExtensionRegistry installedRegistry
+    ) {
         Objects.requireNonNull(source, "source must not be null");
         String needle = searchQuery == null ? "" : searchQuery.trim().toLowerCase(Locale.ROOT);
         Filter effectiveFilter = filter == null ? Filter.ALL : filter;
         SortOrder effectiveSort = sortOrder == null ? SortOrder.NAME : sortOrder;
 
         return source.stream()
-            .filter(ext -> matchesFilter(ext, effectiveFilter))
+            .filter(ext -> matchesFilter(ext, effectiveFilter, installedRegistry))
             .filter(ext -> sourceFilter == null || ext.installationSource() == sourceFilter)
             .filter(ext -> needle.isEmpty() || matchesQuery(ext, needle))
             .sorted(comparatorFor(effectiveSort))
@@ -72,11 +86,26 @@ public final class ExtensionSearchService {
     }
 
     public boolean matchesFilter(ExtensionDescriptor ext, Filter filter) {
+        return matchesFilter(ext, filter, null);
+    }
+
+    public boolean matchesFilter(
+        ExtensionDescriptor ext,
+        Filter filter,
+        InstalledExtensionRegistry installedRegistry
+    ) {
         var compat = ext.compatibility();
         var cats = compat.categories();
         var points = ext.manifest().detectedContributionPoints();
+        var installedOpt = installedRegistry != null
+            ? installedRegistry.findById(ext.extensionId())
+            : java.util.Optional.<InstalledExtension>empty();
+
         return switch (filter) {
             case ALL -> true;
+            case INSTALLED -> ext.installedInRkcc() || installedOpt.isPresent();
+            case ENABLED -> installedOpt.map(InstalledExtension::enabled).orElse(false);
+            case DISABLED -> installedOpt.map(i -> !i.enabled()).orElse(false);
             case IMPORT_CANDIDATES -> compat.state() == ExtensionStatus.CompatibilityState.IMPORT_CANDIDATE;
             case THEMES -> cats.contains(ExtensionStatus.CompatibilityCategory.THEME_CANDIDATE)
                 || points.contains("themes");
