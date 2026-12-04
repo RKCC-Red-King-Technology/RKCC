@@ -70,6 +70,14 @@ public final class ExtensionActivationService {
         this.grammarImporter = new ExtensionGrammarImporter(this.storagePaths);
     }
 
+    public SnippetRegistry snippetRegistry() {
+        return snippetRegistry;
+    }
+
+    public LanguageRegistry languageRegistry() {
+        return languageRegistry;
+    }
+
     public synchronized ActivationOutcome activateExtension(InstalledExtension extension) {
         Objects.requireNonNull(extension, "extension must not be null");
         String extKey = extension.extensionId().toLowerCase(Locale.ROOT);

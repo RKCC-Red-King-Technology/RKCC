@@ -64,7 +64,10 @@ public final class ExtensionCatalogService {
 
     public List<ExtensionEntry> entriesForCategory(ExtensionEntry.Status category, String searchQuery) {
         String needle = searchQuery == null ? "" : searchQuery.trim().toLowerCase(Locale.ROOT);
-        List<ExtensionEntry> mapped = discoveryService.registry().allExtensions().stream()
+        List<ExtensionDescriptor> source = category == ExtensionEntry.Status.INSTALLED
+            ? discoveryService.installedRegistry().toDescriptors()
+            : discoveryService.registry().allExtensions();
+        List<ExtensionEntry> mapped = source.stream()
             .filter(d -> switch (category) {
                 case INSTALLED -> d.installedInRkcc();
                 case AVAILABLE -> true;
