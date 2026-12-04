@@ -95,7 +95,10 @@ public final class SessionPersistenceService {
             wsMode,
             Boolean.parseBoolean(props.getProperty("pref.indentGuides", String.valueOf(advDefaults.indentGuidesEnabled()))),
             Boolean.parseBoolean(props.getProperty("pref.stickyScroll", String.valueOf(advDefaults.stickyScrollEnabled()))),
-            Boolean.parseBoolean(props.getProperty("pref.snippetsEnabled", String.valueOf(advDefaults.snippetSuggestionsEnabled())))
+            Boolean.parseBoolean(props.getProperty("pref.snippetsEnabled", String.valueOf(advDefaults.snippetSuggestionsEnabled()))),
+            props.getProperty("pref.selectedThemeId", advDefaults.selectedThemeId()),
+            Boolean.parseBoolean(props.getProperty("pref.extensionNotifications", String.valueOf(advDefaults.extensionNotificationsEnabled()))),
+            Boolean.parseBoolean(props.getProperty("pref.extensionCompatWarnings", String.valueOf(advDefaults.extensionCompatibilityWarningsEnabled())))
         );
 
         return new SessionState(
@@ -161,6 +164,9 @@ public final class SessionPersistenceService {
         props.setProperty("pref.indentGuides", String.valueOf(adv.indentGuidesEnabled()));
         props.setProperty("pref.stickyScroll", String.valueOf(adv.stickyScrollEnabled()));
         props.setProperty("pref.snippetsEnabled", String.valueOf(adv.snippetSuggestionsEnabled()));
+        props.setProperty("pref.selectedThemeId", adv.selectedThemeId() == null ? "rkcc.midnight-violet" : adv.selectedThemeId());
+        props.setProperty("pref.extensionNotifications", String.valueOf(adv.extensionNotificationsEnabled()));
+        props.setProperty("pref.extensionCompatWarnings", String.valueOf(adv.extensionCompatibilityWarningsEnabled()));
 
         for (var entry : state.cursorOffsets().entrySet()) {
             props.setProperty("cursor." + entry.getKey(), String.valueOf(entry.getValue()));

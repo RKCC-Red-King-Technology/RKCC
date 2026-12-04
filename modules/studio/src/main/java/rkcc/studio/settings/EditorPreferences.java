@@ -71,6 +71,11 @@ public final class EditorPreferences {
     private final BooleanProperty stickyScrollEnabled = new SimpleBooleanProperty(true);
     private final BooleanProperty snippetSuggestionsEnabled = new SimpleBooleanProperty(true);
 
+    // Milestone 06 extension & theme preferences
+    private final StringProperty selectedThemeId = new SimpleStringProperty("rkcc.midnight-violet");
+    private final BooleanProperty extensionNotificationsEnabled = new SimpleBooleanProperty(true);
+    private final BooleanProperty extensionCompatibilityWarningsEnabled = new SimpleBooleanProperty(true);
+
     public StringProperty fontFamilyProperty() {
         return fontFamily;
     }
@@ -375,6 +380,42 @@ public final class EditorPreferences {
         snippetSuggestionsEnabled.set(enabled);
     }
 
+    public StringProperty selectedThemeIdProperty() {
+        return selectedThemeId;
+    }
+
+    public String selectedThemeId() {
+        return selectedThemeId.get();
+    }
+
+    public void setSelectedThemeId(String themeId) {
+        selectedThemeId.set((themeId == null || themeId.isBlank()) ? "rkcc.midnight-violet" : themeId.trim());
+    }
+
+    public BooleanProperty extensionNotificationsEnabledProperty() {
+        return extensionNotificationsEnabled;
+    }
+
+    public boolean isExtensionNotificationsEnabled() {
+        return extensionNotificationsEnabled.get();
+    }
+
+    public void setExtensionNotificationsEnabled(boolean enabled) {
+        extensionNotificationsEnabled.set(enabled);
+    }
+
+    public BooleanProperty extensionCompatibilityWarningsEnabledProperty() {
+        return extensionCompatibilityWarningsEnabled;
+    }
+
+    public boolean isExtensionCompatibilityWarningsEnabled() {
+        return extensionCompatibilityWarningsEnabled.get();
+    }
+
+    public void setExtensionCompatibilityWarningsEnabled(boolean enabled) {
+        extensionCompatibilityWarningsEnabled.set(enabled);
+    }
+
     public void restoreDefaults() {
         setFontFamily(DEFAULT_FONT_FAMILY);
         setFontSize(DEFAULT_FONT_SIZE);
@@ -400,6 +441,9 @@ public final class EditorPreferences {
         setIndentGuidesEnabled(true);
         setStickyScrollEnabled(true);
         setSnippetSuggestionsEnabled(true);
+        setSelectedThemeId("rkcc.midnight-violet");
+        setExtensionNotificationsEnabled(true);
+        setExtensionCompatibilityWarningsEnabled(true);
     }
 
     public String indentationSummary() {
