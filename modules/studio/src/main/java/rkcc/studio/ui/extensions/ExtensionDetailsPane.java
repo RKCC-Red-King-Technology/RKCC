@@ -2,9 +2,11 @@ package rkcc.studio.ui.extensions;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
+import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextArea;
 import javafx.scene.input.Clipboard;
@@ -16,12 +18,17 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import org.kordamp.ikonli.codicons.Codicons;
 import org.kordamp.ikonli.javafx.FontIcon;
+import rkcc.studio.extensions.ExtensionActivationService;
 import rkcc.studio.extensions.ExtensionCompatibilityAnalyzer;
 import rkcc.studio.extensions.ExtensionContribution;
+import rkcc.studio.extensions.ExtensionDependencyResolver;
 import rkcc.studio.extensions.ExtensionDescriptor;
+import rkcc.studio.extensions.ExtensionDiscoveryService;
 import rkcc.studio.extensions.ExtensionManifest;
+import rkcc.studio.extensions.InstalledExtension;
 import rkcc.studio.extensions.VsixInspectionService;
 import rkcc.studio.services.NotificationService;
+import rkcc.studio.ui.theme.ThemeManager;
 
 import java.awt.Desktop;
 import java.io.IOException;
@@ -31,19 +38,40 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
 /**
- * Scrollable details panel displaying full manifest metadata, detected contributions, compatibility
- * classification rationale, validated external actions, and transparent VSIX inspection reports.
+ * Scrollable extension details panel presenting overview, installation info & version switching,
+ * compatibility classification, granular contributed resources, dependencies, security boundary notes,
+ * and state-aware lifecycle actions.
  */
 public final class ExtensionDetailsPane extends VBox {
+
+    public interface DetailsActionHandler {
+        void onInstallOrImport(ExtensionDescriptor descriptor);
+
+        void onEnable(InstalledExtension extension);
+
+        void onDisable(InstalledExtension extension);
+
+        void onUninstall(InstalledExtension extension);
+
+        void onReinstall(ExtensionDescriptor descriptor, InstalledExtension extension);
+
+        void onSwitchVersion(InstalledExtension extension, String targetVersion);
+
+        void onApplyTheme(String themeId);
+
+        void onRefreshMetadata();
+    }
 
     private static final ObjectMapper PRETTY_JSON = new ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT);
 
     private final NotificationService notificationService;
-    private final Runnable onRefreshRequested;
+    private final ExtensionDiscoveryService discoveryService;
+    private final DetailsActionHandler actionHandler;
 
     private ExtensionDescriptor activeDescriptor;
     private VsixInspectionService.VsixInspectionReport latestVsixReport;
@@ -54,11 +82,45 @@ public final class ExtensionDetailsPane extends VBox {
         NotificationService notificationService,
         Runnable onRefreshRequested
     ) {
+        this(notificationService, null, new DetailsActionHandler() {
+            @Override
+            public void onInstallOrImport(ExtensionDescriptor descriptor) { }
+
+            @Override
+            public void onEnable(InstalledExtension extension) { }
+
+            @Override
+            public void onDisable(InstalledExtension extension) { }
+
+            @Override
+            public void onUninstall(InstalledExtension extension) { }
+
+            @Override
+            public void onReinstall(ExtensionDescriptor descriptor, InstalledExtension extension) { }
+
+            @Override
+            public void onSwitchVersion(InstalledExtension extension, String targetVersion) { }
+
+            @Override
+            public void onApplyTheme(String themeId) { }
+
+            @Override
+            public void onRefreshMetadata() {
+                onRefreshRequested.run();
+            }
+        });
+    }
+
+    public ExtensionDetailsPane(
+        NotificationService notificationService,
+        ExtensionDiscoveryService discoveryService,
+        DetailsActionHandler actionHandler
+    ) {
         super(12);
         this.notificationService = Objects.requireNonNull(
             notificationService, "notificationService must not be null");
-        this.onRefreshRequested = Objects.requireNonNull(
-            onRefreshRequested, "onRefreshRequested must not be null");
+        this.discoveryService = discoveryService;
+        this.actionHandler = Objects.requireNonNull(actionHandler, "actionHandler must not be null");
     }
 
     public void showDescriptor(ExtensionDescriptor descriptor, VsixInspectionService.VsixInspectionReport vsixReport) {
@@ -81,10 +143,10 @@ public final class ExtensionDetailsPane extends VBox {
             Label title = new Label("Extension Details & Compatibility Inspector");
             title.getStyleClass().add("welcome-heading");
             Label body = new Label(
-                "Select a discovered extension from the list to inspect its manifest, detected "
-                    + "contribution points, entry points, and compatibility classification.\n\n"
-                    + "RKCC Studio keeps discovery strictly read-only: no third-party JavaScript, "
-                    + "hooks, or extension commands are executed."
+                "Select a discovered or installed extension from the list to inspect its manifest, "
+                    + "lifecycle & activation status, contributed resources, dependencies, and security warnings.\n\n"
+                    + "RKCC Studio supports declarative resources (themes, snippets, language configurations) "
+                    + "and safely disables JS Extension Host activation."
             );
             body.getStyleClass().add("empty-state-body");
             body.setWrapText(true);
@@ -95,15 +157,20 @@ public final class ExtensionDetailsPane extends VBox {
 
         ExtensionManifest m = activeDescriptor.manifest();
         var compat = activeDescriptor.compatibility();
+        Optional<InstalledExtension> installedOpt = discoveryService != null
+            ? discoveryService.installedRegistry().findById(m.extensionId())
+            : Optional.empty();
+        InstalledExtension installed = installedOpt.orElse(null);
 
-        // 1. Overview & Action Controls
+        // 1. Overview & State-Aware Actions
         VBox overview = new VBox(10);
         overview.getStyleClass().add("surface-panel");
 
         StackPane iconBadge = new StackPane(ExtensionCardListCell.iconForExtension(activeDescriptor));
         iconBadge.getStyleClass().add("ext-card-icon-badge");
 
-        Label nameLbl = new Label(m.displayName() + "  v" + m.version());
+        String shownVer = installed != null ? installed.activeVersion() : m.version();
+        Label nameLbl = new Label(m.displayName() + "  v" + shownVer);
         nameLbl.getStyleClass().add("welcome-heading");
         nameLbl.setWrapText(true);
 
@@ -118,17 +185,29 @@ public final class ExtensionDetailsPane extends VBox {
         titleRow.setAlignment(Pos.CENTER_LEFT);
 
         FlowPane statusPills = new FlowPane(6, 6);
-        Label statePill = new Label("State: " + compat.state().displayLabel());
-        statePill.getStyleClass().addAll("ext-pill", ExtensionCardListCell.styleClassForState(compat.state()));
+        if (installed != null) {
+            Label lifePill = new Label("Lifecycle: " + installed.lifecycleState().displayLabel());
+            lifePill.getStyleClass().addAll("ext-pill", ExtensionCardListCell.styleClassForLifecycle(installed.lifecycleState()));
+            Label actPill = new Label("Activation: " + installed.activationStatus().displayLabel());
+            actPill.getStyleClass().addAll("ext-pill", ExtensionCardListCell.styleClassForActivation(installed.activationStatus()));
+            statusPills.getChildren().addAll(lifePill, actPill);
+        } else {
+            Label discPill = new Label("Status: Discovered (Not Installed)");
+            discPill.getStyleClass().addAll("ext-pill", "ext-badge-neutral");
+            statusPills.getChildren().add(discPill);
+        }
+
+        Label compatPill = new Label("Compatibility: " + compat.state().displayLabel());
+        compatPill.getStyleClass().addAll("ext-pill", ExtensionCardListCell.styleClassForState(compat.state()));
         Label catPill = new Label("Category: " + compat.primaryCategory().displayLabel());
         catPill.getStyleClass().addAll("ext-pill", ExtensionCardListCell.styleClassForState(compat.state()));
         Label srcPill = new Label("Source: " + activeDescriptor.installationSource().displayLabel());
         srcPill.getStyleClass().add("ext-pill");
-        statusPills.getChildren().addAll(statePill, catPill, srcPill);
+        statusPills.getChildren().addAll(compatPill, catPill, srcPill);
 
         if (activeDescriptor.duplicateVersion()) {
             Label dupPill = new Label(
-                "Multiple Versions Found: " + String.join(", ", activeDescriptor.duplicateVersions()));
+                "Discovered Versions: " + String.join(", ", activeDescriptor.duplicateVersions()));
             dupPill.getStyleClass().addAll("ext-pill", "ext-badge-host");
             statusPills.getChildren().add(dupPill);
         }
@@ -139,7 +218,70 @@ public final class ExtensionDetailsPane extends VBox {
         descLbl.getStyleClass().add("empty-state-body");
         descLbl.setWrapText(true);
 
-        FlowPane functionalActions = new FlowPane(8, 8);
+        // Functional Lifecycle Actions
+        FlowPane lifecycleRow = new FlowPane(8, 8);
+        if (installed == null) {
+            boolean hasLocalSource = activeDescriptor.localPath() != null && Files.exists(activeDescriptor.localPath());
+            String installLabel = hasLocalSource && Files.isRegularFile(activeDescriptor.localPath())
+                ? "Install VSIX into RKCC"
+                : "Import into RKCC Studio";
+            Button installBtn = new Button(installLabel);
+            installBtn.setGraphic(new FontIcon(Codicons.CLOUD_DOWNLOAD));
+            installBtn.getStyleClass().add("primary-button");
+            installBtn.setDisable(!hasLocalSource);
+            installBtn.setOnAction(e -> actionHandler.onInstallOrImport(activeDescriptor));
+            lifecycleRow.getChildren().add(installBtn);
+        } else {
+            if (installed.enabled()) {
+                Button disableBtn = actionBtn("Disable", Codicons.DEBUG_PAUSE,
+                    () -> actionHandler.onDisable(installed));
+                lifecycleRow.getChildren().add(disableBtn);
+            } else {
+                Button enableBtn = new Button("Enable");
+                enableBtn.setGraphic(new FontIcon(Codicons.PLAY));
+                enableBtn.getStyleClass().add("primary-button");
+                enableBtn.setOnAction(e -> actionHandler.onEnable(installed));
+                lifecycleRow.getChildren().add(enableBtn);
+            }
+
+            if (discoveryService != null) {
+                var extThemes = discoveryService.themeManager().availableThemes().stream()
+                    .filter(t -> !t.builtIn() && installed.extensionId().equalsIgnoreCase(t.extensionId()))
+                    .toList();
+                if (!extThemes.isEmpty() && installed.enabled()) {
+                    var targetTheme = extThemes.get(0);
+                    boolean isCurrentTheme = targetTheme.themeId()
+                        .equalsIgnoreCase(discoveryService.themeManager().activeThemeId());
+                    Button applyThemeBtn = actionBtn(
+                        isCurrentTheme ? "Revert to Midnight Violet" : "Apply Theme: " + targetTheme.displayName(),
+                        Codicons.SYMBOL_COLOR,
+                        () -> actionHandler.onApplyTheme(
+                            isCurrentTheme ? ThemeManager.DEFAULT_THEME_ID : targetTheme.themeId())
+                    );
+                    lifecycleRow.getChildren().add(applyThemeBtn);
+                }
+            }
+
+            if (activeDescriptor.localPath() != null && Files.exists(activeDescriptor.localPath())) {
+                Button reinstallBtn = actionBtn("Reinstall / Update", Codicons.REFRESH,
+                    () -> actionHandler.onReinstall(activeDescriptor, installed));
+                lifecycleRow.getChildren().add(reinstallBtn);
+            }
+
+            Button uninstallBtn = actionBtn("Uninstall", Codicons.TRASH,
+                () -> actionHandler.onUninstall(installed));
+            lifecycleRow.getChildren().add(uninstallBtn);
+        }
+
+        if (m.hasExecutableEntryPoint() || compat.state() == rkcc.studio.extensions.ExtensionStatus.CompatibilityState.REQUIRES_HOST) {
+            Button hostPendingBtn = new Button("JS Extension Host (Unsupported / Pending)");
+            hostPendingBtn.getStyleClass().add("header-action-button");
+            hostPendingBtn.setDisable(true);
+            lifecycleRow.getChildren().add(hostPendingBtn);
+        }
+
+        // Utility Inspection Actions
+        FlowPane utilityActions = new FlowPane(8, 8);
         Button copyIdBtn = actionBtn("Copy Extension ID", Codicons.CLIPPY, () -> copyToClipboard(m.extensionId()));
         Button inspectManifestBtn = actionBtn(
             showManifestRaw ? "Hide Manifest JSON" : "Inspect Manifest",
@@ -150,19 +292,20 @@ public final class ExtensionDetailsPane extends VBox {
             }
         );
         Button toggleContribBtn = actionBtn(
-            showContributionDetails ? "Hide Contribution Details" : "View Contribution Details",
+            showContributionDetails ? "Hide Resources" : "View Resources",
             Codicons.SYMBOL_STRUCTURE,
             () -> {
                 showContributionDetails = !showContributionDetails;
                 render();
             }
         );
+        Path dirToReveal = installed != null ? installed.packageDirectory() : activeDescriptor.localPath();
         Button revealDirBtn = actionBtn(
-            "Reveal Local Extension Directory",
+            installed != null ? "Reveal Installed Directory" : "Reveal Local Directory",
             Codicons.FOLDER_OPENED,
-            () -> revealLocalPath(activeDescriptor.localPath())
+            () -> revealLocalPath(dirToReveal)
         );
-        revealDirBtn.setDisable(activeDescriptor.localPath() == null || !Files.exists(activeDescriptor.localPath()));
+        revealDirBtn.setDisable(dirToReveal == null || !Files.exists(dirToReveal));
 
         String validRepoUrl = ExtensionCompatibilityAnalyzer.validateExternalUrlString(m.repositoryUrl());
         String validHomeUrl = ExtensionCompatibilityAnalyzer.validateExternalUrlString(m.homepageUrl());
@@ -174,25 +317,20 @@ public final class ExtensionDetailsPane extends VBox {
         );
         openRepoBtn.setDisable(targetExternalUrl == null);
 
-        Button refreshBtn = actionBtn("Refresh Metadata", Codicons.REFRESH, onRefreshRequested);
-
-        functionalActions.getChildren().addAll(
+        Button refreshBtn = actionBtn("Refresh Metadata", Codicons.REFRESH, actionHandler::onRefreshMetadata);
+        utilityActions.getChildren().addAll(
             copyIdBtn, inspectManifestBtn, toggleContribBtn, revealDirBtn, openRepoBtn, refreshBtn
         );
 
-        FlowPane runtimePendingRow = new FlowPane(8, 8);
-        runtimePendingRow.getChildren().addAll(
-            disabledRuntimeButton("Install (Milestone 06)"),
-            disabledRuntimeButton("Import Resources (Milestone 06)"),
-            disabledRuntimeButton("Activate Host (Pending)")
-        );
-
-        overview.getChildren().addAll(
-            titleRow, statusPills, descLbl, functionalActions, runtimePendingRow
-        );
+        overview.getChildren().addAll(titleRow, statusPills, descLbl, lifecycleRow, utilityActions);
         getChildren().add(overview);
 
-        // 2. Compatibility Analysis
+        // 2. Installation Information & Installed Versions
+        if (installed != null) {
+            getChildren().add(buildInstallationInfoCard(installed));
+        }
+
+        // 3. Compatibility Classification & Rationale
         VBox compatCard = new VBox(8);
         compatCard.getStyleClass().add("surface-panel");
         Label compatTitle = new Label("Compatibility Classification & Rationale");
@@ -221,10 +359,184 @@ public final class ExtensionDetailsPane extends VBox {
         compatCard.getChildren().addAll(compatTitle, explanationLbl, reqsLbl);
         getChildren().add(compatCard);
 
-        // 3. Manifest & Entry Points Metadata
+        // 4. Contributed Resources & Support Status
+        if (showContributionDetails) {
+            getChildren().add(buildContributionsCard(m, installed));
+        }
+
+        // 5. Dependencies & Extension Pack Card
+        getChildren().add(buildDependencyCard(m));
+
+        // 6. Security & Manifest Boundary Card
+        getChildren().add(buildSecurityAndMetaCard(m, installed, validRepoUrl, validHomeUrl));
+
+        // 7. Read-Only Manifest JSON Inspector
+        if (showManifestRaw) {
+            VBox rawCard = new VBox(8);
+            rawCard.getStyleClass().add("surface-panel");
+            Label rawTitle = new Label("Read-Only Manifest JSON Inspector");
+            rawTitle.getStyleClass().add("section-heading");
+
+            TextArea previewArea = new TextArea(loadReadOnlyManifestText(activeDescriptor, installed));
+            previewArea.getStyleClass().add("ext-manifest-code");
+            previewArea.setEditable(false);
+            previewArea.setWrapText(false);
+            previewArea.setPrefRowCount(14);
+            VBox.setVgrow(previewArea, Priority.ALWAYS);
+            rawCard.getChildren().addAll(rawTitle, previewArea);
+            getChildren().add(rawCard);
+        }
+    }
+
+    private VBox buildInstallationInfoCard(InstalledExtension installed) {
+        VBox box = new VBox(8);
+        box.getStyleClass().add("surface-panel");
+        Label title = new Label("Installation & Version Management");
+        title.getStyleClass().add("section-heading");
+
+        Label details = new Label(
+            "Lifecycle State: " + installed.lifecycleState().displayLabel()
+                + "  ·  Activation: " + installed.activationStatus().displayLabel()
+                + "\nActive Version: v" + installed.activeVersion()
+                + "  ·  Source: " + installed.installationSource().displayLabel()
+                + "\nInstalled Directory: " + installed.packageDirectory()
+                + "\nInstalled At: " + nonNullDash(installed.installedAt())
+                + "  ·  Updated At: " + nonNullDash(installed.updatedAt())
+                + "\nActivated Counts: Themes=" + installed.resourceCounts().themes()
+                + ", Snippets=" + installed.resourceCounts().snippets()
+                + ", Languages=" + installed.resourceCounts().languages()
+                + ", Grammars (metadata)=" + installed.resourceCounts().grammars()
+        );
+        details.getStyleClass().add("recent-entry-path");
+        details.setWrapText(true);
+        box.getChildren().addAll(title, details);
+
+        if (installed.installedVersions().size() > 1) {
+            ComboBox<String> versionCombo = new ComboBox<>(
+                FXCollections.observableArrayList(installed.installedVersions()));
+            versionCombo.getStyleClass().add("studio-combo");
+            versionCombo.getSelectionModel().select(installed.activeVersion());
+
+            Button switchBtn = actionBtn("Switch Active Version", Codicons.VERSIONS, () -> {
+                String chosen = versionCombo.getValue();
+                if (chosen != null && !chosen.equals(installed.activeVersion())) {
+                    actionHandler.onSwitchVersion(installed, chosen);
+                }
+            });
+            HBox verRow = new HBox(8, new Label("Installed Versions:"), versionCombo, switchBtn);
+            verRow.setAlignment(Pos.CENTER_LEFT);
+            box.getChildren().add(verRow);
+        }
+        return box;
+    }
+
+    private VBox buildContributionsCard(ExtensionManifest m, InstalledExtension installed) {
+        VBox contribCard = new VBox(8);
+        contribCard.getStyleClass().add("surface-panel");
+        Label contribTitle = new Label(
+            "Contributed Resources & Support Status (" + m.detectedContributionPoints().size() + ")");
+        contribTitle.getStyleClass().add("section-heading");
+
+        if (m.detectedContributionPoints().isEmpty()) {
+            Label none = new Label("No `contributes` entries declared in package.json.");
+            none.getStyleClass().add("empty-state-body");
+            contribCard.getChildren().addAll(contribTitle, none);
+            return contribCard;
+        }
+
+        FlowPane chips = new FlowPane(6, 6);
+        for (String pt : m.detectedContributionPoints()) {
+            Label chip = new Label(pt);
+            chip.getStyleClass().addAll("ext-pill", "ext-badge-manifest");
+            chips.getChildren().add(chip);
+        }
+
+        StringBuilder summaryText = new StringBuilder();
+        if (installed != null && discoveryService != null) {
+            List<ExtensionActivationService.ContributedResourceDetail> rows =
+                discoveryService.activationService().resourceDetailsFor(installed);
+            for (var r : rows) {
+                summaryText.append("• [").append(r.activationStatus()).append("] ")
+                    .append(r.resourceType()).append(": ").append(r.resourceName())
+                    .append(" (Lang: ").append(r.associatedLanguage())
+                    .append(", Support: ").append(r.supportStatus()).append(")");
+                if (!r.notes().isBlank()) {
+                    summaryText.append("\n    ").append(r.notes());
+                }
+                summaryText.append('\n');
+            }
+        } else {
+            for (ExtensionContribution item : m.contributionSummaries()) {
+                summaryText.append("• ")
+                    .append(item.contributionPoint())
+                    .append(" [").append(item.kind().name()).append(", ")
+                    .append(item.itemCount()).append(" item(s)]");
+                if (!item.summaryItems().isEmpty()) {
+                    summaryText.append(": ").append(String.join(", ", item.summaryItems()));
+                }
+                summaryText.append('\n');
+            }
+        }
+
+        Label summaryLbl = new Label(summaryText.toString().trim());
+        summaryLbl.getStyleClass().add("recent-entry-path");
+        summaryLbl.setWrapText(true);
+        contribCard.getChildren().addAll(contribTitle, chips, summaryLbl);
+        return contribCard;
+    }
+
+    private VBox buildDependencyCard(ExtensionManifest m) {
+        VBox depBox = new VBox(6);
+        depBox.getStyleClass().add("surface-panel");
+        Label title = new Label("Dependencies & Extension Pack Analysis");
+        title.getStyleClass().add("section-heading");
+
+        ExtensionDependencyResolver resolver = discoveryService != null
+            ? discoveryService.dependencyResolver()
+            : new ExtensionDependencyResolver();
+        var installedIds = discoveryService != null
+            ? discoveryService.installedRegistry().installedIds()
+            : java.util.Set.<String>of();
+        var depGraph = discoveryService != null
+            ? discoveryService.installedRegistry().dependencyGraph()
+            : java.util.Map.<String, List<String>>of();
+
+        var report = resolver.analyze(m, installedIds, depGraph);
+        StringBuilder sb = new StringBuilder();
+        sb.append("Required Dependencies: ")
+            .append(report.requiredDependencies().isEmpty()
+                ? "None" : String.join(", ", report.requiredDependencies())).append('\n');
+        if (!report.missingDependencies().isEmpty()) {
+            sb.append("Missing Dependencies (not downloaded automatically): ")
+                .append(String.join(", ", report.missingDependencies())).append('\n');
+        }
+        sb.append("Extension Pack Members: ")
+            .append(report.packMembers().isEmpty()
+                ? "None" : String.join(", ", report.packMembers())).append('\n');
+        if (!report.circularCycles().isEmpty()) {
+            sb.append("Circular Dependency Detected: ")
+                .append(String.join(" -> ", report.circularCycles().get(0))).append('\n');
+        }
+        for (String w : report.warnings()) {
+            sb.append("• ").append(w).append('\n');
+        }
+
+        Label body = new Label(sb.toString().trim());
+        body.getStyleClass().add("recent-entry-path");
+        body.setWrapText(true);
+        depBox.getChildren().addAll(title, body);
+        return depBox;
+    }
+
+    private VBox buildSecurityAndMetaCard(
+        ExtensionManifest m,
+        InstalledExtension installed,
+        String validRepoUrl,
+        String validHomeUrl
+    ) {
         VBox metaCard = new VBox(6);
         metaCard.getStyleClass().add("surface-panel");
-        Label metaTitle = new Label("Technical Manifest Metadata");
+        Label metaTitle = new Label("Security Boundary & Technical Metadata");
         metaTitle.getStyleClass().add("section-heading");
 
         StringBuilder metaText = new StringBuilder();
@@ -236,21 +548,23 @@ public final class ExtensionDetailsPane extends VBox {
             validRepoUrl != null ? validRepoUrl : "None declared").append('\n');
         metaText.append("Homepage: ").append(
             validHomeUrl != null ? validHomeUrl : "None declared").append('\n');
-        metaText.append("Executable Entry Points: ");
+        metaText.append("Executable Entry Points (Never Executed): ");
         if (!m.hasExecutableEntryPoint()) {
-            metaText.append("None (pure declarative or CLI-only)");
+            metaText.append("None");
         } else {
             metaText.append("main=").append(nonNullDash(m.mainEntryPoint()))
                 .append(", browser=").append(nonNullDash(m.browserEntryPoint()));
         }
         metaText.append('\n');
-        metaText.append("Activation Events: ").append(
-            m.activationEvents().isEmpty() ? "None" : String.join(", ", m.activationEvents())).append('\n');
-        metaText.append("Dependencies: ").append(
-            m.extensionDependencies().isEmpty() ? "None" : String.join(", ", m.extensionDependencies())).append('\n');
-        metaText.append("Extension Pack: ").append(
-            m.extensionPack().isEmpty() ? "None" : String.join(", ", m.extensionPack()));
+        metaText.append("Activation Events (Blocked): ").append(
+            m.activationEvents().isEmpty() ? "None" : String.join(", ", m.activationEvents()));
 
+        if (installed != null && !installed.warnings().isEmpty()) {
+            metaText.append("\nInstallation / Security Warnings:");
+            for (String w : installed.warnings()) {
+                metaText.append("\n  • ").append(w);
+            }
+        }
         if (!m.validationErrors().isEmpty()) {
             metaText.append("\nValidation Errors: ").append(String.join("; ", m.validationErrors()));
         }
@@ -262,62 +576,7 @@ public final class ExtensionDetailsPane extends VBox {
         metaBody.getStyleClass().add("empty-state-body");
         metaBody.setWrapText(true);
         metaCard.getChildren().addAll(metaTitle, metaBody);
-        getChildren().add(metaCard);
-
-        // 4. Detected Contribution Details
-        if (showContributionDetails) {
-            VBox contribCard = new VBox(8);
-            contribCard.getStyleClass().add("surface-panel");
-            Label contribTitle = new Label(
-                "Detected Contribution Points (" + m.detectedContributionPoints().size() + ")");
-            contribTitle.getStyleClass().add("section-heading");
-
-            if (m.detectedContributionPoints().isEmpty()) {
-                Label none = new Label("No `contributes` entries declared in package.json.");
-                none.getStyleClass().add("empty-state-body");
-                contribCard.getChildren().addAll(contribTitle, none);
-            } else {
-                FlowPane chips = new FlowPane(6, 6);
-                for (String pt : m.detectedContributionPoints()) {
-                    Label chip = new Label(pt);
-                    chip.getStyleClass().addAll("ext-pill", "ext-badge-manifest");
-                    chips.getChildren().add(chip);
-                }
-                StringBuilder summaryText = new StringBuilder();
-                for (ExtensionContribution item : m.contributionSummaries()) {
-                    summaryText.append("• ")
-                        .append(item.contributionPoint())
-                        .append(" [").append(item.kind().name()).append(", ")
-                        .append(item.itemCount()).append(" item(s)]");
-                    if (!item.summaryItems().isEmpty()) {
-                        summaryText.append(": ").append(String.join(", ", item.summaryItems()));
-                    }
-                    summaryText.append('\n');
-                }
-                Label summaryLbl = new Label(summaryText.toString().trim());
-                summaryLbl.getStyleClass().add("recent-entry-path");
-                summaryLbl.setWrapText(true);
-                contribCard.getChildren().addAll(contribTitle, chips, summaryLbl);
-            }
-            getChildren().add(contribCard);
-        }
-
-        // 5. Inspect Manifest Raw Preview (read-only)
-        if (showManifestRaw) {
-            VBox rawCard = new VBox(8);
-            rawCard.getStyleClass().add("surface-panel");
-            Label rawTitle = new Label("Read-Only Manifest JSON Inspector");
-            rawTitle.getStyleClass().add("section-heading");
-
-            TextArea previewArea = new TextArea(loadReadOnlyManifestText(activeDescriptor));
-            previewArea.getStyleClass().add("ext-manifest-code");
-            previewArea.setEditable(false);
-            previewArea.setWrapText(false);
-            previewArea.setPrefRowCount(14);
-            VBox.setVgrow(previewArea, Priority.ALWAYS);
-            rawCard.getChildren().addAll(rawTitle, previewArea);
-            getChildren().add(rawCard);
-        }
+        return metaCard;
     }
 
     private VBox buildVsixSummaryPanel(VsixInspectionService.VsixInspectionReport report) {
@@ -355,13 +614,6 @@ public final class ExtensionDetailsPane extends VBox {
         btn.getStyleClass().add("secondary-button");
         btn.setPadding(new Insets(5, 10, 5, 10));
         btn.setOnAction(e -> action.run());
-        return btn;
-    }
-
-    private static Button disabledRuntimeButton(String label) {
-        Button btn = new Button(label);
-        btn.getStyleClass().add("header-action-button");
-        btn.setDisable(true);
         return btn;
     }
 
@@ -424,8 +676,8 @@ public final class ExtensionDetailsPane extends VBox {
         }
     }
 
-    private String loadReadOnlyManifestText(ExtensionDescriptor descriptor) {
-        Path p = descriptor.localPath();
+    private String loadReadOnlyManifestText(ExtensionDescriptor descriptor, InstalledExtension installed) {
+        Path p = installed != null ? installed.packageDirectory() : descriptor.localPath();
         if (p != null) {
             Path pkgFile = Files.isDirectory(p) ? p.resolve("package.json") : null;
             try {

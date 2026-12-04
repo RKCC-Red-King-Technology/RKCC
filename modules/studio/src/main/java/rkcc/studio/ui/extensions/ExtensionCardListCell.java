@@ -1,6 +1,7 @@
 package rkcc.studio.ui.extensions;
 
 import javafx.geometry.Pos;
+import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.layout.FlowPane;
@@ -15,20 +16,49 @@ import org.kordamp.ikonli.javafx.FontIcon;
 import rkcc.studio.extensions.ExtensionDescriptor;
 import rkcc.studio.extensions.ExtensionManifest;
 import rkcc.studio.extensions.ExtensionStatus;
+import rkcc.studio.extensions.InstalledExtension;
+import rkcc.studio.extensions.InstalledExtensionStatus;
 
+import java.nio.file.Files;
 import java.util.Locale;
+import java.util.Optional;
+import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
- * Virtualized Midnight Violet extension card cell rendering real metadata, search highlights,
- * fallback category icons, and honest compatibility badges without fake marketplace metrics.
+ * Virtualized Midnight Violet extension card cell displaying real discovery/installation state,
+ * search highlights, compatibility & activation pills, declarative resource counts, and valid
+ * state-specific quick lifecycle actions.
  */
 public final class ExtensionCardListCell extends ListCell<ExtensionDescriptor> {
 
+    public interface CardActionHandler {
+        void onInstallOrImport(ExtensionDescriptor descriptor);
+
+        void onEnable(InstalledExtension extension);
+
+        void onDisable(InstalledExtension extension);
+
+        void onUninstall(InstalledExtension extension);
+    }
+
     private final Supplier<String> querySupplier;
+    private final Function<String, Optional<InstalledExtension>> installedLookup;
+    private final CardActionHandler actionHandler;
 
     public ExtensionCardListCell(Supplier<String> querySupplier) {
+        this(querySupplier, id -> Optional.empty(), null);
+    }
+
+    public ExtensionCardListCell(
+        Supplier<String> querySupplier,
+        Function<String, Optional<InstalledExtension>> installedLookup,
+        CardActionHandler actionHandler
+    ) {
         this.querySupplier = querySupplier;
+        this.installedLookup = installedLookup != null ? installedLookup : id -> Optional.empty();
+        this.actionHandler = actionHandler;
     }
 
     @Override
@@ -42,6 +72,7 @@ public final class ExtensionCardListCell extends ListCell<ExtensionDescriptor> {
 
         ExtensionManifest manifest = item.manifest();
         String query = querySupplier != null ? querySupplier.get() : "";
+        Optional<InstalledExtension> installedOpt = installedLookup.apply(item.extensionId());
 
         StackPane iconBadge = new StackPane(iconForExtension(item));
         iconBadge.getStyleClass().add("ext-card-icon-badge");
@@ -49,7 +80,8 @@ public final class ExtensionCardListCell extends ListCell<ExtensionDescriptor> {
         TextFlow titleFlow = buildHighlightedText(manifest.displayName(), query);
         titleFlow.setMaxWidth(Double.MAX_VALUE);
 
-        Label versionBadge = new Label("v" + manifest.version());
+        String displayVer = installedOpt.map(InstalledExtension::activeVersion).orElse(manifest.version());
+        Label versionBadge = new Label("v" + displayVer);
         versionBadge.getStyleClass().add("ext-pill");
 
         HBox titleRow = new HBox(8, titleFlow, versionBadge);
@@ -74,13 +106,32 @@ public final class ExtensionCardListCell extends ListCell<ExtensionDescriptor> {
         descLabel.setMaxHeight(36);
 
         FlowPane badges = new FlowPane(5, 4);
-        Label compatBadge = new Label(item.compatibility().primaryCategory().displayLabel());
-        compatBadge.getStyleClass().addAll("ext-pill", styleClassForState(item.compatibility().state()));
-        badges.getChildren().add(compatBadge);
 
-        Label sourcePill = new Label(item.installationSource().displayLabel());
-        sourcePill.getStyleClass().add("ext-pill");
-        badges.getChildren().add(sourcePill);
+        if (installedOpt.isPresent()) {
+            InstalledExtension inst = installedOpt.get();
+            Label lifeBadge = new Label(inst.lifecycleState().displayLabel());
+            lifeBadge.getStyleClass().addAll("ext-pill", styleClassForLifecycle(inst.lifecycleState()));
+            badges.getChildren().add(lifeBadge);
+
+            Label actBadge = new Label(inst.activationStatus().displayLabel());
+            actBadge.getStyleClass().addAll("ext-pill", styleClassForActivation(inst.activationStatus()));
+            badges.getChildren().add(actBadge);
+
+            int declCount = inst.resourceCounts().totalDeclarative();
+            if (declCount > 0) {
+                Label declBadge = new Label(declCount + " resource" + (declCount == 1 ? "" : "s"));
+                declBadge.getStyleClass().addAll("ext-pill", "ext-badge-manifest");
+                badges.getChildren().add(declBadge);
+            }
+        } else {
+            Label compatBadge = new Label(item.compatibility().primaryCategory().displayLabel());
+            compatBadge.getStyleClass().addAll("ext-pill", styleClassForState(item.compatibility().state()));
+            badges.getChildren().add(compatBadge);
+
+            Label sourcePill = new Label(item.installationSource().displayLabel());
+            sourcePill.getStyleClass().add("ext-pill");
+            badges.getChildren().add(sourcePill);
+        }
 
         if (!manifest.categories().isEmpty()) {
             Label catPill = new Label(manifest.categories().get(0));
@@ -95,6 +146,14 @@ public final class ExtensionCardListCell extends ListCell<ExtensionDescriptor> {
         }
 
         VBox card = new VBox(7, topRow, descLabel, badges);
+
+        if (actionHandler != null) {
+            HBox quickRow = buildQuickActionsRow(item, installedOpt.orElse(null));
+            if (!quickRow.getChildren().isEmpty()) {
+                card.getChildren().add(quickRow);
+            }
+        }
+
         card.getStyleClass().add("ext-card");
         card.setMinWidth(0);
         if (getListView() != null) {
@@ -106,6 +165,46 @@ public final class ExtensionCardListCell extends ListCell<ExtensionDescriptor> {
         setGraphic(card);
     }
 
+    private HBox buildQuickActionsRow(ExtensionDescriptor item, InstalledExtension installed) {
+        HBox row = new HBox(6);
+        row.setAlignment(Pos.CENTER_RIGHT);
+
+        if (installed == null) {
+            if (item.localPath() != null && Files.exists(item.localPath())) {
+                String label = Files.isRegularFile(item.localPath()) ? "Install VSIX" : "Import";
+                Button btn = compactButton(label, "primary-button", e -> actionHandler.onInstallOrImport(item));
+                row.getChildren().add(btn);
+            }
+        } else {
+            if (installed.enabled()) {
+                row.getChildren().add(
+                    compactButton("Disable", "secondary-button", e -> actionHandler.onDisable(installed)));
+            } else {
+                row.getChildren().add(
+                    compactButton("Enable", "primary-button", e -> actionHandler.onEnable(installed)));
+            }
+            row.getChildren().add(
+                compactButton("Uninstall", "secondary-button", e -> actionHandler.onUninstall(installed)));
+        }
+        return row;
+    }
+
+    private static Button compactButton(
+        String label,
+        String styleClass,
+        javafx.event.EventHandler<javafx.event.ActionEvent> handler
+    ) {
+        Button btn = new Button(label);
+        btn.getStyleClass().add(styleClass);
+        btn.setStyle("-fx-font-size: 11px; -fx-padding: 3 9 3 9;");
+        btn.setFocusTraversable(false);
+        btn.setOnAction(e -> {
+            e.consume();
+            handler.handle(e);
+        });
+        return btn;
+    }
+
     public static String styleClassForState(ExtensionStatus.CompatibilityState state) {
         return switch (state) {
             case IMPORT_CANDIDATE -> "ext-badge-import";
@@ -113,6 +212,25 @@ public final class ExtensionCardListCell extends ListCell<ExtensionDescriptor> {
             case INVALID, UNSUPPORTED -> "ext-badge-invalid";
             case MANIFEST_VALID, DISCOVERED -> "ext-badge-manifest";
             case UNKNOWN -> "ext-badge-neutral";
+        };
+    }
+
+    public static String styleClassForLifecycle(InstalledExtensionStatus.LifecycleState state) {
+        return switch (state) {
+            case ENABLED, INSTALLED -> "ext-badge-import";
+            case PARTIALLY_ACTIVE, REQUIRES_HOST -> "ext-badge-host";
+            case DISABLED -> "ext-badge-neutral";
+            case FAILED, UNSUPPORTED -> "ext-badge-invalid";
+            default -> "ext-badge-manifest";
+        };
+    }
+
+    public static String styleClassForActivation(InstalledExtensionStatus.ContributionActivationStatus status) {
+        return switch (status) {
+            case ACTIVE -> "ext-badge-import";
+            case PARTIALLY_ACTIVE, HOST_REQUIRED -> "ext-badge-host";
+            case DISABLED, NONE -> "ext-badge-neutral";
+            case FAILED, UNSUPPORTED -> "ext-badge-invalid";
         };
     }
 
