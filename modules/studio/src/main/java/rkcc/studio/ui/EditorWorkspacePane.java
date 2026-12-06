@@ -484,6 +484,12 @@ public final class EditorWorkspacePane extends BorderPane implements EditorGroup
         activeGroup.activeDocument().ifPresent(this::openDocumentToSide);
     }
 
+    public void refreshLanguageModes() {
+        for (EditorGroupPane group : groups) {
+            group.refreshLanguageModes();
+        }
+    }
+
     private boolean confirmDirtyClose(DocumentModel doc, Window owner) {
         ButtonType saveBtn = new ButtonType("Save", ButtonBar.ButtonData.YES);
         ButtonType discardBtn = new ButtonType("Don't Save", ButtonBar.ButtonData.NO);

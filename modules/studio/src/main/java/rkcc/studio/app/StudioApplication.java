@@ -39,7 +39,7 @@ public final class StudioApplication extends Application {
 
         MainShell shell = new MainShell(stage, services);
         Scene scene = new Scene(shell, settings.defaultWidth(), settings.defaultHeight());
-        services.themeManager().apply(scene);
+        services.themeManager().attachScene(scene);
 
         services.shortcutManager().attachToScene(
             scene,
@@ -51,6 +51,7 @@ public final class StudioApplication extends Application {
         );
 
         shell.restoreSessionOnStartup(stage, rawArgs == null || rawArgs.isEmpty());
+        services.themeManager().apply(scene, services.preferences().selectedThemeId());
 
         stage.setOnCloseRequest(event -> {
             if (!shell.confirmWindowClose()) {

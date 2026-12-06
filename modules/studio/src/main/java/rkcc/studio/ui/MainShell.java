@@ -5,6 +5,7 @@ import javafx.geometry.Orientation;
 import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.ChoiceDialog;
 import javafx.scene.control.SplitPane;
 import javafx.scene.input.TransferMode;
 import javafx.scene.layout.BorderPane;
@@ -128,9 +129,10 @@ public final class MainShell extends StackPane {
         );
         this.extensionsHubView = new ExtensionsHubView(
             services.extensionCatalogService(),
-            notifications
+            notifications,
+            services.preferences()
         );
-        this.settingsView = new SettingsView(services.preferences());
+        this.settingsView = new SettingsView(services.preferences(), services.themeManager());
 
         this.editorWorkspace = new EditorWorkspacePane(
             documentManager,
@@ -246,19 +248,32 @@ public final class MainShell extends StackPane {
         bindPreferenceListeners();
         editorWorkspace.attachSpecialViews(welcomeView, extensionsHubView, settingsView);
         services.extensionDiscoveryService().registry().addListener(inv ->
-            javafx.application.Platform.runLater(() -> sidebarPane.setExtensionsSummaryText(
-                "Captured: " + inv.summary().totalDiscovered()
-                    + " (" + inv.summary().importCandidates() + " import candidates, "
-                    + inv.summary().requiresHostCount() + " require host) · Installed in RKCC: 0."
-            ))
-        );
+            Platform.runLater(this::updateExtensionsSidebarSummary));
+        services.extensionDiscoveryService().installedRegistry().addListener(list ->
+            Platform.runLater(() -> {
+                updateExtensionsSidebarSummary();
+                settingsView.refreshThemeChoices();
+                syncShellState();
+            }));
+        services.languageRegistry().addChangeListener(() ->
+            Platform.runLater(() -> {
+                editorWorkspace.refreshLanguageModes();
+                syncShellState();
+            }));
         services.extensionDiscoveryService().restorePersistedInventoryIfPresent();
+        List<String> initialRestoreWarnings = services.extensionDiscoveryService()
+            .restoreInstalledExtensionsOnStartup(services.preferences().selectedThemeId());
+        settingsView.refreshThemeChoices();
+        updateExtensionsSidebarSummary();
         refreshRecentProjects();
         syncShellState();
         notifications.notify(
             NotificationService.Level.SUCCESS,
             StudioMetadata.APP_NAME + " " + StudioMetadata.APP_VERSION + " ready"
         );
+        for (String warning : initialRestoreWarnings) {
+            notifications.notify(NotificationService.Level.WARNING, warning);
+        }
     }
 
     public ServiceRegistry services() {
@@ -295,6 +310,13 @@ public final class MainShell extends StackPane {
     public void restoreSessionOnStartup(Stage targetStage, boolean restoreWorkspaceAndFiles) {
         SessionState state = services.sessionPersistenceService().load(StudioSettings.defaults());
         applyPersistedPreferences(state);
+        List<String> restoreWarnings = services.extensionDiscoveryService()
+            .restoreInstalledExtensionsOnStartup(state.editorPrefs().selectedThemeId());
+        settingsView.refreshThemeChoices();
+        updateExtensionsSidebarSummary();
+        for (String warning : restoreWarnings) {
+            notifications.notify(NotificationService.Level.WARNING, warning);
+        }
         if (targetStage != null && state.windowWidth() >= 640 && state.windowHeight() >= 480) {
             targetStage.setWidth(state.windowWidth());
             targetStage.setHeight(state.windowHeight());
@@ -327,6 +349,19 @@ public final class MainShell extends StackPane {
         });
         services.preferences().tabWidthProperty().addListener((obs, o, n) -> syncShellState());
         services.preferences().insertSpacesProperty().addListener((obs, o, n) -> syncShellState());
+        services.preferences().selectedThemeIdProperty().addListener((obs, oldId, newId) -> {
+            if (getScene() != null) {
+                services.themeManager().apply(getScene(), newId);
+            } else {
+                services.themeManager().setActiveThemeId(newId);
+            }
+        });
+        services.themeManager().activeThemeIdProperty().addListener((obs, oldId, newId) -> {
+            if (newId != null && !newId.equals(services.preferences().selectedThemeId())) {
+                services.preferences().setSelectedThemeId(newId);
+            }
+            Platform.runLater(settingsView::refreshThemeChoices);
+        });
     }
 
     private void registerAllCommands() {
@@ -624,15 +659,50 @@ public final class MainShell extends StackPane {
             "", () -> true, () -> openExtensionsTab(ExtensionEntry.Status.AVAILABLE)));
         reg.register(cmd(StudioCommands.EXTENSIONS_INSTALLED, "Extensions", "Installed Extensions", "View extensions installed inside RKCC Studio",
             "", () -> true, () -> openExtensionsTab(ExtensionEntry.Status.INSTALLED)));
+        reg.register(cmd(StudioCommands.EXTENSIONS_ENABLED, "Extensions", "Enabled Extensions", "View currently active installed extensions",
+            "", () -> true, () -> openExtensionsSection(ExtensionsHubView.HubSection.ENABLED)));
+        reg.register(cmd(StudioCommands.EXTENSIONS_DISABLED, "Extensions", "Disabled Extensions", "View disabled installed extensions",
+            "", () -> true, () -> openExtensionsSection(ExtensionsHubView.HubSection.DISABLED)));
         reg.register(cmd(StudioCommands.EXTENSIONS_RECOMMENDED, "Extensions", "Recommended Extensions", "View declarative import candidate extensions",
             "", () -> true, () -> openExtensionsTab(ExtensionEntry.Status.RECOMMENDED)));
         reg.register(cmd(StudioCommands.EXTENSIONS_UPDATES, "Extensions", "Check Extension Updates", "Review captured extensions and compatibility status",
             "", () -> true, () -> openExtensionsTab(ExtensionEntry.Status.UPDATE_AVAILABLE)));
-        reg.register(cmd(StudioCommands.EXTENSIONS_INSTALL_VSIX, "Extensions", "Inspect VSIX Package...", "Inspect a local .vsix extension package read-only",
+        reg.register(cmd(StudioCommands.EXTENSIONS_INSTALL_VSIX, "Extensions", "Install Extension from VSIX...",
+            "Validate, preview, and install a local .vsix package",
             "", () -> true, () -> {
-                openExtensionsTab(ExtensionEntry.Status.AVAILABLE);
-                extensionsHubView.triggerInstallFromVsix();
+                openExtensionsSection(ExtensionsHubView.HubSection.INSTALLED);
+                extensionsHubView.triggerInstallVsixDialog();
             }));
+        reg.register(cmd(StudioCommands.EXTENSIONS_IMPORT_LOCAL, "Extensions", "Import Local Extension...",
+            "Import selected local VS Code extension directory read-only",
+            "", () -> true, () -> {
+                openExtensionsSection(ExtensionsHubView.HubSection.LOCAL_VSCODE);
+                extensionsHubView.triggerImportSelectedLocalExtension();
+            }));
+        reg.register(cmd(StudioCommands.EXTENSIONS_INSPECT_VSIX, "Extensions", "Inspect VSIX Package (Read-Only)...",
+            "Inspect contents and manifest of a local .vsix package without installing",
+            "", () -> true, () -> {
+                openExtensionsSection(ExtensionsHubView.HubSection.CAPTURED);
+                extensionsHubView.triggerInspectVsixReadOnly();
+            }));
+        reg.register(cmd(StudioCommands.EXTENSIONS_REFRESH_INSTALLED, "Extensions", "Refresh Installed Extensions",
+            "Reload installed extension registry and re-validate active declarative resources",
+            "", () -> true, () -> {
+                List<String> warnings = services.extensionDiscoveryService()
+                    .restoreInstalledExtensionsOnStartup(services.preferences().selectedThemeId());
+                settingsView.refreshThemeChoices();
+                updateExtensionsSidebarSummary();
+                openExtensionsSection(ExtensionsHubView.HubSection.INSTALLED);
+                notifications.notify(
+                    warnings.isEmpty() ? NotificationService.Level.INFO : NotificationService.Level.WARNING,
+                    warnings.isEmpty()
+                        ? "Refreshed installed extensions (" + services.extensionDiscoveryService().installedRegistry().allInstalled().size() + ")."
+                        : warnings.get(0)
+                );
+            }));
+        reg.register(cmd(StudioCommands.EXTENSIONS_MANAGE_THEMES, "Extensions", "Manage Extension Themes...",
+            "Switch active editor color theme or restore Midnight Violet",
+            "", () -> true, this::manageExtensionThemesDialog));
 
         // Help
         reg.register(cmd(StudioCommands.HELP_WELCOME, "Help", "Welcome", "Open Welcome screen",
@@ -1036,11 +1106,55 @@ public final class MainShell extends StackPane {
 
     private void openExtensionsTab(ExtensionEntry.Status category) {
         extensionsHubView.selectCategory(category);
+        showExtensionsWorkspacePane();
+    }
+
+    private void openExtensionsSection(ExtensionsHubView.HubSection section) {
+        extensionsHubView.selectSection(section);
+        showExtensionsWorkspacePane();
+    }
+
+    private void showExtensionsWorkspacePane() {
         editorWorkspace.showSpecialView(EditorWorkspacePane.SpecialViewKind.EXTENSIONS);
         if (sidebarVisible) {
             sidebarPane.showSection(ActivityRail.Section.EXTENSIONS);
         }
         activityRail.setActiveSection(ActivityRail.Section.EXTENSIONS, sidebarVisible);
+    }
+
+    private void updateExtensionsSidebarSummary() {
+        var inv = services.extensionDiscoveryService().registry().currentInventory();
+        var installed = services.extensionDiscoveryService().installedRegistry().allInstalled();
+        long enabledCount = installed.stream().filter(ext -> ext.enabled()).count();
+        sidebarPane.setExtensionsSummaryText(
+            "Captured: " + inv.summary().totalDiscovered()
+                + " (" + inv.summary().importCandidates() + " import candidates) · Installed: "
+                + installed.size() + " · Enabled: " + enabledCount
+        );
+    }
+
+    private void manageExtensionThemesDialog() {
+        var themes = services.themeManager().availableThemes();
+        var current = services.themeManager().findTheme(services.themeManager().activeThemeId())
+            .orElse(themes.get(0));
+        ChoiceDialog<rkcc.studio.ui.theme.ThemeManager.ThemeOption> dialog = new ChoiceDialog<>(current, themes);
+        dialog.initOwner(stage);
+        dialog.setTitle("Manage Extension Themes — " + StudioMetadata.APP_NAME);
+        dialog.setHeaderText("Select Active Studio Color Theme");
+        dialog.setContentText("Color Theme:");
+        dialog.showAndWait().ifPresent(choice -> {
+            services.preferences().setSelectedThemeId(choice.themeId());
+            if (getScene() != null) {
+                services.themeManager().apply(getScene(), choice.themeId());
+            } else {
+                services.themeManager().setActiveThemeId(choice.themeId());
+            }
+            settingsView.refreshThemeChoices();
+            notifications.notify(
+                NotificationService.Level.INFO,
+                "Applied color theme: " + choice.displayName()
+            );
+        });
     }
 
     private void openCommandPalette() {
@@ -1541,6 +1655,9 @@ public final class MainShell extends StackPane {
         prefs.setIndentGuidesEnabled(adv.indentGuidesEnabled());
         prefs.setStickyScrollEnabled(adv.stickyScrollEnabled());
         prefs.setSnippetSuggestionsEnabled(adv.snippetSuggestionsEnabled());
+        prefs.setSelectedThemeId(adv.selectedThemeId());
+        prefs.setExtensionNotificationsEnabled(adv.extensionNotificationsEnabled());
+        prefs.setExtensionCompatibilityWarningsEnabled(adv.extensionCompatibilityWarningsEnabled());
     }
 
     private void restoreSessionWorkspaceIfIdle(SessionState state) {
