@@ -247,7 +247,7 @@ public final class SettingsView extends ScrollPane {
         );
         themeCard.getStyleClass().add("surface-panel");
 
-        content.getChildren().addAll(headerRow, typoCard, editCard, codeCard, themeCard);
+        content.getChildren().addAll(headerRow, themeCard, typoCard, editCard, codeCard);
         setContent(content);
     }
 
