@@ -327,8 +327,23 @@ public final class SidebarPane extends VBox {
         info.getStyleClass().add("empty-state-body");
         info.setWrapText(true);
 
+        Button installVsixBtn = new Button("Install from VSIX...");
+        installVsixBtn.getStyleClass().add("primary-button");
+        installVsixBtn.setMaxWidth(Double.MAX_VALUE);
+        installVsixBtn.setOnAction(e -> commandRegistry.execute(StudioCommands.EXTENSIONS_INSTALL_VSIX));
+
+        Button importLocalBtn = new Button("Import Selected Local Extension");
+        importLocalBtn.getStyleClass().add("secondary-button");
+        importLocalBtn.setMaxWidth(Double.MAX_VALUE);
+        importLocalBtn.setOnAction(e -> commandRegistry.execute(StudioCommands.EXTENSIONS_IMPORT_LOCAL));
+
+        Button installedBtn = new Button("Installed Extensions");
+        installedBtn.getStyleClass().add("secondary-button");
+        installedBtn.setMaxWidth(Double.MAX_VALUE);
+        installedBtn.setOnAction(e -> commandRegistry.execute(StudioCommands.EXTENSIONS_INSTALLED));
+
         Button discoverBtn = new Button("Discover Local Extensions");
-        discoverBtn.getStyleClass().add("primary-button");
+        discoverBtn.getStyleClass().add("secondary-button");
         discoverBtn.setMaxWidth(Double.MAX_VALUE);
         discoverBtn.setOnAction(e -> commandRegistry.execute(StudioCommands.EXTENSIONS_DISCOVER));
 
@@ -337,28 +352,31 @@ public final class SidebarPane extends VBox {
         hubBtn.setMaxWidth(Double.MAX_VALUE);
         hubBtn.setOnAction(e -> commandRegistry.execute(StudioCommands.OPEN_EXTENSIONS));
 
-        Button importBtn = new Button("Import Inventory JSON...");
-        importBtn.getStyleClass().add("secondary-button");
-        importBtn.setMaxWidth(Double.MAX_VALUE);
-        importBtn.setOnAction(e -> commandRegistry.execute(StudioCommands.EXTENSIONS_IMPORT_INVENTORY));
+        Button themesBtn = new Button("Manage Extension Themes...");
+        themesBtn.getStyleClass().add("secondary-button");
+        themesBtn.setMaxWidth(Double.MAX_VALUE);
+        themesBtn.setOnAction(e -> commandRegistry.execute(StudioCommands.EXTENSIONS_MANAGE_THEMES));
 
-        Button vsixBtn = new Button("Inspect VSIX Package...");
-        vsixBtn.getStyleClass().add("secondary-button");
-        vsixBtn.setMaxWidth(Double.MAX_VALUE);
-        vsixBtn.setOnAction(e -> commandRegistry.execute(StudioCommands.EXTENSIONS_INSTALL_VSIX));
+        Button inspectVsixBtn = new Button("Inspect VSIX Package...");
+        inspectVsixBtn.getStyleClass().add("secondary-button");
+        inspectVsixBtn.setMaxWidth(Double.MAX_VALUE);
+        inspectVsixBtn.setOnAction(e -> commandRegistry.execute(StudioCommands.EXTENSIONS_INSPECT_VSIX));
 
-        Button compatBtn = new Button("Compatibility Overview");
-        compatBtn.getStyleClass().add("secondary-button");
-        compatBtn.setMaxWidth(Double.MAX_VALUE);
-        compatBtn.setOnAction(e -> commandRegistry.execute(StudioCommands.EXTENSIONS_COMPATIBILITY));
-
-        Button dirBtn = new Button("Open Extensions Directory");
+        Button dirBtn = new Button("Open Extension Storage Folder");
         dirBtn.getStyleClass().add("secondary-button");
         dirBtn.setMaxWidth(Double.MAX_VALUE);
         dirBtn.setOnAction(e -> commandRegistry.execute(StudioCommands.EXTENSIONS_OPEN_DIRECTORY));
 
         bodyContainer.getChildren().addAll(
-            info, discoverBtn, hubBtn, importBtn, vsixBtn, compatBtn, dirBtn
+            info,
+            installVsixBtn,
+            importLocalBtn,
+            installedBtn,
+            discoverBtn,
+            hubBtn,
+            themesBtn,
+            inspectVsixBtn,
+            dirBtn
         );
     }
 

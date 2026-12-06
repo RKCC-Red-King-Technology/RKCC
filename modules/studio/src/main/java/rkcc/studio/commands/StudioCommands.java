@@ -105,6 +105,12 @@ public final class StudioCommands {
     public static final String EXTENSIONS_RECOMMENDED = "studio.extensions.recommended";
     public static final String EXTENSIONS_UPDATES = "studio.extensions.updates";
     public static final String EXTENSIONS_INSTALL_VSIX = "studio.extensions.installVsix";
+    public static final String EXTENSIONS_IMPORT_LOCAL = "studio.extensions.importLocal";
+    public static final String EXTENSIONS_INSPECT_VSIX = "studio.extensions.inspectVsix";
+    public static final String EXTENSIONS_ENABLED = "studio.extensions.enabled";
+    public static final String EXTENSIONS_DISABLED = "studio.extensions.disabled";
+    public static final String EXTENSIONS_REFRESH_INSTALLED = "studio.extensions.refreshInstalled";
+    public static final String EXTENSIONS_MANAGE_THEMES = "studio.extensions.manageThemes";
     public static final String EXTENSIONS_DISCOVER = "studio.extensions.discover";
     public static final String EXTENSIONS_REFRESH = "studio.extensions.refresh";
     public static final String EXTENSIONS_IMPORT_INVENTORY = "studio.extensions.importInventory";

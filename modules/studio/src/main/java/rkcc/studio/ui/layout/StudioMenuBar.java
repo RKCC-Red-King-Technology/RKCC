@@ -309,16 +309,22 @@ public final class StudioMenuBar extends MenuBar {
     private Menu buildExtensionsMenu() {
         Menu extensions = new Menu("Extensions");
         extensions.getItems().addAll(
-            commandItem("Discover Local Extensions", StudioCommands.EXTENSIONS_DISCOVER),
-            commandItem("Refresh Extension Inventory", StudioCommands.EXTENSIONS_REFRESH),
-            commandItem("Import Extension Inventory...", StudioCommands.EXTENSIONS_IMPORT_INVENTORY),
-            commandItem("Inspect VSIX Package...", StudioCommands.EXTENSIONS_INSTALL_VSIX),
+            commandItem("Install from VSIX...", StudioCommands.EXTENSIONS_INSTALL_VSIX),
+            commandItem("Import Local Extension...", StudioCommands.EXTENSIONS_IMPORT_LOCAL),
+            commandItem("Inspect VSIX Package (Read-Only)...", StudioCommands.EXTENSIONS_INSPECT_VSIX),
             new SeparatorMenuItem(),
-            commandItem("Captured Extensions", StudioCommands.EXTENSIONS_BROWSE),
+            commandItem("Discover Local Extensions", StudioCommands.EXTENSIONS_DISCOVER),
+            commandItem("Refresh Installed Extensions", StudioCommands.EXTENSIONS_REFRESH_INSTALLED),
+            commandItem("Import Extension Inventory...", StudioCommands.EXTENSIONS_IMPORT_INVENTORY),
+            new SeparatorMenuItem(),
             commandItem("Installed Extensions", StudioCommands.EXTENSIONS_INSTALLED),
+            commandItem("Enabled Extensions", StudioCommands.EXTENSIONS_ENABLED),
+            commandItem("Disabled Extensions", StudioCommands.EXTENSIONS_DISABLED),
+            commandItem("Captured Extensions", StudioCommands.EXTENSIONS_BROWSE),
             commandItem("Show Extension Compatibility", StudioCommands.EXTENSIONS_COMPATIBILITY),
             new SeparatorMenuItem(),
-            commandItem("Open Extensions Directory", StudioCommands.EXTENSIONS_OPEN_DIRECTORY),
+            commandItem("Manage Extension Themes...", StudioCommands.EXTENSIONS_MANAGE_THEMES),
+            commandItem("Open Extension Storage Folder", StudioCommands.EXTENSIONS_OPEN_DIRECTORY),
             commandItem("Open Extension Settings", StudioCommands.EXTENSIONS_SETTINGS),
             commandItem("Manage Extensions", StudioCommands.OPEN_EXTENSIONS)
         );
