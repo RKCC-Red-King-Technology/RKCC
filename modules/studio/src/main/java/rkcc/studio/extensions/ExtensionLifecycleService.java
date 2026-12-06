@@ -79,9 +79,13 @@ public final class ExtensionLifecycleService {
                     ext.updatedAt()
                 ));
             } else {
+                var preservedStatus =
+                    ext.activationStatus() == InstalledExtensionStatus.ContributionActivationStatus.FAILED
+                        ? InstalledExtensionStatus.ContributionActivationStatus.FAILED
+                        : InstalledExtensionStatus.ContributionActivationStatus.DISABLED;
                 restored.add(ext.withEnabledAndActivation(
                     false,
-                    InstalledExtensionStatus.ContributionActivationStatus.DISABLED,
+                    preservedStatus,
                     InstalledExtension.ResourceCounts.zero(),
                     ext.warnings(),
                     ext.updatedAt()
