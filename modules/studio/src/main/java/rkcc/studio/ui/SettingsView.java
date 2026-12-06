@@ -1,5 +1,6 @@
 package rkcc.studio.ui;
 
+import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
@@ -14,17 +15,27 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import rkcc.studio.app.StudioMetadata;
 import rkcc.studio.settings.EditorPreferences;
+import rkcc.studio.ui.theme.ThemeManager;
 
 import java.util.Objects;
 
 /**
- * Interactive IDE settings panel wired bidirectionally to {@link EditorPreferences}
- * with input validation, Defaults reset, and automatic session persistence.
+ * Interactive IDE settings panel wired bidirectionally to {@link EditorPreferences} and
+ * {@link ThemeManager} with theme selection, extension controls, and session persistence.
  */
 public final class SettingsView extends ScrollPane {
 
+    private final ComboBox<ThemeManager.ThemeOption> themeSelector = new ComboBox<>();
+    private final ThemeManager themeManager;
+    private final EditorPreferences preferences;
+
     public SettingsView(EditorPreferences preferences) {
-        Objects.requireNonNull(preferences, "preferences must not be null");
+        this(preferences, new ThemeManager());
+    }
+
+    public SettingsView(EditorPreferences preferences, ThemeManager themeManager) {
+        this.preferences = Objects.requireNonNull(preferences, "preferences must not be null");
+        this.themeManager = Objects.requireNonNull(themeManager, "themeManager must not be null");
         getStyleClass().add("welcome-scroll");
         setFitToWidth(true);
 
@@ -187,22 +198,71 @@ public final class SettingsView extends ScrollPane {
             autoCloseBox, stickyScrollBox, snippetsBox, minimapBox, minimapWidthRow);
         codeCard.getStyleClass().add("surface-panel");
 
-        // 4. Workspace & Persistence
-        Label themeTitle = new Label("Workspace & Appearance");
+        // 4. Workspace, Extensions & Color Theme
+        Label themeTitle = new Label("Workspace, Color Theme & Extensions");
         themeTitle.getStyleClass().add("section-heading");
+
+        themeSelector.getStyleClass().add("studio-combo");
+        themeSelector.setMinWidth(240);
+        refreshThemeChoices();
+        themeSelector.setOnAction(e -> {
+            ThemeManager.ThemeOption chosen = themeSelector.getValue();
+            if (chosen != null) {
+                preferences.setSelectedThemeId(chosen.themeId());
+                themeManager.setActiveThemeId(chosen.themeId());
+            }
+        });
+        themeManager.activeThemeIdProperty().addListener((obs, o, n) -> refreshThemeChoices());
+
+        Button revertVioletBtn = new Button("Restore Midnight Violet");
+        revertVioletBtn.getStyleClass().add("secondary-button");
+        revertVioletBtn.setOnAction(e -> {
+            preferences.setSelectedThemeId(ThemeManager.DEFAULT_THEME_ID);
+            themeManager.setActiveThemeId(ThemeManager.DEFAULT_THEME_ID);
+            refreshThemeChoices();
+        });
+        HBox themeRow = new HBox(10, label("Color Theme:"), themeSelector, revertVioletBtn);
+        themeRow.setAlignment(Pos.CENTER_LEFT);
+
         CheckBox autoSaveBox = checkBox("Auto Save file-backed buffers on focus loss", preferences.autoSaveProperty());
         CheckBox focusModeBox = checkBox("Focus Mode (collapse sidebar and developer dock)", preferences.focusModeProperty());
         CheckBox hiddenFilesBox = checkBox("Show Hidden Files in Workspace Explorer", preferences.showHiddenFilesProperty());
+        CheckBox extNotifBox = checkBox(
+            "Show Extension Installation & Lifecycle Notifications",
+            preferences.extensionNotificationsEnabledProperty()
+        );
+        CheckBox extCompatWarnBox = checkBox(
+            "Display Extension Host & Compatibility Warnings",
+            preferences.extensionCompatibilityWarningsEnabledProperty()
+        );
+
         Label themeInfo = new Label(
-            "Active Theme: " + StudioMetadata.THEME_NAME
+            "Built-in Default: " + StudioMetadata.THEME_NAME
                 + "  |  Settings automatically persist locally to ~/.rkcc-studio/session.properties");
         themeInfo.getStyleClass().add("empty-state-body");
         themeInfo.setWrapText(true);
-        VBox themeCard = new VBox(10, themeTitle, autoSaveBox, focusModeBox, hiddenFilesBox, themeInfo);
+        VBox themeCard = new VBox(
+            10, themeTitle, themeRow, autoSaveBox, focusModeBox, hiddenFilesBox,
+            extNotifBox, extCompatWarnBox, themeInfo
+        );
         themeCard.getStyleClass().add("surface-panel");
 
         content.getChildren().addAll(headerRow, typoCard, editCard, codeCard, themeCard);
         setContent(content);
+    }
+
+    public void refreshThemeChoices() {
+        var options = themeManager.availableThemes();
+        themeSelector.setItems(FXCollections.observableArrayList(options));
+        String activeId = themeManager.activeThemeId();
+        options.stream()
+            .filter(opt -> opt.themeId().equalsIgnoreCase(activeId))
+            .findFirst()
+            .ifPresentOrElse(themeSelector::setValue, () -> {
+                if (!options.isEmpty()) {
+                    themeSelector.setValue(options.get(0));
+                }
+            });
     }
 
     private static Label label(String text) {
