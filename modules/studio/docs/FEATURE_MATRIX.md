@@ -1,4 +1,4 @@
-# RKCC Studio — Feature Matrix (Milestone 05)
+# RKCC Studio — Feature Matrix (Milestone 06)
 
 Status legend:
 - **IMPLEMENTED**: Complete, interactive, and verified in Milestones 01–04.
@@ -34,7 +34,10 @@ Status legend:
 | **Extensions & Capture** | Python VS Code Extension Capture Script (`capture-vscode-extensions.py`) | IMPLEMENTED | M05 | CLI (`--source`, `--output`, `--format`, `--dry-run`, `--include/exclude`), NLS, duplicate versions, JSON/CSV |
 | | Preliminary Extension Compatibility Analyzer (`ExtensionCompatibilityAnalyzer`) | IMPLEMENTED | M05 | Separates `DISCOVERED`, `MANIFEST_VALID`, `IMPORT_CANDIDATE`, `REQUIRES_HOST`, `UNSUPPORTED`, `UNKNOWN`, `INVALID` |
 | | Hardened Read-Only `.vsix` Archive Inspector (`VsixInspectionService`) | IMPLEMENTED | M05 | Zip Slip, absolute path, entry/size/ratio bounds, malformed ZIP/JSON, executable artifact audit |
-| | Functional `ExtensionsHubView`, Cards, Filters, Sorting & Manifest Inspector | IMPLEMENTED | M05 | Async `ProcessBuilder` discovery, JSON import, persisted reload, no fake marketplace metrics |
-| | Declarative Resource Import (Themes/Grammars/Snippets) & JS Extension Host | PENDING | M06+ | Intentionally disabled/pending cleanly until Milestone 06+ |
+| | Functional `ExtensionsHubView`, Cards, Filters, Sorting & Manifest Inspector | IMPLEMENTED | M05–M06 | Async discovery, Installed/Enabled/Disabled filters, inline lifecycle actions, counters, preview dialog |
+| | Secure VSIX Install, Local Import, Lifecycle, Rollback & Version Switching | IMPLEMENTED | M06 | `ExtensionPackageValidator`, `ExtensionTransactionManager`, SemVer upgrades/downgrades, dependency check |
+| | Declarative Resource Integration (`themes`, `snippets`, `languages`, `grammars`) | PARTIALLY IMPLEMENTED | M06 | Themes/Snippets/Languages active + removable; TextMate `.tmLanguage.json` validated & stored (`executionSupported=false`) |
+| | Settings Color Theme Selector & Extension Preference Persistence | IMPLEMENTED | M06 | Live ThemeManager dropdown + `Restore Midnight Violet` + persisted `session.properties` |
+| | VS Code JS Extension Host Runtime & TextMate Grammar Engine | PENDING | Future | Never executed in M06; clearly flagged `REQUIRES_EXTENSION_HOST` / `GRAMMAR_STORAGE_ONLY` |
 | | `StudioExtensionContext` (Language, Snippet, Command & Read-Only Workspace API) | IMPLEMENTED / EXTENSIBLE | M03–M05 | Scoped registration + future compiler visualization hook descriptors |
 | | Source Control (`JGit`), Diagnostics (`JavaCompiler` / `LSP4J`), Neovim RPC | PENDING | Future | Planned in `ROADMAP.md`; not claimed until implemented |

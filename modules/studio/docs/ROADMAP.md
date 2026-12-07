@@ -32,9 +32,14 @@
 - Hardened read-only VSIX archive inspector (`VsixInspectionService`), Jackson inventory persistence (`ExtensionInventoryRepository`), async Java capture orchestration with cancellation & Python-missing fallback (`ExtensionCaptureService`), and dedicated user extension storage (`%LOCALAPPDATA%\RKCCStudio\extensions`).
 - Upgraded functional Midnight Violet `ExtensionsHubView` (`ExtensionCardListCell`, `ExtensionDetailsPane`, search/filtering/sorting, manifest inspection, commands/menus/sidebar integration).
 
-## Milestone 06 — Declarative Extension Resource Import & Compiler/LSP Foundations (Planned)
-- Safe declarative JSON import for VS Code themes (`ThemeManager`), language configurations (`LanguageRegistry`), snippets (`SnippetRegistry`), and TextMate grammar adapters (no arbitrary third-party JS execution without explicit trust/sandbox).
-- `JavaCompiler` diagnostics, LSP4J client integration (`Go to Definition`, `Go to References`, `Go to Symbol`), real OS PTY integrated terminal, JGit repository status, and multi-file `Replace in Files` preview.
+## Milestone 06 — Secure Extension Installation, Declarative Resource Integration & Extension Lifecycle Management (Completed)
+- Hardened untrusted VSIX archive validation & read-only local directory import (`ExtensionSecurityPolicy`, `ExtensionPackageValidator`, `ExtensionJsoncSupport`).
+- Transactional staging, rollback backup, operation lock serialization, SemVer upgrades/downgrades/version switching, persistent `installed-extensions.json`, and startup recovery (`ExtensionTransactionManager`, `ExtensionInstallationService`, `ExtensionLifecycleService`).
+- Real declarative integration for VS Code color themes (`ExtensionThemeMapper` + `ThemeManager` with Midnight Violet fallback), snippets (`ExtensionSnippetImporter`), language configurations (`ExtensionLanguageImporter` with live open-tab recalculation), and validated grammar storage (`ExtensionGrammarImporter`).
+- Dependency/extension pack analyzer (`ExtensionDependencyResolver`), `ExtensionInstallationPreviewDialog`, full UI lifecycle actions, Settings Color Theme selector & preferences persistence.
+
+## Milestone 07 — Compiler Diagnostics, LSP, Terminal & Version Control (Planned)
+- TextMate/Oniguruma runtime syntax highlighting engine (if desired alongside `LexicalHighlighters`), `JavaCompiler` diagnostics, LSP4J client integration (`Go to Definition`, `Go to References`, `Go to Symbol`), real OS PTY integrated terminal, JGit repository status, and multi-file `Replace in Files` preview.
 - **Compiler-Centric Studio Visualizations (Proposed — Awaiting Supervisor Approval)**: Live lexer token inspection, AST visualization, IR/MLIR/LLVM optimization pass visualization, x86 assembly emission, CPU register/memory view, and `JavaCompiler` hook panels.
 
 ## Future Specialized Integrations (Pending — Not Yet Implemented)

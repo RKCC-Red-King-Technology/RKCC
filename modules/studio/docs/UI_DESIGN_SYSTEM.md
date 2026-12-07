@@ -47,4 +47,9 @@ All tokens are defined in `src/main/resources/rkcc/studio/theme/midnight-violet.
 ## 4. Milestone 05 Extensions Hub Design (`ExtensionsHubView`)
 
 - **Extension Cards (`ExtensionCardListCell`)**: Virtualized `#191C23` cards with `#303441` borders, `#252833` hover surface, `#30283E` / `#A78BFA` selected highlight, category-matched Ikonli vector badge, inline `#C4B5FD` search highlights, and honest semantic pills (`ext-badge-import` `#7DD3A5`, `ext-badge-host` `#FBBF24`, `ext-badge-invalid` `#F87171`, `ext-badge-manifest` `#C4B5FD`). Zero fabricated ratings, download counts, or remote images.
-- **Details & Read-Only Manifest Preview (`ExtensionDetailsPane`)**: Full compatibility rationale (`detectedRequirements` vs. `inferredRequirements`), contribution point tags, functional action strip (`Copy Extension ID`, `Inspect Manifest`, `View Contribution Details`, `Reveal Local Extension Directory`, `Open Repository Link`, `Refresh Metadata`), read-only JSON code preview (`#101218`), and clearly disabled future runtime controls.
+- **Details & Lifecycle Controls (`ExtensionDetailsPane` & `ExtensionInstallationPreviewDialog`)**: Full compatibility rationale, contribution point tags, `ExtensionInstallationPreviewDialog` confirmation dialog, active version switcher (`Installed Versions`), inline `Enable` / `Disable` / `Uninstall` / `Reinstall` lifecycle actions, contributed resource breakdown, and validated read-only JSON preview (`#101218`).
+
+## 5. Milestone 06 Dynamic Color Theme Layering & Settings UI
+
+- **Validated CSS Token Overrides (`ThemeManager`)**: Imported extension themes generate strictly hex-validated CSS override files layered on top of `midnight-violet.css`, guaranteeing graceful **Midnight Violet** fallback whenever disabled, uninstalled, or reset.
+- **Settings Color Theme & Extension Preferences (`SettingsView`)**: Promoted at the top of `Settings` with live `Color Theme` switcher, `Restore Midnight Violet` button, and persisted extension notification/warning toggles.

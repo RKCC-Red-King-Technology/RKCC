@@ -182,3 +182,32 @@
 
 ### Known Limitations & Pending Tasks
 - Declarative resource import (`themes`, `snippets`, `languages`, `grammars`) and extension installation/activation remain disabled pending Milestone 06; VS Code JS Extension Host, LSP4J, JGit, PTY Terminal, and interactive desktop file-chooser clicks under `WinSta0\exebox-*` isolation are documented in `PROGRESS.md` and `EXTENSION_SECURITY.md`.
+
+---
+
+## Milestone 06 — Secure Extension Installation, Declarative Resource Integration & Lifecycle Management
+
+- **Milestone**: 06
+- **Branch**: `krishna/editor-workspace` (continuing from Milestone 05 `c4a7438`; PR #3 and `krishna/code-editor` untouched)
+- **Start Time**: `2026-12-04T14:46:19+05:30`
+- **End Time**: `2026-12-07T14:00:00+05:30`
+- **Elapsed Wall-Clock Span**: Multi-session span across pauses/resumes; focused engineering steps committed incrementally via Conventional Commits.
+
+### Implemented Features
+1. **Isolated Storage, Security Policy & Hardened Package Validation (`rkcc.studio.extensions`)**:
+   - Extended `ExtensionStoragePaths` with `registry/installed-extensions.json`, `installed/<id>/<version>/`, `resources/{themes,snippets,languages,grammars}`, and `temp/`.
+   - Added `ExtensionSecurityPolicy`, `ExtensionPackageValidator`, `ExtensionJsoncSupport`, and `ExtensionOperationException` enforcing path containment, ID/SemVer syntax rules, Zip Slip/UNC/drive/NUL/ADS/Windows reserved-name/symlink/junction checks, duplicate & case-collision detection, JSON nesting depth `<= 32`, streaming size/entry/compression-ratio guards, and zero JS/binary execution.
+2. **Transactional Install, Lifecycle Management, Dependency Analysis & Persistence**:
+   - Implemented `InstalledExtension`, `InstalledExtensionStatus`, `SemVerComparator`, `InstalledExtensionRegistry`, Jackson `InstalledExtensionRepository`, `ExtensionDependencyResolver`, `ExtensionTransactionManager`, `ExtensionInstallationService`, and `ExtensionLifecycleService`.
+   - Supported `.vsix` install, read-only local directory import, SemVer upgrade/downgrade/reinstall confirmation, multi-version activation switching, enable/disable/uninstall with rollback backup, operation lock serialization, cancellation cleanup, and startup abandoned-transaction sweep.
+3. **Declarative Resource Activation & Workbench Integration**:
+   - Implemented `ExtensionThemeMapper` + `ThemeManager` (strict hex CSS token generation with Midnight Violet fallback), `ExtensionSnippetImporter` + `SnippetRegistry`, `ExtensionLanguageImporter` + `LanguageRegistry` (updating open `RichTextEditorSurface` tabs dynamically), `ExtensionGrammarImporter` (validated storage with honest `executionSupported = false` reporting), and `ExtensionActivationService`.
+   - Upgraded `ExtensionsHubView`, `ExtensionCardListCell`, `ExtensionDetailsPane`, added `ExtensionInstallationPreviewDialog`, promoted live Color Theme & extension preferences in `SettingsView`, persisted preferences in `EditorPreferences`/`SessionState`/`SessionPersistenceService`, and wired all actions across `StudioCommands`, `StudioMenuBar`, `SidebarPane`, `MainShell`, and `StudioApplication`.
+
+### Testing & Live Verification Results
+- **Python Capture Suite (`python -m unittest discover -s modules/studio/scripts -p "test_*.py" -v`)**: **Passed** (`6` tests in `0.520s`, `0` failures, `0` errors).
+- **Java Maven Verification (`mvn -o -f modules/studio/pom.xml clean verify`)**: **Passed** (`63` tests across `26` test classes, `0` failures, `0` errors, `0` skipped — including new `ExtensionSecurityValidationTest`, `ExtensionLifecycleAndTransactionTest`, `ExtensionResourceIntegrationTest`, and expanded `ExtensionsHubViewTest`).
+- **Live Application Demonstration & DPI-Aware Screenshots (`docs/screenshots/milestone-06/`)**: Exercised `.vsix` install, local folder read-only import, SemVer upgrade/version switch, live `Aurora Twilight` color theme CSS override, live `.rkcccfg` language detection & snippet expansion, `Requires Host` JS non-execution transparency, Zip Slip rejection toast, disable/uninstall, and Midnight Violet restoration; captured and inspected `01-hub-installed-extensions.png` through `05-lifecycle-midnight-violet-restored.png` and promoted `themeCard` layout in `SettingsView` after reviewing shot `02`.
+
+### Known Limitations & Pending Tasks
+- VS Code JavaScript Extension Host (`main`/`browser`), runtime TextMate Oniguruma regex execution (`grammars` stored for metadata only), `JavaCompiler`/LSP4J diagnostics, `JGit`, PTY Terminal, and Multi-Cursor editing remain honestly pending future milestones; modal native OS file-chooser buttons are wired in UI and tested via direct preview/service tests under isolated desktop test automation.
