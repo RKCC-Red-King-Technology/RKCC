@@ -120,14 +120,17 @@ public class ExtensionDialog extends JDialog {
 
         list.setCellRenderer(new DefaultListCellRenderer() {
             @Override
-            public Component getListCellRendererComponent(JList<?> l, Object value, int index, boolean isSelected, boolean cellHasFocus) {
+            public Component getListCellRendererComponent(JList<?> l, Object value,
+                                                          int index, boolean isSelected, boolean cellHasFocus) {
                 super.getListCellRendererComponent(l, value, index, isSelected, false);
                 setBorder(new EmptyBorder(0, 14, 0, 14));
                 return this;
             }
         });
 
-        JScrollPane scroll = new JScrollPane(list, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED, JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        JScrollPane scroll = new JScrollPane(list,
+                JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED,
+                JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
         scroll.setBorder(null);
         scroll.getViewport().setBackground(Theme.EDITOR_BG);
         scroll.getVerticalScrollBar().setUI(new FlatScrollBarUI());
@@ -152,7 +155,9 @@ public class ExtensionDialog extends JDialog {
 
         JPanel footer = new JPanel(new GridLayout(2, 1, 0, 8));
         footer.setBackground(Theme.TITLE_BG);
-        footer.setBorder(new CompoundBorder(new MatteBorder(1, 0, 0, 0, Theme.BORDER_COLOR), new EmptyBorder(12, 6, 12, 6)));
+        footer.setBorder(new CompoundBorder(
+                new MatteBorder(1, 0, 0, 0, Theme.BORDER_COLOR),
+                new EmptyBorder(12, 6, 12, 6)));
         footer.add(inputRow);
         footer.add(messageLabel);
         return footer;
@@ -164,7 +169,9 @@ public class ExtensionDialog extends JDialog {
         button.setBackground(Theme.HOVER_BG);
         button.setForeground(Theme.FG);
         button.setFocusPainted(false);
-        button.setBorder(new CompoundBorder(new LineBorder(Theme.BORDER_COLOR), new EmptyBorder(6, 14, 6, 14)));
+        button.setBorder(new CompoundBorder(
+                new LineBorder(Theme.BORDER_COLOR),
+                new EmptyBorder(6, 14, 6, 14)));
         return button;
     }
 
@@ -182,7 +189,9 @@ public class ExtensionDialog extends JDialog {
         field.setCaretColor(Theme.CARET);
         field.setSelectionColor(Theme.SELECTION_BG);
         field.setDisabledTextColor(Theme.FG_MUTED);
-        field.setBorder(new CompoundBorder(new LineBorder(Theme.BORDER_COLOR), new EmptyBorder(5, 8, 5, 8)));
+        field.setBorder(new CompoundBorder(
+                new LineBorder(Theme.BORDER_COLOR),
+                new EmptyBorder(5, 8, 5, 8)));
     }
 
     private void setupEvents() {
@@ -190,6 +199,7 @@ public class ExtensionDialog extends JDialog {
         addButton.addActionListener(e -> addExtension());
         idField.addActionListener(e -> addExtension());
         versionField.addActionListener(e -> addExtension());
+
         removeButton.addActionListener(e -> removeSelected());
         refreshButton.addActionListener(e -> refresh());
 
@@ -199,7 +209,8 @@ public class ExtensionDialog extends JDialog {
             }
         });
 
-        getRootPane().registerKeyboardAction(e -> {
+        getRootPane().registerKeyboardAction(
+                e -> {
                     if (!busy) {
                         dispose();
                     }
@@ -233,6 +244,15 @@ public class ExtensionDialog extends JDialog {
             return;
         }
 
+        int answer = JOptionPane.showConfirmDialog(this,
+                "Remove " + selected.getId() + "?",
+                "Remove extension",
+                JOptionPane.YES_NO_OPTION);
+
+        if (answer != JOptionPane.YES_OPTION) {
+            return;
+        }
+
         int index = list.getSelectedIndex();
         boolean removed = manager.remove(selected.getId());
         showMessage(manager.getMessage(), !removed);
@@ -248,7 +268,12 @@ public class ExtensionDialog extends JDialog {
 
     private void refresh() {
         if (manager.getCount() > 0) {
-            int answer = JOptionPane.showConfirmDialog(this,"The list will be replaced by what VS Code has installed.\n"+ "Extensions you added by hand will be lost. Continue?", "Refresh from VS Code", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
+            int answer = JOptionPane.showConfirmDialog(this,
+                    "The list will be replaced by what VS Code has installed.\n"
+                            + "Extensions you added by hand will be lost. Continue?",
+                    "Refresh from VS Code",
+                    JOptionPane.YES_NO_OPTION,
+                    JOptionPane.WARNING_MESSAGE);
 
             if (answer != JOptionPane.YES_OPTION) {
                 return;
@@ -304,6 +329,7 @@ public class ExtensionDialog extends JDialog {
 
     private void setBusy(boolean busy) {
         this.busy = busy;
+        setDefaultCloseOperation(busy ? DO_NOTHING_ON_CLOSE : DISPOSE_ON_CLOSE);
         refreshButton.setEnabled(!busy);
         addButton.setEnabled(!busy);
         idField.setEnabled(!busy);
