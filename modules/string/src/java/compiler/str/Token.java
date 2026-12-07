@@ -11,20 +11,26 @@ class Token {
 
     private String type;
     private String text;
+    private int position;
 
     public void read_Token(String type, String text) {
-        this.type = type;
-        this.text = text;
+        read_Token(type, text, 0);
     }
 
+    public void read_Token(String type, String text, int position) {
+        this.type = type;
+        this.text = text;
+        this.position = position;
+    }
     public String getType() {
         return type;
     }
-
     public String getText() {
         return text;
     }
-
+    public int getPosition() {
+        return position;
+    }
     public void display() {
         System.out.println("Type: " + type + ", Text: " + text);
     }
