@@ -1,4 +1,5 @@
 package compiler.str;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 
 class StrCodegen {
@@ -32,7 +33,42 @@ class StrCodegen {
         }
     }
 
-    public void generate() {
+    private String toDb(String text) {
+        if (text.equals("")) {
+            return "\"\"";
+        }
+        String result = "";
+        boolean inQuotes = false;
+        for (byte value : text.getBytes(StandardCharsets.UTF_8)) {
+            int b = value & 0xFF;
+            boolean plain = b >= 32 && b <= 126 && b != '"';
+
+            if (inQuotes && !plain) {
+                result = result + "\"";
+                inQuotes = false;
+            }
+            if (!inQuotes) {
+                if (!result.equals("")) {
+                    result = result + ", ";
+                }
+                if (plain) {
+                    result = result + "\"";
+                    inQuotes = true;
+                }
+            }
+            if (plain) {
+                result = result + (char) b;
+            } else {
+                result = result + b;
+            }
+        }
+        if (inQuotes) {
+            result = result + "\"";
+        }
+        return result;
+    }
+
+    public void generate() throws StrCompileException {
         String data = "";
         String dumpData = "";
         String dumpCode = "";
@@ -42,12 +78,15 @@ class StrCodegen {
             String name = d.getName();
 
             String text = evaluate(d.getValue());
+            if (text.length() > 10000) {
+                throw new StrCompileException("String is too long", d.getPosition());
+            }
             names.add(name);
             values.add(text);
 
-            data = data + "s_" + name + ": db \"" + text + "\", 0\n";
+            data = data + "s_" + name + ": db " + toDb(text) + ", 0\n";
 
-            dumpData = dumpData + "d_" + name + ": db \"" + name + "=" + text + "\", 10\n";
+            dumpData = dumpData + "d_" + name + ": db " + toDb(name + "=" + text) + ", 10\n";
             dumpData = dumpData + "l_" + name + " equ $ - d_" + name + "\n";
 
             dumpCode = dumpCode + "    mov eax, 1\n";
