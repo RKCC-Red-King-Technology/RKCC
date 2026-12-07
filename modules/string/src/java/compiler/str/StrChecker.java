@@ -15,7 +15,7 @@ class StrChecker {
 
             checkExpr(d.getValue());
             if (declaredNames.contains(d.getName())) {
-                throw new StrCompileException("Variable '" + d.getName() + "' is already declared", i);
+                throw new StrCompileException("Variable '" + d.getName() + "' is already declared", d.getPosition());
             }
             declaredNames.add(d.getName());
         }
@@ -24,7 +24,7 @@ class StrChecker {
         if (e instanceof VarRef) {
             VarRef v = (VarRef) e;
             if (!declaredNames.contains(v.getName())) {
-                throw new StrCompileException("Variable '" + v.getName() + "' is not declared", declaredNames.size());
+                throw new StrCompileException("Variable '" + v.getName() + "' is not declared", v.getPosition());
             }
         } else if (e instanceof Concat) {
             Concat c = (Concat) e;
