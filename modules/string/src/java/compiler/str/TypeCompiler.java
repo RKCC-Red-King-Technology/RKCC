@@ -11,7 +11,7 @@ abstract class TypeCompiler {
             System.out.println("--- " + typeName() + " x86 assembly ---");
             System.out.println(assembly);
         } catch (StrCompileException e) {
-            e.display();
+            e.display(source);
         } catch (Exception e) {
             System.out.println("Error: " + e.getMessage());
         }
