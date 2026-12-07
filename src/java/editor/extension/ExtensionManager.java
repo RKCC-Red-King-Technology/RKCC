@@ -1,4 +1,8 @@
 package extension;
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -19,12 +23,28 @@ public class ExtensionManager {
 
         if (!store.isOk()) {
             message = store.getMessage();
+            if (store.fileExists()) {
+                backupFile();
+            }
             return false;
         }
         extensions.clear();
         extensions.addAll(saved);
         message = store.getMessage();
         return true;
+    }
+
+    private void backupFile() {
+        File file = new File(store.getFilePath());
+        File backup = new File(store.getFilePath() + ".bak");
+
+        try {
+            Files.copy(file.toPath(), backup.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            message = message + " (backup saved as .bak)";
+        }
+        catch (IOException e) {
+            message = message + " (backup failed)";
+        }
     }
 
     public boolean refreshFromVsCode() {
