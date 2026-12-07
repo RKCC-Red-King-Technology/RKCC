@@ -15,7 +15,7 @@ abstract class TypeParser {
     protected Token expect(String type, String what) throws StrCompileException {
         Token t = current();
         if (!t.getType().equals(type)) {
-            throw new StrCompileException("Expected " + what + " but found '" + t.getText() + "'", pos);
+            throw new StrCompileException("Expected " + what + " but found '" + t.getText() + "'", t.getPosition());
         }
         pos++;
         return t;
