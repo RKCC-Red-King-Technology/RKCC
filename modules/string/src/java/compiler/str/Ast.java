@@ -21,12 +21,20 @@ class StringLiteral extends Expr {
 
 class VarRef extends Expr {
     private String name;
+    private int position;
 
     public void read_VarRef(String name) {
+        read_VarRef(name, 0);
+    }
+    public void read_VarRef(String name, int position) {
         this.name = name;
+        this.position = position;
     }
     public String getName() {
         return name;
+    }
+    public int getPosition() {
+        return position;
     }
     String show() {
         return name;
@@ -56,10 +64,15 @@ class Concat extends Expr {
 class Declaration {
     private String name;
     private Expr value;
+    private int position;
 
     public void read_Declaration(String name, Expr value) {
+        read_Declaration(name, value, 0);
+    }
+    public void read_Declaration(String name, Expr value, int position) {
         this.name = name;
         this.value = value;
+        this.position = position;
     }
 
     public String getName() {
@@ -67,6 +80,9 @@ class Declaration {
     }
     public Expr getValue() {
         return value;
+    }
+    public int getPosition() {
+        return position;
     }
     public void display() {
         System.out.println("String " + name + " = " + value.show() + ";");
