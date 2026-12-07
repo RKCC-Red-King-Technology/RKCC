@@ -1,44 +1,38 @@
-# RKCC Studio — Extension Contribution Compatibility (Milestone 05)
+# RKCC Studio — Extension Contribution Compatibility (Milestones 05–06)
 
-## 1. Compatibility Architecture Overview
+## 1. Compatibility & Activation Separation
 
 ```mermaid
 flowchart LR
-    Sources["VS Code Extension Sources<br/>(CLI / .vscode / Insiders / Custom Dir)"] --> Script["Capture Script<br/>(capture-vscode-extensions.py)"]
-    Script --> Extract["Manifest Extraction<br/>(package.json + package.nls.json)"]
-    Extract --> Analyze["Compatibility Analysis<br/>(ExtensionCompatibilityAnalyzer)"]
-    Analyze --> Inventory["JSON Inventory v1.0.0<br/>(%LOCALAPPDATA%/RKCCStudio/extensions)"]
-    Inventory --> Registry["Java Extension Registry<br/>(ExtensionInventoryRepository)"]
-    Registry --> Hub["RKCC Studio Extensions Hub<br/>(Cards, Filters & Safe VSIX Inspector)"]
+    Sources["VS Code Sources & .vsix"] --> Analyze["Preliminary Compatibility<br/>(ExtensionCompatibilityAnalyzer)"]
+    Analyze --> Install["Validated Staging & Install<br/>(ExtensionInstallationService)"]
+    Install --> Lifecycle["Installed Lifecycle State<br/>(INSTALLED / ENABLED / DISABLED / BROKEN)"]
+    Lifecycle --> Act["Contribution Activation State<br/>(ACTIVE_DECLARATIVE / PARTIALLY_ACTIVE / REQUIRES_EXTENSION_HOST / FAILED)"]
 ```
 
 ---
 
-## 2. Explicit State vs. Category Separation
+## 2. Explicit State Classifications
 
-RKCC Studio separates discovery/manifest state from contribution category and never labels a detected contribution as active runtime support:
+RKCC Studio maintains strict honesty between **discovery compatibility**, **installation lifecycle**, and **runtime contribution activation**:
 
-### States (`ExtensionStatus.CompatibilityState`)
-- `DISCOVERED`: Identifier listed (e.g., via VS Code CLI) without a mapped local `package.json`.
-- `MANIFEST_VALID`: Valid `package.json` with recognized metadata (e.g., pure extension pack).
-- `IMPORT_CANDIDATE`: Pure declarative resources (`themes`, `iconThemes`, `productIconThemes`, `snippets`, `languages`, `grammars`) with zero executable JS entry points. Candidate for Milestone 06 import.
-- `REQUIRES_HOST`: Declares `main`/`browser` JS entry points, imperative `activationEvents`, host-bound contributions (`commands`, `configuration`, `keybindings`, `views`, `menus`, `taskDefinitions`), LSP hints, DAP `debuggers`, or native binaries.
-- `UNSUPPORTED`: Valid manifest whose declared contributions have no RKCC Studio importer or adapter.
-- `UNKNOWN`: Valid manifest without recognized contributions or entry points.
-- `INVALID`: Missing, unreadable, malformed, or schema-invalid `package.json`.
+### Discovery Compatibility States (`ExtensionStatus.CompatibilityState`)
+- `DISCOVERED`, `MANIFEST_VALID`, `IMPORT_CANDIDATE`, `REQUIRES_HOST`, `UNSUPPORTED`, `UNKNOWN`, `INVALID`
 
-### Categories (`ExtensionStatus.CompatibilityCategory`)
-- `THEME_CANDIDATE`, `ICON_THEME_CANDIDATE`, `SNIPPET_CANDIDATE`, `LANGUAGE_CONFIG_CANDIDATE`, `SYNTAX_GRAMMAR_CANDIDATE`
-- `REQUIRES_JS_EXTENSION_HOST`, `REQUIRES_LANGUAGE_SERVER`, `REQUIRES_DEBUG_ADAPTER`, `REQUIRES_NATIVE_DEPENDENCY`
-- `MIXED_CONTRIBUTIONS`, `UNSUPPORTED`, `UNKNOWN`, `INVALID`
+### Installed Activation States (`InstalledExtensionStatus.ContributionActivationStatus`)
+- `ACTIVE_DECLARATIVE`: All declared contributions (`themes`, `snippets`, `languages`) validated and actively integrated into Studio registries.
+- `PARTIALLY_ACTIVE`: Supported declarative subsets are active while stored TextMate grammars (`grammars`) or imperative host contributions remain inactive/unexecuted.
+- `REQUIRES_EXTENSION_HOST`: Package installed into `installed/` for inspection, but its `main`/`browser`/command/LSP/DAP features require an unimplemented JS Extension Host (zero JS executed).
+- `DISABLED`: Installed files retained on disk, all active contributions deactivated cleanly.
+- `FAILED`: Stored package or manifest failed startup integrity verification.
 
 ---
 
-## 3. Verified Local VS Code Machine Capture Baseline
+## 3. Verified Capture & Integration Matrix
 
-Running `capture-vscode-extensions.py --source auto --verbose` on the development machine against local VS Code `1.148.0` (`45` CLI entries + `47` local directories):
-- **Total Discovered**: `47` valid extension packages (`1` preserved multi-version duplicate: `openai.chatgpt@26.1106.51428` and `26.1120.50957`)
-- **Declarative Import Candidates (`IMPORT_CANDIDATE`)**: `3` (`ms-vscode.cpptools-themes@2.0.0`, `mikestead.dotenv@1.0.1`, `onecentlin.laravel5-snippets@1.19.1`)
-- **Host Runtime Required (`REQUIRES_HOST`)**: `43` (e.g. `ms-python.python`, `ms-vscode.cpptools`, `anthropic.claude-code`, `github.copilot-chat`, `dbaeumer.vscode-eslint`, `esbenp.prettier-vscode`)
-- **Manifest Valid (`MANIFEST_VALID`)**: `1` (`onecentlin.laravel-extension-pack@1.3.0`)
-- **Installed Inside RKCC Studio**: `0` (honestly disabled pending Milestone 06 declarative importer & future Extension Host)
+- **Local VS Code Baseline (`1.148.0`)**: `47` discovered extensions (`45` CLI + `47` directories), `3` pure `IMPORT_CANDIDATE` packages (`ms-vscode.cpptools-themes`, `mikestead.dotenv`, `onecentlin.laravel5-snippets`), `43` `REQUIRES_HOST`, `1` `MANIFEST_VALID` (`onecentlin.laravel-extension-pack`).
+- **Declarative Milestone 06 Support**:
+  - `themes` -> Active (`ThemeManager` CSS tokens + Midnight Violet fallback)
+  - `snippets` -> Active (`SnippetRegistry` prefix/body expansion + uninstall cleanup)
+  - `languages` -> Active (`LanguageRegistry` extensions/aliases/comments/brackets + open tab refresh)
+  - `grammars` -> Validated & stored cleanly (`resources/grammars/`), `executionSupported = false` (no runtime TextMate engine in Milestone 06).
