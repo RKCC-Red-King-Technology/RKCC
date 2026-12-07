@@ -4,7 +4,7 @@ import java.io.BufferedWriter;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.AtomicMoveNotSupportedException;A
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
@@ -147,7 +147,9 @@ public class ExtensionStore {
             from = close + 1;
         }
 
-        if (text.indexOf("]", from) == -1) {
+        int end = text.indexOf("]", from);
+
+        if (end == -1 || !text.substring(end + 1).trim().matches("\\}?")) {
             message = "This is not a valid extensions file: " + filePath;
             ok = false;
             return new ArrayList<>();
