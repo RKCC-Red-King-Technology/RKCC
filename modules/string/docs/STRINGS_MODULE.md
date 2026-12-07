@@ -84,11 +84,11 @@ The empty program is valid. `expr` is parsed with a loop, which builds the tree 
 
 Token types: `STRING_KW`, `ID`, `STRING_LIT`, `EQUALS`, `PLUS`, `SEMI`, `EOF`.
 
-- **Words:** a letter or `_`, then letters, digits or `_`. The word `String` (exact case) is `STRING_KW`; everything else is `ID`. So `string` and `Strings` are ordinary identifiers (Java is case-sensitive).
-- **String literals:** from an opening `"` to the next `"`. The token text is the content without the quotes. A new line or end of input before the closing quote is `Unterminated string`, reported at the position of the opening quote.
+- **Words:** an ASCII letter or `_`, then ASCII letters, digits or `_`. The word `String` (exact case) is `STRING_KW`; everything else is `ID`. So `string` and `Strings` are ordinary identifiers (Java is case-sensitive). A non-ASCII letter or a `$` gives `Identifiers may only use ASCII letters, digits and '_'`, because NASM labels cannot hold them.
+- **String literals:** from an opening `"` to the closing `"`. Escape sequences become real characters: `\n` `\t` `\r` `\b` `\f` `\0` `\"` `\'` `\\`. Any other backslash sequence gives `Invalid escape sequence '\<c>'`. The token text is the decoded content without the quotes. A new line or end of input before the closing quote is `Unterminated string`, reported at the position of the opening quote.
 - **Single characters:** `=` `+` `;`.
 - **Anything else** (digits, `'`, `-`, `(`, ...) gives `Unknown character '<c>'`.
-- An `EOF` token is always appended, so the parser's cursor never runs off the end of the list.
+- An `EOF` token is always appended, so the parser's cursor never runs off the end of the list. Every token remembers the character index where it starts in the source.
 
 ## 5. AST (`Ast.java`)
 
@@ -177,13 +177,14 @@ Run it from the console: `java -cp out compiler.str.StrCompiler`, type the code,
 
 ## 8. Error reporting
 
-`StrCompileException(message, position)`; `display()` prints `Compile Error: <message> (at position N)`. The meaning of `position` depends on the stage that raised the error:
+`StrCompileException(message, position)`. `position` is **always a character index in the source** (0 = first character), whichever stage raised the error. `display()` prints `Compile Error: <message> (at position N)`; `display(source)` prints the line and column instead (both count from 1), and `compileAndShow` uses it.
 
-| Stage | Position is | Example |
+| Program | Error | Position |
 | --- | --- | --- |
-| Lexer | character index in the source | `String a = "hi;` gives `Unterminated string` at 11 (the opening quote) |
-| Parser | index of the offending token in the token list | `String a = ;` gives `Expected a string or variable but found ';'` at token 3 |
-| Checker | index of the declaration being checked | `String a = b;` gives `Variable 'b' is not declared` at 0 |
+| `String a = "hi;` | `Unterminated string` | 11 (the opening quote) |
+| `String a = ;` | `Expected a string or variable but found ';'` | 11 (the `;`) |
+| `String a = b;` | `Variable 'b' is not declared` | 11 (the `b`) |
+| `String a = "x"; String a = "y";` | `Variable 'a' is already declared` | 23 (the second `a`) |
 
 Error messages produced:
 
@@ -191,6 +192,9 @@ Error messages produced:
 | --- | --- |
 | `Unterminated string` | lexer |
 | `Unknown character '<c>'` | lexer |
+| `Invalid escape sequence '\<c>'` | lexer |
+| `Identifiers may only use ASCII letters, digits and '_' (found '<c>')` | lexer |
+| `'<x>' is a Java keyword and cannot be used as a variable name` | parser |
 | `Expected 'String' but found '<x>'` | parser |
 | `Expected variable name but found '<x>'` | parser |
 | `Expected '=' but found '<x>'` | parser |
@@ -204,10 +208,10 @@ Error messages produced:
 All of these are rejected with an error or are deliberate scope limits; none silently produce wrong output unless noted.
 
 - **Only `String` variables with initialisers.** Not supported: `int`, `double`, `boolean`, `char`, arrays, `String a;` (no initialiser), assignment to an existing variable, multiple declarators (`String a, b;`), `final`/`var`, methods (`length()`, `substring()`), `+=`, `null`, `==`/`equals`, comments, `main` wrapper or classes. Input is a bare statement list.
-- **No escape sequences.** `\n`, `\t`, `\"` and `\\` are not interpreted: a backslash is an ordinary character, and a literal cannot contain a double quote. A Java literal like `"a\nb"` would mean three characters in Java but four in this compiler's output.
-- **Identifiers:** the lexer accepts any Unicode letter (`Character.isLetter`), but NASM symbols are ASCII, so a non-ASCII variable or non-ASCII text in a literal may not assemble correctly. `$` is not allowed in identifiers (Java allows it).
+- **Escape sequences:** only `\n` `\t` `\r` `\b` `\f` `\0` `\"` `\'` `\\` are supported. Octal (`\12`), `\uXXXX` and `\s` give `Invalid escape sequence`. The text is stored with a final 0 byte, so a literal that contains `\0` looks shorter to C code that reads it as a C string.
+- **Identifiers** are ASCII only, so Java names with non-ASCII letters or `$` are rejected with a clear message. Java keywords (`class`, `int`, `null`, ...) are rejected as variable names. `String` is a keyword in this module, so `String String = "x";` is rejected even though Java allows it.
 - **No size or depth limit.** `String b = a + a; String c = b + b; ...` doubles the text on each line, so the output grows as 2^n. A single expression with tens of thousands of `+` produces a deep left-nested tree that the checker and code generator walk recursively, which can overflow the JVM stack (`StackOverflowError`). The Boolean module caps expression depth and catches this; the String module does not yet.
-- **Error positions are not uniform** (character index, token index, declaration index; see [section 8](#8-error-reporting)) and there is no line/column.
+- **Error positions** are character indexes everywhere (see [section 8](#8-error-reporting)). Non-ASCII text in a literal is written to the assembly as UTF-8 byte numbers, so the `.asm` file itself is plain ASCII.
 - **First error only;** no error recovery.
 - **No optimisation** beyond the compile-time evaluation described above.
 - `TypeCompiler.compileAndShow` catches `StrCompileException` by name, so the shared abstract class is currently tied to this module. Once all modules are merged, the exception should become a common base class (for example `CompileException`) that every type's exception extends.
@@ -225,7 +229,7 @@ javac -d out src/java/compiler/str/*.java test/java/compiler/str/StrTests.java
 java -cp out compiler.str.StrTests
 ```
 
-One method per phase, **67 checks** in total:
+One method per phase, **102 checks** in total:
 
 | Group | Checks | What it covers |
 | --- | --- | --- |
@@ -235,7 +239,8 @@ One method per phase, **67 checks** in total:
 | Checker | 7 | 2 valid programs (variable reuse, variable inside `+`); 5 rejected (undeclared, undeclared inside `+`, use before declaration, self reference, declared twice) |
 | Codegen | 22 | `bits 64`, both sections, `s_name: db "Ayush", 0`, `str_main`, no `_start`/`syscall` in library mode, GNU-stack note is the last line; concatenation, chained variables, empty string and empty program; standalone mode adds `_start`, `call str_main`, `d_name` line, write syscall and exit syscall 60 |
 | Abstract classes | 3 | `typeName()` and `compile()` through a `TypeCompiler` variable; `show()` through an `Expr` variable |
+| Extras | 35 | escape sequences (valid and invalid); Java keywords and non-ASCII names rejected; token and error positions; line and column; assembly output for new lines, quotes, UTF-8 text and a string that tries to inject a new `section` line |
 
 Because error messages are matched by text, each invalid-program test confirms both that the program was rejected and that it was rejected for the right reason.
 
-**Last run:** *(fill in after running)* e.g. `== RESULT: 67 passed, 0 failed ==` with your JDK version. The counts above come from reading the test file; the suite was not run when this report was written.
+**Last run:** `== RESULT: 102 passed, 0 failed ==` (JDK 21, compiled with `-source 17`). The suite checks the assembly text only; it does not assemble or run it.
