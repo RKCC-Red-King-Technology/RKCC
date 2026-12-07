@@ -33,10 +33,12 @@ public class StrCompiler extends TypeCompiler {
 
         System.out.println("Enter String code (empty line to finish):");
         String source = "";
-        String line = sc.nextLine();
-        while (!line.equals("")) {
+        while (sc.hasNextLine()) {
+            String line = sc.nextLine();
+            if (line.equals("")) {
+                break;
+            }
             source = source + line + "\n";
-            line = sc.nextLine();
         }
 
         StrCompiler compiler = new StrCompiler();
