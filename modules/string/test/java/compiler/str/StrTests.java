@@ -15,7 +15,7 @@ class StrTests {
     private static int passed = 0;
     private static int failed = 0;
 
-    // prints PASS or FAIL for one test
+    // Helper: prints PASS or FAIL for one test
     private static void check(String name, boolean ok) {
         if (ok) {
             passed++;
@@ -26,7 +26,7 @@ class StrTests {
         }
     }
 
-    // code that must compile: returns the assembly
+    // Helper: code that must compile (runs StrCompiler.java)
     private static String good(String name, String src) {
         try {
             StrCompiler c = new StrCompiler();
@@ -39,7 +39,7 @@ class StrTests {
         }
     }
 
-    // code that must give an error containing 'part'
+    // Helper: code that must fail (StrCompiler.java, StrCompileException.java)
     private static void bad(String name, String src, String part) {
         try {
             StrCompiler c = new StrCompiler();
@@ -68,7 +68,7 @@ class StrTests {
         System.exit(failed == 0 ? 0 : 1);
     }
 
-    // 1. Lexer: text becomes the right tokens
+    // 1. Tests StrLexer.java and Token.java
     private static void lexerTests() throws Exception {
         StrLexer lexer = new StrLexer();
         lexer.read_Source("String name = \"Ayush\";");
@@ -104,7 +104,7 @@ class StrTests {
         check("lexer: spaces, tabs and new lines are skipped", lexer.getTokens().size() == 3);
     }
 
-    // runs only lexer + parser (no checker)
+    // Helper: runs only StrLexer.java and StrParser.java
     private static ArrayList<Declaration> parseOnly(String src) throws Exception {
         StrLexer lexer = new StrLexer();
         lexer.read_Source(src);
@@ -116,7 +116,7 @@ class StrTests {
         return parser.getDeclarations();
     }
 
-    // 2. Parser: tokens become the right tree
+    // 2. Tests StrParser.java, TypeParser.java and Ast.java
     private static void parserTests() throws Exception {
         ArrayList<Declaration> d = parseOnly("String a = \"x\";");
         check("parser: one declaration", d.size() == 1);
@@ -140,15 +140,13 @@ class StrTests {
         check("parser: empty program is valid", d.size() == 0);
     }
 
-    // 3. Invalid programs: each one must give the right error message
+    // 3. Tests errors from StrLexer.java, StrParser.java, TypeParser.java and StrCompileException.java
     private static void invalidProgramTests() {
-        // lexer errors
         bad("unterminated string", "String a = \"hi;", "Unterminated string");
         bad("new line inside a string", "String a = \"hi\n\";", "Unterminated string");
         bad("number instead of string", "String a = 5;", "Unknown character '5'");
         bad("single quotes", "String a = 'x';", "Unknown character");
 
-        // parser errors
         bad("missing variable name", "String = \"x\";", "Expected variable name");
         bad("keyword used as name", "String String = \"x\";", "Expected variable name");
         bad("missing =", "String a \"x\";", "Expected '='");
@@ -157,7 +155,6 @@ class StrTests {
         bad("dangling +", "String a = \"x\" + ;", "Expected a string or variable");
         bad("missing String keyword", "a = \"x\";", "Expected 'String'");
 
-        // error position: opening quote is at index 11
         try {
             StrCompiler c = new StrCompiler();
             c.compile("String a = \"hi;");
@@ -167,7 +164,7 @@ class StrTests {
         }
     }
 
-    // 4. Checker: variables must be declared before use, and only once
+    // 4. Tests StrChecker.java
     private static void checkerTests() {
         good("use a declared variable", "String a = \"x\"; String b = a;");
         good("use a variable inside +", "String a = \"x\"; String b = \"y\" + a + a;");
@@ -179,7 +176,7 @@ class StrTests {
         bad("declared twice", "String a = \"x\"; String a = \"y\";", "already declared");
     }
 
-    // 5. Codegen: the assembly text has the right lines
+    // 5. Tests StrCodegen.java
     private static void codegenTests() throws Exception {
         String asm = good("simple declaration", "String name = \"Ayush\";");
         check("asm: bits 64", asm.contains("bits 64"));
@@ -204,7 +201,6 @@ class StrTests {
         asm = good("empty program", "");
         check("asm: empty program still has str_main", asm.contains("str_main:"));
 
-        // standalone mode adds _start that prints name=value
         StrCompiler c = new StrCompiler();
         c.setStandalone(true);
         asm = c.compile("String name = \"Ayush\";");
@@ -215,7 +211,7 @@ class StrTests {
         check("asm: standalone exits with syscall 60", asm.contains("mov eax, 60"));
     }
 
-    // 6. Abstract classes: a parent variable can hold a child object
+    // 6. Tests TypeCompiler.java, StrCompiler.java and Ast.java
     private static void abstractClassTests() throws Exception {
         TypeCompiler t = new StrCompiler();
         check("abstract: typeName() is String", t.typeName().equals("String"));
