@@ -2,6 +2,7 @@ package rkcc.studio.services;
 
 import rkcc.studio.commands.CommandRegistry;
 import rkcc.studio.commands.ShortcutManager;
+import rkcc.studio.compiler.execution.CompilerService;
 import rkcc.studio.editor.DocumentManager;
 import rkcc.studio.extensions.ExtensionCatalogService;
 import rkcc.studio.extensions.ExtensionDiscoveryService;
@@ -49,6 +50,7 @@ public final class ServiceRegistry {
     private final LanguageDetector languageDetector;
     private final HighlightingService highlightingService;
     private final SnippetRegistry snippetRegistry;
+    private final CompilerService compilerService;
 
     public ServiceRegistry(
         StudioSettings settings,
@@ -131,6 +133,7 @@ public final class ServiceRegistry {
         this.languageDetector = new LanguageDetector(this.languageRegistry);
         this.highlightingService = new HighlightingService();
         this.snippetRegistry = resolveSharedSnippetRegistry(extensionCatalogService);
+        this.compilerService = new CompilerService();
         this.extensionContext = new StudioExtensionContext(
             workspaceManager, documentManager, commandRegistry, this.languageRegistry, this.snippetRegistry);
     }
@@ -232,6 +235,10 @@ public final class ServiceRegistry {
 
     public SnippetRegistry snippetRegistry() {
         return snippetRegistry;
+    }
+
+    public CompilerService compilerService() {
+        return compilerService;
     }
 
     private static LanguageRegistry resolveSharedLanguageRegistry(ExtensionCatalogService catalog) {

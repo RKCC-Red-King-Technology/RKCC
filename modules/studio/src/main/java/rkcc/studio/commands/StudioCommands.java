@@ -76,6 +76,22 @@ public final class StudioCommands {
     public static final String DOCK_OUTPUT = "studio.view.output";
     public static final String DOCK_TERMINAL = "studio.view.terminal";
     public static final String DOCK_DEBUG_CONSOLE = "studio.view.debugConsole";
+    public static final String DOCK_PERFORMANCE = "studio.view.performance";
+    public static final String DOCK_BENCHMARKS = "studio.view.benchmarks";
+    public static final String TOGGLE_COMPILER_EXPLORER = "studio.view.toggleCompilerExplorer";
+
+    public static final String COMPILER_NEW_PROJECT = "studio.compiler.newProject";
+    public static final String COMPILER_COMPILE = "studio.compiler.compile";
+    public static final String COMPILER_RUN = "studio.compiler.run";
+    public static final String COMPILER_COMPILE_AND_RUN = "studio.compiler.compileAndRun";
+    public static final String COMPILER_STOP = "studio.compiler.stop";
+    public static final String COMPILER_CLEAN = "studio.compiler.clean";
+    public static final String COMPILER_REBUILD = "studio.compiler.rebuild";
+    public static final String COMPILER_ACCELERATE = "studio.compiler.accelerate";
+    public static final String COMPILER_OPTIMIZE = "studio.compiler.optimize";
+    public static final String COMPILER_BENCHMARK = "studio.compiler.benchmark";
+    public static final String COMPILER_TOOLCHAIN = "studio.compiler.toolchain";
+    public static final String COMPILER_SETTINGS = "studio.compiler.settings";
     public static final String FOCUS_MODE = "studio.view.focusMode";
     public static final String FULL_SCREEN = "studio.view.fullScreen";
     public static final String TOGGLE_WORD_WRAP = "studio.view.wordWrap";
