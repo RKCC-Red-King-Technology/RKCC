@@ -90,6 +90,9 @@ public final class StudioApplication extends Application {
                     shell.services().commandRegistry().execute(rkcc.studio.commands.StudioCommands.INSERT_SNIPPET);
                 } else if ("--settings".equals(arg)) {
                     shell.services().commandRegistry().execute(rkcc.studio.commands.StudioCommands.OPEN_SETTINGS);
+                } else if ("--compiler".equals(arg)) {
+                    shell.services().commandRegistry().execute(rkcc.studio.commands.StudioCommands.VIEW_COMPILER_TOOLS);
+                    shell.services().commandRegistry().execute(rkcc.studio.commands.StudioCommands.TOGGLE_COMPILER_EXPLORER);
                 } else {
                     Path candidate = Path.of(arg).toAbsolutePath().normalize();
                     if (Files.isDirectory(candidate)) {
