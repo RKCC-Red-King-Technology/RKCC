@@ -47,6 +47,12 @@ public final class StatusBar extends HBox {
     private final Button languageButton = new Button();
     private final Region languageSeparator = createSeparator();
 
+    private final Label compilerLabel = new Label("Compiler: RKCC");
+    private final Region compilerSeparator = createSeparator();
+
+    private final Label durationLabel = new Label();
+    private final Region durationSeparator = createSeparator();
+
     private final Label themeLabel = new Label(StudioMetadata.THEME_NAME);
     private Runnable onLanguageClicked;
 
@@ -78,14 +84,17 @@ public final class StatusBar extends HBox {
 
         for (Label fixed : new Label[]{
             fileStateLabel, caretLabel, metricsLabel, indentLabel,
-            encodingLabel, lineEndingLabel, themeLabel
+            encodingLabel, lineEndingLabel, compilerLabel, durationLabel, themeLabel
         }) {
             fixed.setMinWidth(Region.USE_PREF_SIZE);
         }
+        compilerLabel.getStyleClass().add("status-item");
+        durationLabel.getStyleClass().add("status-item-accent");
         languageButton.setMinWidth(Region.USE_PREF_SIZE);
 
         setWorkspaceName(null);
         clearDocumentMetrics();
+        setNodeVisible(durationLabel, durationSeparator, false);
 
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
@@ -109,6 +118,10 @@ public final class StatusBar extends HBox {
             lineEndingLabel,
             languageSeparator,
             languageButton,
+            compilerSeparator,
+            compilerLabel,
+            durationSeparator,
+            durationLabel,
             createSeparator(),
             themeLabel
         );
@@ -116,6 +129,13 @@ public final class StatusBar extends HBox {
 
     public void setOnLanguageClicked(Runnable handler) {
         this.onLanguageClicked = handler;
+    }
+
+    public void updateCompilerMetrics(String compilerSummary, String durationText) {
+        compilerLabel.setText(compilerSummary != null && !compilerSummary.isBlank() ? compilerSummary : "Compiler: None");
+        boolean hasDur = durationText != null && !durationText.isBlank();
+        durationLabel.setText(hasDur ? durationText : "");
+        setNodeVisible(durationLabel, durationSeparator, hasDur);
     }
 
     public void setStatus(StatusLevel level, String message) {

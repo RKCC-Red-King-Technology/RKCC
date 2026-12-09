@@ -28,6 +28,8 @@ public final class SettingsView extends ScrollPane {
     private final ComboBox<ThemeManager.ThemeOption> themeSelector = new ComboBox<>();
     private final ThemeManager themeManager;
     private final EditorPreferences preferences;
+    private final Label compilerSummaryLabel = new Label("Default Backend: RKCC Java Compiler (fallback/configurable)  |  Isolated Build Dir: .rkcc-build");
+    private Runnable onOpenCompilerTools;
 
     public SettingsView(EditorPreferences preferences) {
         this(preferences, new ThemeManager());
@@ -247,8 +249,42 @@ public final class SettingsView extends ScrollPane {
         );
         themeCard.getStyleClass().add("surface-panel");
 
-        content.getChildren().addAll(headerRow, themeCard, typoCard, editCard, codeCard);
+        // 5. Compiler & Toolchain Infrastructure
+        Label compilerTitle = new Label("Compiler & Toolchain");
+        compilerTitle.getStyleClass().add("section-heading");
+        compilerSummaryLabel.getStyleClass().add("empty-state-body");
+        compilerSummaryLabel.setWrapText(true);
+
+        Button openCompilerToolsBtn = new Button("Open Compiler Tools & Paths...");
+        openCompilerToolsBtn.getStyleClass().add("secondary-button");
+        openCompilerToolsBtn.setOnAction(e -> {
+            if (onOpenCompilerTools != null) {
+                onOpenCompilerTools.run();
+            }
+        });
+
+        Label compilerNote = new Label(
+            "Portable build defaults save under <workspace>/.rkcc/compiler.json; "
+                + "developer-specific executable paths stay isolated under ~/.rkcc-studio/compiler-local.properties."
+        );
+        compilerNote.getStyleClass().add("empty-state-body");
+        compilerNote.setWrapText(true);
+
+        VBox compilerCard = new VBox(10, compilerTitle, compilerSummaryLabel, openCompilerToolsBtn, compilerNote);
+        compilerCard.getStyleClass().add("surface-panel");
+
+        content.getChildren().addAll(headerRow, themeCard, typoCard, editCard, codeCard, compilerCard);
         setContent(content);
+    }
+
+    public void setCompilerSettingsAction(Runnable onOpenCompilerTools) {
+        this.onOpenCompilerTools = onOpenCompilerTools;
+    }
+
+    public void updateCompilerSummary(String summaryText) {
+        if (summaryText != null && !summaryText.isBlank()) {
+            compilerSummaryLabel.setText(summaryText);
+        }
     }
 
     public void refreshThemeChoices() {

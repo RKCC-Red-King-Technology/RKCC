@@ -236,12 +236,16 @@ public final class StudioMenuBar extends MenuBar {
             commandItem("Search", StudioCommands.VIEW_SEARCH),
             commandItem("Source Control", StudioCommands.VIEW_SOURCE_CONTROL),
             commandItem("Extensions", StudioCommands.OPEN_EXTENSIONS),
+            commandItem("Compiler Developer Tools", StudioCommands.VIEW_COMPILER_TOOLS),
+            commandItem("Toggle Compiler Explorer", StudioCommands.TOGGLE_COMPILER_EXPLORER),
             commandItem("Run and Debug", StudioCommands.VIEW_RUN_DEBUG),
             new SeparatorMenuItem(),
-            commandItem("Terminal", StudioCommands.DOCK_TERMINAL),
+            commandItem("Command Console", StudioCommands.DOCK_TERMINAL),
             commandItem("Problems", StudioCommands.DOCK_PROBLEMS),
             commandItem("Output", StudioCommands.DOCK_OUTPUT),
-            commandItem("Debug Console", StudioCommands.DOCK_DEBUG_CONSOLE),
+            commandItem("Compiler Output", StudioCommands.DOCK_DEBUG_CONSOLE),
+            commandItem("Performance Dashboard", StudioCommands.DOCK_PERFORMANCE),
+            commandItem("Benchmarks", StudioCommands.DOCK_BENCHMARKS),
             new SeparatorMenuItem(),
             commandItem("Split Editor Right", StudioCommands.SPLIT_EDITOR_HORIZONTAL),
             commandItem("Split Editor Down", StudioCommands.SPLIT_EDITOR_VERTICAL),
@@ -283,12 +287,23 @@ public final class StudioMenuBar extends MenuBar {
     private Menu buildRunMenu() {
         Menu run = new Menu("Run");
         run.getItems().addAll(
-            pendingItem("Run Without Debugging", "Milestone 04"),
-            pendingItem("Start Debugging", "Milestone 04"),
-            pendingItem("Stop Execution", "Milestone 04"),
-            pendingItem("Restart Execution", "Milestone 04"),
+            commandItem("New Java / RKCC Project...", StudioCommands.COMPILER_NEW_PROJECT),
             new SeparatorMenuItem(),
-            pendingItem("Run Configurations...", "Milestone 04")
+            commandItem("Compile Active File", StudioCommands.COMPILER_COMPILE),
+            commandItem("Run Last Build", StudioCommands.COMPILER_RUN),
+            commandItem("Compile and Run", StudioCommands.COMPILER_COMPILE_AND_RUN),
+            commandItem("Stop Running Process", StudioCommands.COMPILER_STOP),
+            new SeparatorMenuItem(),
+            commandItem("Clean Build Artifacts", StudioCommands.COMPILER_CLEAN),
+            commandItem("Rebuild Active File", StudioCommands.COMPILER_REBUILD),
+            new SeparatorMenuItem(),
+            commandItem("Run Accelerated Compilation", StudioCommands.COMPILER_ACCELERATE),
+            commandItem("Run Optimized Compilation", StudioCommands.COMPILER_OPTIMIZE),
+            commandItem("Run Benchmark...", StudioCommands.COMPILER_BENCHMARK),
+            new SeparatorMenuItem(),
+            commandItem("Detect Toolchain...", StudioCommands.COMPILER_TOOLCHAIN),
+            commandItem("Compiler Developer Settings...", StudioCommands.COMPILER_SETTINGS),
+            pendingItem("Step Debugger (M13 DAP)", "Milestone 13")
         );
         return run;
     }
@@ -296,12 +311,9 @@ public final class StudioMenuBar extends MenuBar {
     private Menu buildTerminalMenu() {
         Menu terminal = new Menu("Terminal");
         terminal.getItems().addAll(
-            pendingItem("New Terminal", "Milestone 04"),
-            pendingItem("Split Terminal", "Milestone 04"),
-            pendingItem("Close Terminal", "Milestone 04"),
-            new SeparatorMenuItem(),
-            pendingItem("Run Task...", "Milestone 04"),
-            pendingItem("Run Build Task...", "Milestone 04")
+            commandItem("Open Command Console (Non-PTY)", StudioCommands.DOCK_TERMINAL),
+            pendingItem("Full OS PTY Terminal", "Milestone 10"),
+            pendingItem("Split Terminal", "Milestone 10")
         );
         return terminal;
     }

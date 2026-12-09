@@ -54,6 +54,7 @@ public final class SidebarPane extends VBox {
     private final VBox searchSectionBox = new VBox(8);
     private ExplorerTreeView explorerTreeView;
     private WorkspaceSearchPane workspaceSearchPane;
+    private rkcc.studio.ui.compiler.CompilerDeveloperToolsPane compilerToolsPane;
 
     public SidebarPane(
         WorkspaceService workspaceService,
@@ -117,6 +118,14 @@ public final class SidebarPane extends VBox {
         showSection(currentSection);
     }
 
+    public void attachCompilerToolsPane(rkcc.studio.ui.compiler.CompilerDeveloperToolsPane compilerToolsPane) {
+        this.compilerToolsPane = compilerToolsPane;
+        if (this.compilerToolsPane != null) {
+            VBox.setVgrow(this.compilerToolsPane, Priority.ALWAYS);
+        }
+        showSection(currentSection);
+    }
+
     public Optional<ExplorerTreeView> explorerTreeView() {
         return Optional.ofNullable(explorerTreeView);
     }
@@ -146,6 +155,9 @@ public final class SidebarPane extends VBox {
             getChildren().set(1, explorerSectionBox);
         } else if (currentSection == ActivityRail.Section.SEARCH && workspaceSearchPane != null) {
             getChildren().set(1, searchSectionBox);
+        } else if (currentSection == ActivityRail.Section.COMPILER_TOOLS && compilerToolsPane != null) {
+            getChildren().set(1, compilerToolsPane);
+            compilerToolsPane.refreshAll();
         } else {
             getChildren().set(1, scroll);
         }
@@ -175,6 +187,10 @@ public final class SidebarPane extends VBox {
             return;
         }
         if (currentSection == ActivityRail.Section.SEARCH && workspaceSearchPane != null) {
+            return;
+        }
+        if (currentSection == ActivityRail.Section.COMPILER_TOOLS && compilerToolsPane != null) {
+            compilerToolsPane.refreshAll();
             return;
         }
         bodyContainer.getChildren().clear();

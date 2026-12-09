@@ -26,8 +26,10 @@ public final class DeveloperDock extends VBox {
     public enum DockTab {
         PROBLEMS("Problems"),
         OUTPUT("Output"),
-        TERMINAL("Terminal"),
-        DEBUG_CONSOLE("Debug Console");
+        TERMINAL("Command Console"),
+        DEBUG_CONSOLE("Compiler Output"),
+        PERFORMANCE("Performance"),
+        BENCHMARKS("Benchmarks");
 
         private final String label;
 
@@ -46,6 +48,7 @@ public final class DeveloperDock extends VBox {
     private final StackPane contentStack = new StackPane();
     private final ListView<String> outputList = new ListView<>();
     private final Button clearOutputButton = new Button("Clear");
+    private rkcc.studio.ui.compiler.DeveloperDockCompilerTabs compilerTabs;
     private DockTab activeTab = DockTab.OUTPUT;
 
     public DeveloperDock(NotificationService notificationService, Runnable onClose) {
@@ -92,6 +95,11 @@ public final class DeveloperDock extends VBox {
         selectTab(DockTab.OUTPUT);
     }
 
+    public void attachCompilerTabs(rkcc.studio.ui.compiler.DeveloperDockCompilerTabs compilerTabs) {
+        this.compilerTabs = compilerTabs;
+        selectTab(activeTab);
+    }
+
     public void selectTab(DockTab tab) {
         this.activeTab = Objects.requireNonNull(tab, "tab must not be null");
         for (var entry : tabButtons.entrySet()) {
@@ -107,17 +115,25 @@ public final class DeveloperDock extends VBox {
 
         contentStack.getChildren().setAll(switch (activeTab) {
             case OUTPUT -> outputList;
-            case PROBLEMS -> buildPendingPanel(
+            case PROBLEMS -> compilerTabs != null ? compilerTabs.problemsView() : buildPendingPanel(
                 "No Problems Reported",
-                "Diagnostics from JavaCompiler, RKCC compiler pipelines, and LSP4J will appear here in Milestone 03 / Milestone 04."
+                "Compile a source file to inspect structured compiler diagnostics."
             );
-            case TERMINAL -> buildPendingPanel(
-                "Integrated Terminal Pending (Milestone 04)",
-                "Real OS PTY terminal integration will be implemented in Milestone 04. No simulated terminal output is displayed."
+            case TERMINAL -> compilerTabs != null ? compilerTabs.commandConsoleView() : buildPendingPanel(
+                "Basic Command Console",
+                "Non-PTY process runner awaits compiler service binding; full PTY remains planned for M10."
             );
-            case DEBUG_CONSOLE -> buildPendingPanel(
-                "Debug Console Pending (Milestone 04)",
-                "Runtime execution and debugger console output will appear here once execution workflows are connected in Milestone 04."
+            case DEBUG_CONSOLE -> compilerTabs != null ? compilerTabs.compilerOutputView() : buildPendingPanel(
+                "Compiler Output",
+                "Structured compiler, assembly, linking, and program execution logs appear here."
+            );
+            case PERFORMANCE -> compilerTabs != null ? compilerTabs.performanceView() : buildPendingPanel(
+                "Performance Dashboard",
+                "Actual compiler durations, backend stage timings, and cache metrics appear here."
+            );
+            case BENCHMARKS -> compilerTabs != null ? compilerTabs.benchmarksView() : buildPendingPanel(
+                "Benchmark Results",
+                "Repeatable benchmark statistics and CSV/JSON exports appear here."
             );
         });
     }

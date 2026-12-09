@@ -39,6 +39,8 @@ public final class WelcomeView extends ScrollPane {
     private final Button clearRecentButton = new Button("Clear");
 
     private final Consumer<RecentEntry> onOpenRecent;
+    private Runnable onNewJavaProject = () -> {};
+    private Runnable onCompilerSetup = () -> {};
 
     public WelcomeView(
         Runnable onNewFile,
@@ -78,6 +80,11 @@ public final class WelcomeView extends ScrollPane {
 
         setActiveWorkspace(null);
         setRecentEntries(List.of());
+    }
+
+    public void setCompilerActions(Runnable onNewJavaProject, Runnable onCompilerSetup) {
+        this.onNewJavaProject = onNewJavaProject != null ? onNewJavaProject : () -> {};
+        this.onCompilerSetup = onCompilerSetup != null ? onCompilerSetup : () -> {};
     }
 
     private HBox buildHeroSection() {
@@ -198,6 +205,24 @@ public final class WelcomeView extends ScrollPane {
             onOpenFolder
         );
 
+        ActionRowButton newProjectRow = new ActionRowButton(
+            Codicons.PACKAGE,
+            "New Java / RKCC Project...",
+            "Create portable Java project configured for RKCC or JDK",
+            "",
+            true,
+            () -> onNewJavaProject.run()
+        );
+
+        ActionRowButton compilerSetupRow = new ActionRowButton(
+            Codicons.TOOLS,
+            "Compiler Setup & Toolchain",
+            "Configure local RKCC compiler paths, acceleration, and benchmarks",
+            "",
+            true,
+            () -> onCompilerSetup.run()
+        );
+
         Label upcomingHeading = new Label("Upcoming Integrations");
         upcomingHeading.getStyleClass().add("section-subheading");
         VBox.setMargin(upcomingHeading, new javafx.geometry.Insets(10, 0, 0, 0));
@@ -226,6 +251,8 @@ public final class WelcomeView extends ScrollPane {
             newFileRow,
             openFileRow,
             openFolderRow,
+            newProjectRow,
+            compilerSetupRow,
             upcomingHeading,
             cloneRepoRow,
             neovimRow
