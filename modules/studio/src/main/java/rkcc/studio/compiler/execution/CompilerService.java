@@ -241,13 +241,18 @@ public final class CompilerService {
         OptimizationConfiguration optOverride
     ) {
         Objects.requireNonNull(sourceFile, "sourceFile must not be null");
+        processManager.clearCancellation();
         stateProperty.set(CompilationState.VALIDATING);
 
         CompilerConfiguration cfg = this.configuration;
-        ToolchainReport toolchain = refreshToolchainAndCapabilities(this.currentWorkspaceRoot);
+        ToolchainReport toolchain = this.latestToolchain != null
+            ? this.latestToolchain
+            : refreshToolchainAndCapabilities(this.currentWorkspaceRoot);
         CompilerProvider provider = providerRegistry.find(cfg.activeProviderId())
             .orElseThrow(() -> new IllegalStateException("Unknown compiler provider: " + cfg.activeProviderId()));
-        CompilerCapabilities caps = provider.detectCapabilities(currentWorkspaceRoot, cfg, toolchain);
+        CompilerCapabilities caps = this.activeCapabilities != null
+            ? this.activeCapabilities
+            : provider.detectCapabilities(currentWorkspaceRoot, cfg, toolchain);
         this.activeCapabilities = caps;
 
         // Mark prior build artifacts stale when starting a new compilation
@@ -292,6 +297,7 @@ public final class CompilerService {
 
     public CompletableFuture<ExecutionResult> runLastSuccessfulBuildAsync(List<String> programArgs, String stdin) {
         return CompletableFuture.supplyAsync(() -> {
+            processManager.clearCancellation();
             CompilationResult latest = this.latestCompilation;
             if (latest == null || !latest.success() || latest.cancelled()) {
                 ExecutionResult blocked = new ExecutionResult(
@@ -381,6 +387,7 @@ public final class CompilerService {
     public CompletableFuture<BenchmarkResult> runBenchmarkAsync(BenchmarkRequest req) {
         return CompletableFuture.supplyAsync(() -> {
             Objects.requireNonNull(req, "req must not be null");
+            processManager.clearCancellation();
             benchmarkCancelFlag.set(false);
             stateProperty.set(CompilationState.BENCHMARKING);
             emitConsole("[BENCHMARK] Starting " + req.mode().displayName()
@@ -565,6 +572,7 @@ public final class CompilerService {
         Path workingDirectory
     ) {
         return CompletableFuture.supplyAsync(() -> {
+            processManager.clearCancellation();
             stateProperty.set(CompilationState.RUNNING);
             try {
                 var out = processManager.runBlocking(command, workingDirectory, "", 60);

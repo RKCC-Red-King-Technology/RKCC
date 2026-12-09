@@ -44,6 +44,10 @@ public final class CompilerProcessManager {
         return p != null && p.isAlive();
     }
 
+    public void clearCancellation() {
+        cancelRequested.set(false);
+    }
+
     public boolean cancelActiveProcess() {
         cancelRequested.set(true);
         Process p = activeProcess.getAndSet(null);
@@ -65,7 +69,10 @@ public final class CompilerProcessManager {
             throw new IllegalArgumentException("command must not be empty");
         }
         long timeout = timeoutSeconds > 0 ? timeoutSeconds : DEFAULT_TIMEOUT_SECONDS;
-        cancelRequested.set(false);
+        if (cancelRequested.get()) {
+            Instant now = Instant.now();
+            return new ProcessOutput(false, true, false, -1, now, now, 0.0, "", "Cancelled before launch.", command);
+        }
 
         ProcessBuilder pb = new ProcessBuilder(command);
         if (workingDirectory != null) {
@@ -78,6 +85,14 @@ public final class CompilerProcessManager {
         if (!activeProcess.compareAndSet(null, proc)) {
             terminateProcessTree(proc);
             throw new IllegalStateException("Another compiler or runtime process is already active.");
+        }
+        if (cancelRequested.get()) {
+            activeProcess.compareAndSet(proc, null);
+            terminateProcessTree(proc);
+            return new ProcessOutput(
+                false, true, false, -1, startedAt, Instant.now(),
+                (System.nanoTime() - startNs) / 1_000_000.0, "", "Process cancelled.", command
+            );
         }
 
         try {
