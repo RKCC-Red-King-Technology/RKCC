@@ -525,7 +525,7 @@ public final class CompilerDeveloperToolsPane extends ScrollPane {
 
     private static HBox labeledRow(String label, TextField field, Button browseBtn) {
         Label l = labelMuted(label);
-        l.setMinWidth(105);
+        l.setMinWidth(84);
         HBox row = browseBtn != null ? new HBox(4, l, field, browseBtn) : new HBox(4, l, field);
         HBox.setHgrow(field, Priority.ALWAYS);
         row.setAlignment(Pos.CENTER_LEFT);

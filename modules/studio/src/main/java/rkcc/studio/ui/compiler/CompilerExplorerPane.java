@@ -122,8 +122,8 @@ public final class CompilerExplorerPane extends BorderPane {
         this.onClosePane = Objects.requireNonNull(onClosePane);
 
         getStyleClass().add("compiler-explorer-pane");
-        setMinWidth(300);
-        setPrefWidth(420);
+        setMinWidth(240);
+        setPrefWidth(390);
 
         HBox header = buildHeader();
         setTop(header);
@@ -426,6 +426,7 @@ public final class CompilerExplorerPane extends BorderPane {
         sizeCol.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().sizeBytes() + " B"));
         sizeCol.setPrefWidth(75);
         artifactsTable.getColumns().setAll(nameCol, typeCol, sizeCol);
+        artifactsTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
 
         VBox body = new VBox(4, tools, artifactsTable);
         VBox.setVgrow(artifactsTable, Priority.ALWAYS);
@@ -487,7 +488,7 @@ public final class CompilerExplorerPane extends BorderPane {
         }
         TreeItem<String> item = new TreeItem<>(label);
         item.getChildren().addAll(childItems);
-        item.setExpanded(!needle.isEmpty());
+        item.setExpanded(true);
         return item;
     }
 

@@ -212,6 +212,7 @@ public final class DeveloperDockCompilerTabs {
         msgCol.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().message()));
         msgCol.setPrefWidth(460);
         problemsTable.getColumns().setAll(sevCol, stageCol, codeCol, locCol, msgCol);
+        problemsTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
 
         problemsTable.setRowFactory(tv -> {
             TableRow<CompilerDiagnostic> row = new TableRow<>();
@@ -412,6 +413,7 @@ public final class DeveloperDockCompilerTabs {
                 : "Baseline"));
         impCol.setPrefWidth(120);
         benchmarkTable.getColumns().setAll(srcCol, compCol, modeCol, iterCol, meanCol, minMaxCol, impCol);
+        benchmarkTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
 
         benchmarkTable.getSelectionModel().selectedItemProperty().addListener((obs, o, sel) -> renderBenchmarkDetails(sel));
         benchmarkDetailLabel.getStyleClass().add("empty-state-body");

@@ -60,9 +60,9 @@ public final class CompilerToolbar extends FlowPane {
         this.commands = Objects.requireNonNull(commands, "commands must not be null");
 
         getStyleClass().add("compiler-toolbar");
-        setHgap(6);
-        setVgap(6);
-        setPadding(new Insets(6, 14, 6, 14));
+        setHgap(4);
+        setVgap(5);
+        setPadding(new Insets(5, 10, 5, 10));
         setAlignment(Pos.CENTER_LEFT);
 
         compileBtn.setOnAction(e -> commands.execute(StudioCommands.COMPILER_COMPILE));
@@ -160,6 +160,7 @@ public final class CompilerToolbar extends FlowPane {
 
     private void configureCombos() {
         providerCombo.getStyleClass().add("studio-combo");
+        providerCombo.setMaxWidth(175);
         providerCombo.setItems(FXCollections.observableArrayList(compilerService.providerRegistry().all()));
         providerCombo.setConverter(new StringConverter<>() {
             @Override

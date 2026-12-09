@@ -1636,9 +1636,16 @@
 }
 
 .studio-table .column-header-background,
-.studio-table .column-header {
+.studio-table .column-header,
+.studio-table .filler,
+.studio-table .column-header-background .filler,
+.studio-table .show-hide-columns-button {
     -fx-background-color: -rkcc-bg-toolbar;
     -fx-border-color: transparent -rkcc-border -rkcc-border transparent;
+}
+
+.studio-table .placeholder .label {
+    -fx-text-fill: -rkcc-text-secondary;
 }
 
 .studio-table .column-header .label {
@@ -1676,6 +1683,16 @@
 
 .chart-plot-background {
     -fx-background-color: -rkcc-bg-editor;
+}
+
+.chart-legend {
+    -fx-background-color: -rkcc-bg-toolbar;
+    -fx-border-color: -rkcc-border;
+    -fx-border-radius: 4;
+}
+
+.chart-legend-item {
+    -fx-text-fill: -rkcc-text-primary;
 }
 
 .axis {

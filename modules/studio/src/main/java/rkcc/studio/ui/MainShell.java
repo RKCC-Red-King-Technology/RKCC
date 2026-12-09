@@ -124,9 +124,9 @@ public final class MainShell extends StackPane {
     private boolean sidebarVisible = true;
     private boolean dockVisible = false;
     private boolean compilerExplorerVisible = false;
-    private double savedSidebarDivider = 0.22;
-    private double savedDockDivider = 0.76;
-    private double savedExplorerDivider = 0.62;
+    private double savedSidebarDivider = 0.23;
+    private double savedDockDivider = 0.68;
+    private double savedExplorerDivider = 0.64;
 
     public MainShell(Stage stage, ServiceRegistry services) {
         this.stage = stage;
