@@ -60,4 +60,28 @@ public final class TypedAst {
     }
 
     public Map<AstNode, TypeDescriptor> typeMap() { return types; }
+
+    /**
+     * Returns a new {@link TypedAst} containing all entries from this instance overlaid with
+     * the supplied type and constant annotations (used by optimization passes without mutating
+     * the original {@link TypedAst}).
+     */
+    public TypedAst withOverrides(
+            Map<AstNode, TypeDescriptor> extraTypes,
+            Map<AstNode, BigInteger> extraConstants,
+            Map<AstNode, Double> extraFloatingConstants) {
+        IdentityHashMap<AstNode, TypeDescriptor> mergedTypes = new IdentityHashMap<>(this.types);
+        if (extraTypes != null) {
+            mergedTypes.putAll(extraTypes);
+        }
+        IdentityHashMap<AstNode, BigInteger> mergedConstants = new IdentityHashMap<>(this.constants);
+        if (extraConstants != null) {
+            mergedConstants.putAll(extraConstants);
+        }
+        IdentityHashMap<AstNode, Double> mergedFloating = new IdentityHashMap<>(this.floatingConstants);
+        if (extraFloatingConstants != null) {
+            mergedFloating.putAll(extraFloatingConstants);
+        }
+        return new TypedAst(mergedTypes, mergedConstants, mergedFloating);
+    }
 }
