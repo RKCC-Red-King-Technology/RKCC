@@ -1,4 +1,4 @@
-# RKCC Studio — Architecture (Milestone 05)
+# RKCC Studio — Architecture (Milestone 06B)
 
 ## 1. Module Isolation & Build Structure
 
@@ -21,12 +21,14 @@ RKCC Studio lives in `modules/studio/` as an independent Maven project (`rkcc.st
 | `rkcc.studio.search` | Active | `QuickFileSearchService` (`Ctrl+P` index & ranking), `WorkspaceSearchService` (background multi-file regex/glob search with cancellation). |
 | `rkcc.studio.settings` | Active | `StudioSettings`, `EditorPreferences` (full font/line-spacing/minimap/folding/guides/sticky-scroll settings), `RecentProjectsStore`, `SessionState`, `SessionPersistenceService`. |
 | `rkcc.studio.services` | Active | `ServiceRegistry`, `NotificationService` (real timestamped event log + status updates). |
-| `rkcc.studio.extensions` | Active | `ExtensionDiscoveryService`, `ExtensionCaptureService`, `ExtensionInventoryRepository`, `ExtensionCompatibilityAnalyzer`, `ExtensionRegistry`, `ExtensionSearchService`, `VsixInspectionService`, `ExtensionStoragePaths`, `PythonEnvironmentDetector`, `ExtensionCatalogService`, `StudioExtensionContext`. |
-| `rkcc.studio.ui.extensions` | Active | `ExtensionCardListCell` (search highlights, category badges, no fake metrics) & `ExtensionDetailsPane` (manifest inspection, contributions, validated actions). |
-| `rkcc.studio.terminal` | Reserved | Planned future milestone PTY/process terminal integration. |
+| `rkcc.studio.extensions` | Active | `ExtensionDiscoveryService`, `ExtensionCaptureService`, `ExtensionInventoryRepository`, `ExtensionCompatibilityAnalyzer`, `ExtensionSecurityPolicy`, `ExtensionPackageValidator`, `ExtensionTransactionManager`, `ExtensionInstallationService`, `ExtensionLifecycleService`, `ExtensionActivationService`, `ExtensionDependencyResolver`, `ExtensionThemeMapper`, `ExtensionSnippetImporter`, `ExtensionLanguageImporter`, `ExtensionGrammarImporter`, `InstalledExtensionRegistry`, `InstalledExtensionRepository`, `ExtensionRegistry`, `ExtensionSearchService`, `VsixInspectionService`, `ExtensionStoragePaths`, `StudioExtensionContext`. |
+| `rkcc.studio.ui.extensions` | Active | `ExtensionCardListCell`, `ExtensionDetailsPane`, and `ExtensionInstallationPreviewDialog` (preview, version switcher, dependency/compatibility/resource breakdown, and lifecycle actions). |
+| `rkcc.studio.compiler.*` | Active | `capabilities`, `diagnostics`, `artifacts`, `acceleration`, `optimization`, `benchmark`, `configuration`, `toolchain`, `execution` (`CompilerService`, `CompilerProcessManager`), and `provider` (`RkccJavaCompilerProvider`, `RkccBooleanProvider`, `StandardJavaProvider`). |
+| `rkcc.studio.ui.compiler` | Active | `CompilerToolbar`, `CompilerExplorerPane`, `DeveloperDockCompilerTabs`, `CompilerDeveloperToolsPane`, and `NewJavaProjectDialog`. |
+| `rkcc.studio.terminal` | Reserved | Planned future milestone PTY/process terminal integration (M06B ships non-PTY Command Console cleanly in `DeveloperDockCompilerTabs`). |
 | `rkcc.studio.git` | Reserved | Planned future milestone JGit integration. |
 | `rkcc.studio.neovim` | Reserved | Planned future Neovim RPC client integration (`EditorSurface` contract ready). |
-| `rkcc.studio.diagnostics` | Reserved | Planned future milestone `JavaCompiler` and LSP4J diagnostics integration. |
+| `rkcc.studio.diagnostics` | Reserved | Planned future milestone LSP4J protocol client diagnostics integration. |
 
 ## 3. Decoupling for Future Integrations
 

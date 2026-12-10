@@ -19,14 +19,17 @@ public final class SnippetRegistry {
     }
 
     private static final Pattern PLACEHOLDER_PATTERN = Pattern.compile("\\$\\{(\\d+):([^}]*)\\}|\\$(\\d+)");
+    private static final Pattern UNSUPPORTED_VAR_PATTERN =
+        Pattern.compile("\\$\\{([A-Z_]+)(?::([^}]*))?\\}|\\$([A-Z_]{2,})");
 
     private final Map<String, List<CodeSnippet>> snippetsByLanguage = new ConcurrentHashMap<>();
+    private final Map<String, List<CodeSnippet>> extensionSnippetsByExtensionId = new ConcurrentHashMap<>();
 
     public SnippetRegistry() {
         registerBuiltInSnippets();
     }
 
-    public void registerSnippet(CodeSnippet snippet) {
+    public synchronized void registerSnippet(CodeSnippet snippet) {
         Objects.requireNonNull(snippet, "snippet must not be null");
         String langKey = snippet.languageId().toLowerCase(Locale.ROOT);
         snippetsByLanguage.compute(langKey, (k, existing) -> {
@@ -37,16 +40,57 @@ public final class SnippetRegistry {
         });
     }
 
-    public List<CodeSnippet> snippetsForLanguage(String languageId) {
+    public synchronized List<String> registerExtensionSnippets(String extensionId, List<CodeSnippet> snippets) {
+        Objects.requireNonNull(extensionId, "extensionId must not be null");
+        Objects.requireNonNull(snippets, "snippets must not be null");
+        String extKey = extensionId.trim().toLowerCase(Locale.ROOT);
+        List<String> conflictNotes = new ArrayList<>();
+        List<CodeSnippet> copied = List.copyOf(snippets);
+        for (CodeSnippet candidate : copied) {
+            for (CodeSnippet existing : snippetsForLanguage(candidate.languageId())) {
+                if (existing.prefix().equalsIgnoreCase(candidate.prefix())
+                    && !existing.id().startsWith("ext:" + extKey + ":")) {
+                    conflictNotes.add(
+                        "Prefix '" + candidate.prefix() + "' (" + candidate.languageId()
+                            + ") coexists with existing snippet '" + existing.title() + "'."
+                    );
+                    break;
+                }
+            }
+        }
+        extensionSnippetsByExtensionId.put(extKey, copied);
+        return conflictNotes;
+    }
+
+    public synchronized int unregisterExtensionSnippets(String extensionId) {
+        if (extensionId == null || extensionId.isBlank()) {
+            return 0;
+        }
+        List<CodeSnippet> removed = extensionSnippetsByExtensionId.remove(
+            extensionId.trim().toLowerCase(Locale.ROOT));
+        return removed == null ? 0 : removed.size();
+    }
+
+    public synchronized List<CodeSnippet> snippetsForLanguage(String languageId) {
         if (languageId == null || languageId.isBlank()) {
             return List.of();
         }
-        List<CodeSnippet> list = snippetsByLanguage.get(languageId.toLowerCase(Locale.ROOT));
-        if (list == null) {
-            return List.of();
+        String key = languageId.toLowerCase(Locale.ROOT);
+        List<CodeSnippet> combined = new ArrayList<>();
+        List<CodeSnippet> builtIn = snippetsByLanguage.get(key);
+        if (builtIn != null) {
+            combined.addAll(builtIn);
         }
-        return list.stream()
-            .sorted(Comparator.comparing(CodeSnippet::prefix, String.CASE_INSENSITIVE_ORDER))
+        for (List<CodeSnippet> extList : extensionSnippetsByExtensionId.values()) {
+            for (CodeSnippet s : extList) {
+                if (s.languageId().equalsIgnoreCase(key) || "*".equals(s.languageId())) {
+                    combined.add(s);
+                }
+            }
+        }
+        return combined.stream()
+            .sorted(Comparator.comparing(CodeSnippet::prefix, String.CASE_INSENSITIVE_ORDER)
+                .thenComparing(CodeSnippet::title, String.CASE_INSENSITIVE_ORDER))
             .toList();
     }
 
@@ -78,7 +122,16 @@ public final class SnippetRegistry {
             indentedBody.append(lines[i]);
         }
 
-        Matcher matcher = PLACEHOLDER_PATTERN.matcher(indentedBody.toString());
+        Matcher varSanitizer = UNSUPPORTED_VAR_PATTERN.matcher(indentedBody.toString());
+        StringBuilder sanitizedBody = new StringBuilder();
+        while (varSanitizer.find()) {
+            String fallbackVal = varSanitizer.group(2) != null ? varSanitizer.group(2) : "";
+            varSanitizer.appendReplacement(sanitizedBody, Matcher.quoteReplacement(fallbackVal));
+        }
+        varSanitizer.appendTail(sanitizedBody);
+
+        String normalizedBody = sanitizedBody.toString();
+        Matcher matcher = PLACEHOLDER_PATTERN.matcher(normalizedBody);
         StringBuilder expanded = new StringBuilder();
         int firstTabStart = -1;
         int firstTabEnd = -1;
@@ -86,7 +139,7 @@ public final class SnippetRegistry {
         int lastAppend = 0;
 
         while (matcher.find()) {
-            expanded.append(indentedBody, lastAppend, matcher.start());
+            expanded.append(normalizedBody, lastAppend, matcher.start());
             String numStr = matcher.group(1) != null ? matcher.group(1) : matcher.group(3);
             String defaultText = matcher.group(2) != null ? matcher.group(2) : "";
             int tabStop = Integer.parseInt(numStr);
@@ -102,7 +155,7 @@ public final class SnippetRegistry {
             }
             lastAppend = matcher.end();
         }
-        expanded.append(indentedBody, lastAppend, indentedBody.length());
+        expanded.append(normalizedBody, lastAppend, normalizedBody.length());
 
         if (firstTabStart >= 0) {
             return new ExpandedSnippet(expanded.toString(), firstTabStart, firstTabEnd);

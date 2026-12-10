@@ -283,9 +283,7 @@ public final class RichTextEditorSurface implements EditorSurface {
 
     public void refreshLanguageDetection() {
         LanguageDefinition updated = document.resolveLanguage(languageDetector);
-        if (!Objects.equals(updated.id(), activeLanguage.id())) {
-            this.activeLanguage = updated;
-        }
+        this.activeLanguage = updated;
         scheduleSyntaxAnalysis(true);
     }
 

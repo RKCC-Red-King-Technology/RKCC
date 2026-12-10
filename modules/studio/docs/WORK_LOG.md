@@ -182,3 +182,58 @@
 
 ### Known Limitations & Pending Tasks
 - Declarative resource import (`themes`, `snippets`, `languages`, `grammars`) and extension installation/activation remain disabled pending Milestone 06; VS Code JS Extension Host, LSP4J, JGit, PTY Terminal, and interactive desktop file-chooser clicks under `WinSta0\exebox-*` isolation are documented in `PROGRESS.md` and `EXTENSION_SECURITY.md`.
+
+---
+
+## Milestone 06 — Secure Extension Installation, Declarative Resource Integration & Lifecycle Management
+
+- **Milestone**: 06
+- **Branch**: `krishna/editor-workspace` (continuing from Milestone 05 `c4a7438`; PR #3 and `krishna/code-editor` untouched)
+- **Start Time**: `2026-12-04T14:46:19+05:30`
+- **End Time**: `2026-12-07T14:00:00+05:30`
+- **Elapsed Wall-Clock Span**: Multi-session span across pauses/resumes; focused engineering steps committed incrementally via Conventional Commits.
+
+### Implemented Features
+1. **Isolated Storage, Security Policy & Hardened Package Validation (`rkcc.studio.extensions`)**:
+   - Extended `ExtensionStoragePaths` with `registry/installed-extensions.json`, `installed/<id>/<version>/`, `resources/{themes,snippets,languages,grammars}`, and `temp/`.
+   - Added `ExtensionSecurityPolicy`, `ExtensionPackageValidator`, `ExtensionJsoncSupport`, and `ExtensionOperationException` enforcing path containment, ID/SemVer syntax rules, Zip Slip/UNC/drive/NUL/ADS/Windows reserved-name/symlink/junction checks, duplicate & case-collision detection, JSON nesting depth `<= 32`, streaming size/entry/compression-ratio guards, and zero JS/binary execution.
+2. **Transactional Install, Lifecycle Management, Dependency Analysis & Persistence**:
+   - Implemented `InstalledExtension`, `InstalledExtensionStatus`, `SemVerComparator`, `InstalledExtensionRegistry`, Jackson `InstalledExtensionRepository`, `ExtensionDependencyResolver`, `ExtensionTransactionManager`, `ExtensionInstallationService`, and `ExtensionLifecycleService`.
+   - Supported `.vsix` install, read-only local directory import, SemVer upgrade/downgrade/reinstall confirmation, multi-version activation switching, enable/disable/uninstall with rollback backup, operation lock serialization, cancellation cleanup, and startup abandoned-transaction sweep.
+3. **Declarative Resource Activation & Workbench Integration**:
+   - Implemented `ExtensionThemeMapper` + `ThemeManager` (strict hex CSS token generation with Midnight Violet fallback), `ExtensionSnippetImporter` + `SnippetRegistry`, `ExtensionLanguageImporter` + `LanguageRegistry` (updating open `RichTextEditorSurface` tabs dynamically), `ExtensionGrammarImporter` (validated storage with honest `executionSupported = false` reporting), and `ExtensionActivationService`.
+   - Upgraded `ExtensionsHubView`, `ExtensionCardListCell`, `ExtensionDetailsPane`, added `ExtensionInstallationPreviewDialog`, promoted live Color Theme & extension preferences in `SettingsView`, persisted preferences in `EditorPreferences`/`SessionState`/`SessionPersistenceService`, and wired all actions across `StudioCommands`, `StudioMenuBar`, `SidebarPane`, `MainShell`, and `StudioApplication`.
+
+### Testing & Live Verification Results
+- **Python Capture Suite (`python -m unittest discover -s modules/studio/scripts -p "test_*.py" -v`)**: **Passed** (`6` tests in `0.520s`, `0` failures, `0` errors).
+- **Java Maven Verification (`mvn -o -f modules/studio/pom.xml clean verify`)**: **Passed** (`63` tests across `26` test classes, `0` failures, `0` errors, `0` skipped — including new `ExtensionSecurityValidationTest`, `ExtensionLifecycleAndTransactionTest`, `ExtensionResourceIntegrationTest`, and expanded `ExtensionsHubViewTest`).
+- **Live Application Demonstration & DPI-Aware Screenshots (`docs/screenshots/milestone-06/`)**: Exercised `.vsix` install, local folder read-only import, SemVer upgrade/version switch, live `Aurora Twilight` color theme CSS override, live `.rkcccfg` language detection & snippet expansion, `Requires Host` JS non-execution transparency, Zip Slip rejection toast, disable/uninstall, and Midnight Violet restoration; captured and inspected `01-hub-installed-extensions.png` through `05-lifecycle-midnight-violet-restored.png` and promoted `themeCard` layout in `SettingsView` after reviewing shot `02`.
+
+### Known Limitations & Pending Tasks
+- VS Code JavaScript Extension Host (`main`/`browser`), runtime TextMate Oniguruma regex execution (`grammars` stored for metadata only), `JavaCompiler`/LSP4J diagnostics, `JGit`, PTY Terminal, and Multi-Cursor editing remain honestly pending future milestones; modal native OS file-chooser buttons are wired in UI and tested via direct preview/service tests under isolated desktop test automation.
+
+---
+
+## Milestone 06B — RKCC Java Compiler Integration, Acceleration/Optimization Infrastructure & Team Readiness
+
+- **Milestone**: 06B
+- **Branch**: `krishna/editor-workspace` (continuing from Milestone 06 `65c866c`; PR #3 and `krishna/code-editor` untouched; **local only — not pushed**)
+- **Start Time**: `2026-12-07T14:16:49+05:30`
+- **End Time**: `2026-12-07T19:17:30+05:30`
+- **Elapsed Wall-Clock Span**: ~5 hours 0 minutes 41 seconds across incremental verified commits
+
+### Implemented Features
+1. **Capability-Driven Contracts, Parsers & Toolchain Security (`rkcc.studio.compiler.*`)**:
+   - Implemented Schema v1 capability discovery (`CompilerCapabilities`, `CompilerCapabilityContractParser`), result snapshot parsing (`CompilerContractResultParser` for `CompilerStageJsonExporter` JSON, `javac` diagnostics, and `BoolCompiler` diagnostics), `CompilerArtifact` staleness tracking, `ToolchainDetector`, `SafeBuildCleanupService`, `PortableCompilerConfigRepository`, and `JavaProjectTemplateService`.
+2. **Compiler Providers, Process Runner & Benchmarks**:
+   - Implemented `CompilerProviderRegistry`, `RkccJavaCompilerProvider`, `RkccBooleanProvider` (live `modules/boolean` `BoolCompiler`), `StandardJavaProvider` (JDK `javac`/`java`), `CompilerProcessManager` (`1 MB` output bounds, `60s` timeout, pre/post-launch cancellation), `CompilerService`, `BenchmarkStatistics`, and `PerformanceHistoryService` (CSV/JSON export).
+3. **Compiler Workbench UI & Integration (`rkcc.studio.ui.compiler.*`)**:
+   - Implemented `CompilerToolbar`, `CompilerExplorerPane` (`Assembly`, `Tokens`, `AST`, `IR / Analysis`, `Artifacts`), `DeveloperDockCompilerTabs` (`Problems`, `Compiler Output`, `Command Console`, `Performance` BarChart, `Benchmarks`), `CompilerDeveloperToolsPane`, `NewJavaProjectDialog`, `MainShell` & `SettingsView` wiring, `StudioCommands` shortcuts (`Ctrl+Shift+B`, `F6`, `Shift+F6`, `Ctrl+Shift+U`, `Ctrl+F9`, `Ctrl+Shift+E`), and `StudioApplication --compiler`.
+
+### Testing & Live Verification Results
+- **Python Capture Suite (`python -m unittest discover -s modules/studio/scripts -v`)**: **Passed** (`6` tests in `0.375s`, `0` failures, `0` errors).
+- **Java Maven Verification (`mvn -o -f modules/studio/pom.xml clean verify`)**: **Passed** (`78` tests across `30` test classes, `0` failures, `0` errors, `0` skipped — `63` M01–M06 tests + `15` M06B compiler tests).
+- **Live Desktop Verification & Visual Audit (`docs/screenshots/milestone-06b/`)**: Verified real JDK compilation/execution, broken-source `javac` diagnostics in `Problems`, real `BoolCompiler` NASM generation in `Compiler Explorer > Assembly`, Schema v1 Contract CLI activation/AST expansion, `Performance` BarChart & `Benchmarks` table, `Extensions Hub` M06 regression, and `1000x650` responsive toolbar wrapping; caught & fixed pre-launch process cancellation race, white table filler header artifacts, collapsed AST initial state, and dock chart spacing before finalizing.
+
+### Known Limitations & Pending Tasks
+- Upstream `modules/javacompiler` is on `upstream/main` (not force-merged locally); host OS lacks `nasm` and installed WSL distro (assembly works cleanly, ELF64 execution awaits WSL/NASM); Ankit acceleration & Janesh optimization CLI flags stay cleanly capability-gated until compiler branches merge; `LSP4J`, `JGit`, PTY Terminal, Neovim RPC, and Multi-Cursor remain deferred to `M07–M15`.

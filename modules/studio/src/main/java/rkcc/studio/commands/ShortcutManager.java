@@ -55,6 +55,12 @@ public final class ShortcutManager {
         bindGlobal(StudioCommands.SPLIT_EDITOR_HORIZONTAL, new KeyCodeCombination(KeyCode.BACK_SLASH, KeyCombination.SHORTCUT_DOWN));
         bindGlobal(StudioCommands.FULL_SCREEN, new KeyCodeCombination(KeyCode.F11));
         bindGlobal(StudioCommands.CLOSE_POPUP, new KeyCodeCombination(KeyCode.ESCAPE));
+        bindGlobal(StudioCommands.COMPILER_COMPILE, new KeyCodeCombination(KeyCode.B, KeyCombination.SHORTCUT_DOWN, KeyCombination.SHIFT_DOWN));
+        bindGlobal(StudioCommands.COMPILER_COMPILE_AND_RUN, new KeyCodeCombination(KeyCode.F6));
+        bindGlobal(StudioCommands.COMPILER_RUN, new KeyCodeCombination(KeyCode.U, KeyCombination.SHORTCUT_DOWN, KeyCombination.SHIFT_DOWN));
+        bindGlobal(StudioCommands.COMPILER_STOP, new KeyCodeCombination(KeyCode.F6, KeyCombination.SHIFT_DOWN));
+        bindGlobal(StudioCommands.COMPILER_BENCHMARK, new KeyCodeCombination(KeyCode.F9, KeyCombination.SHORTCUT_DOWN));
+        bindGlobal(StudioCommands.TOGGLE_COMPILER_EXPLORER, new KeyCodeCombination(KeyCode.E, KeyCombination.SHORTCUT_DOWN, KeyCombination.SHIFT_DOWN));
 
         // Scoped to editor surface so text fields (Find, Command Palette, Go To Line) retain native Cut/Copy/Paste/Undo
         bindEditor(StudioCommands.UNDO, new KeyCodeCombination(KeyCode.Z, KeyCombination.SHORTCUT_DOWN));

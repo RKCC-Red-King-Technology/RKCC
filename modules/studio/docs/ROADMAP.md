@@ -32,11 +32,25 @@
 - Hardened read-only VSIX archive inspector (`VsixInspectionService`), Jackson inventory persistence (`ExtensionInventoryRepository`), async Java capture orchestration with cancellation & Python-missing fallback (`ExtensionCaptureService`), and dedicated user extension storage (`%LOCALAPPDATA%\RKCCStudio\extensions`).
 - Upgraded functional Midnight Violet `ExtensionsHubView` (`ExtensionCardListCell`, `ExtensionDetailsPane`, search/filtering/sorting, manifest inspection, commands/menus/sidebar integration).
 
-## Milestone 06 — Declarative Extension Resource Import & Compiler/LSP Foundations (Planned)
-- Safe declarative JSON import for VS Code themes (`ThemeManager`), language configurations (`LanguageRegistry`), snippets (`SnippetRegistry`), and TextMate grammar adapters (no arbitrary third-party JS execution without explicit trust/sandbox).
-- `JavaCompiler` diagnostics, LSP4J client integration (`Go to Definition`, `Go to References`, `Go to Symbol`), real OS PTY integrated terminal, JGit repository status, and multi-file `Replace in Files` preview.
-- **Compiler-Centric Studio Visualizations (Proposed — Awaiting Supervisor Approval)**: Live lexer token inspection, AST visualization, IR/MLIR/LLVM optimization pass visualization, x86 assembly emission, CPU register/memory view, and `JavaCompiler` hook panels.
+## Milestone 06 — Secure Extension Installation, Declarative Resource Integration & Extension Lifecycle Management (Completed)
+- Hardened untrusted VSIX archive validation & read-only local directory import (`ExtensionSecurityPolicy`, `ExtensionPackageValidator`, `ExtensionJsoncSupport`).
+- Transactional staging, rollback backup, operation lock serialization, SemVer upgrades/downgrades/version switching, persistent `installed-extensions.json`, and startup recovery (`ExtensionTransactionManager`, `ExtensionInstallationService`, `ExtensionLifecycleService`).
+- Real declarative integration for VS Code color themes (`ExtensionThemeMapper` + `ThemeManager` with Midnight Violet fallback), snippets (`ExtensionSnippetImporter`), language configurations (`ExtensionLanguageImporter` with live open-tab recalculation), and validated grammar storage (`ExtensionGrammarImporter`).
+- Dependency/extension pack analyzer (`ExtensionDependencyResolver`), `ExtensionInstallationPreviewDialog`, full UI lifecycle actions, Settings Color Theme selector & preferences persistence.
 
-## Future Specialized Integrations (Pending — Not Yet Implemented)
-- **Neovim RPC Integration (`rkcc.studio.neovim`)**: Embedded Neovim Msgpack-RPC integration leveraging `EditorSurface` / `DocumentModel` and pluggable `ExtensionSource`.
-- **Permission-Scoped Extension Host**: Explicit sandboxed runtime if third-party JS execution is introduced in future milestones.
+## Milestone 06B — Compiler Integration, Acceleration/Optimization Contracts & Benchmarking (Completed)
+- Modular `rkcc.studio.compiler.*` layer supporting `StandardJavaProvider`, `RkccBooleanProvider` (`modules/boolean`), and Schema v1 `RkccJavaCompilerProvider` (`modules/javacompiler`).
+- Bounded `CompilerProcessManager` with `Stop` cancellation (`Shift+F6`), `ToolchainDetector`, `SafeBuildCleanupService`, `PortableCompilerConfigRepository`, and `JavaProjectTemplateService`.
+- Full workbench UI: `CompilerToolbar`, `CompilerExplorerPane` (`Assembly`, `Tokens`, `AST`, `IR / Analysis`, `Artifacts`), `DeveloperDockCompilerTabs` (`Problems`, `Compiler Output`, `Command Console`, `Performance` BarChart, `Benchmarks` with warm-up/mean/median/stddev & CSV/JSON export), `CompilerDeveloperToolsPane`, `NewJavaProjectDialog`, and `--compiler` startup flag.
+- Capability-gated Acceleration (Ankit) & Optimization (Janesh) contracts with `AssemblyComparison` diff view and complete 6-member team onboarding documentation.
+
+## Milestones 07–15 — Compiler Visualizers, Language Servers, Terminal, Git & Platform Extensions (Planned)
+- **M07 — Live IR, Control Flow & Memory/Register Inspection**: Consume Jatin/Janesh IR/CFG/Alias/Points-to JSON exports inside `IR / Analysis` & interactive visualizer views.
+- **M08 — LSP4J Language Intelligence & TextMate Runtime**: Real `Go to Definition`, `Find References`, `Hover`, and Oniguruma TextMate grammar execution alongside `LexicalHighlighters`.
+- **M09 — Embedded Neovim RPC Runtime**: Connect Neovim Msgpack-RPC surface behind `EditorSurface` abstraction.
+- **M10 — Full Interactive OS PTY Terminal**: Replace non-PTY Command Console with `Pty4J` interactive shell sessions and split terminals.
+- **M11 — Source Control Integration (`JGit`) & Multi-File Replace**: Full `Git` diff gutters, staging, branching, and previewed `Replace in Files`.
+- **M12 — Debug Adapter Protocol (DAP) & Stepping Debugger**: Breakpoints, stack frames, variable watch, and register inspection.
+- **M13 — Permission-Scoped JS Extension Host**: Opt-in isolated runtime for VS Code JS extensions flagged `REQUIRES_EXTENSION_HOST`.
+- **M14 — Open VSX Discovery & Automated Update Channels**: Verified network discovery/update checks with cryptographic checksum validation.
+- **M15 — Cross-Platform Native Packaging (`jpackage`) & Team CI Pipeline**: Signed installers for Windows/Linux/macOS with bundled RKCC toolchains.

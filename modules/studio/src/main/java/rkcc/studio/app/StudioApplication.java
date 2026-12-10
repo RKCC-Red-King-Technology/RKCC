@@ -39,7 +39,7 @@ public final class StudioApplication extends Application {
 
         MainShell shell = new MainShell(stage, services);
         Scene scene = new Scene(shell, settings.defaultWidth(), settings.defaultHeight());
-        services.themeManager().apply(scene);
+        services.themeManager().attachScene(scene);
 
         services.shortcutManager().attachToScene(
             scene,
@@ -51,6 +51,7 @@ public final class StudioApplication extends Application {
         );
 
         shell.restoreSessionOnStartup(stage, rawArgs == null || rawArgs.isEmpty());
+        services.themeManager().apply(scene, services.preferences().selectedThemeId());
 
         stage.setOnCloseRequest(event -> {
             if (!shell.confirmWindowClose()) {
@@ -89,6 +90,9 @@ public final class StudioApplication extends Application {
                     shell.services().commandRegistry().execute(rkcc.studio.commands.StudioCommands.INSERT_SNIPPET);
                 } else if ("--settings".equals(arg)) {
                     shell.services().commandRegistry().execute(rkcc.studio.commands.StudioCommands.OPEN_SETTINGS);
+                } else if ("--compiler".equals(arg)) {
+                    shell.services().commandRegistry().execute(rkcc.studio.commands.StudioCommands.VIEW_COMPILER_TOOLS);
+                    shell.services().commandRegistry().execute(rkcc.studio.commands.StudioCommands.TOGGLE_COMPILER_EXPLORER);
                 } else {
                     Path candidate = Path.of(arg).toAbsolutePath().normalize();
                     if (Files.isDirectory(candidate)) {

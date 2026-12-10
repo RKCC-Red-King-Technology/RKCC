@@ -245,6 +245,13 @@ public final class EditorGroupPane extends BorderPane {
         renderActiveContent();
     }
 
+    public void refreshLanguageModes() {
+        for (RichTextEditorSurface surface : surfacesByDocId.values()) {
+            surface.refreshLanguageDetection();
+        }
+        refreshTabs();
+    }
+
     public void removeDocumentView(DocumentModel doc) {
         int idx = groupDocs.indexOf(doc);
         if (idx < 0) {

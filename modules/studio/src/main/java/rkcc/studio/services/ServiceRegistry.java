@@ -2,8 +2,11 @@ package rkcc.studio.services;
 
 import rkcc.studio.commands.CommandRegistry;
 import rkcc.studio.commands.ShortcutManager;
+import rkcc.studio.compiler.execution.CompilerService;
 import rkcc.studio.editor.DocumentManager;
 import rkcc.studio.extensions.ExtensionCatalogService;
+import rkcc.studio.extensions.ExtensionDiscoveryService;
+import rkcc.studio.extensions.ExtensionStoragePaths;
 import rkcc.studio.extensions.StudioExtensionContext;
 import rkcc.studio.language.HighlightingService;
 import rkcc.studio.language.LanguageDetector;
@@ -47,6 +50,7 @@ public final class ServiceRegistry {
     private final LanguageDetector languageDetector;
     private final HighlightingService highlightingService;
     private final SnippetRegistry snippetRegistry;
+    private final CompilerService compilerService;
 
     public ServiceRegistry(
         StudioSettings settings,
@@ -68,7 +72,12 @@ public final class ServiceRegistry {
             new DocumentManager(workspaceService),
             commandRegistry,
             new ShortcutManager(),
-            new ExtensionCatalogService(),
+            new ExtensionCatalogService(new ExtensionDiscoveryService(
+                ExtensionStoragePaths.defaultPaths(),
+                Objects.requireNonNull(themeManager, "themeManager must not be null"),
+                new SnippetRegistry(),
+                new LanguageRegistry()
+            )),
             new NotificationService(),
             themeManager
         );
@@ -118,10 +127,13 @@ public final class ServiceRegistry {
         this.notificationService = Objects.requireNonNull(
             notificationService, "notificationService must not be null");
         this.themeManager = Objects.requireNonNull(themeManager, "themeManager must not be null");
-        this.languageRegistry = new LanguageRegistry();
+        LanguageRegistry langReg = extensionCatalogService.discoveryService().activationService() != null
+            ? resolveSharedLanguageRegistry(extensionCatalogService) : new LanguageRegistry();
+        this.languageRegistry = langReg;
         this.languageDetector = new LanguageDetector(this.languageRegistry);
         this.highlightingService = new HighlightingService();
-        this.snippetRegistry = new SnippetRegistry();
+        this.snippetRegistry = resolveSharedSnippetRegistry(extensionCatalogService);
+        this.compilerService = new CompilerService();
         this.extensionContext = new StudioExtensionContext(
             workspaceManager, documentManager, commandRegistry, this.languageRegistry, this.snippetRegistry);
     }
@@ -223,5 +235,17 @@ public final class ServiceRegistry {
 
     public SnippetRegistry snippetRegistry() {
         return snippetRegistry;
+    }
+
+    public CompilerService compilerService() {
+        return compilerService;
+    }
+
+    private static LanguageRegistry resolveSharedLanguageRegistry(ExtensionCatalogService catalog) {
+        return catalog.discoveryService().activationService().languageRegistry();
+    }
+
+    private static SnippetRegistry resolveSharedSnippetRegistry(ExtensionCatalogService catalog) {
+        return catalog.discoveryService().activationService().snippetRegistry();
     }
 }

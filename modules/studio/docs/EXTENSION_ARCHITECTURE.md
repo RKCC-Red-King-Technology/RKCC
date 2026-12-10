@@ -1,15 +1,16 @@
-# RKCC Studio — Extension Architecture (Milestone 05)
+# RKCC Studio — Extension Architecture (Milestones 05–06)
 
-## 1. End-to-End Discovery Pipeline
+## 1. End-to-End Discovery, Transactional Install & Activation Pipeline
 
 ```mermaid
 flowchart LR
-    S1["VS Code CLI & Local Directories<br/>(Read-Only Sources)"] --> P["Python Capture Script<br/>(capture-vscode-extensions.py)"]
-    P --> M["Manifest Extraction & NLS<br/>(package.json / package.nls.json)"]
-    M --> C["Compatibility Analysis<br/>(Declarative vs. Host Requirements)"]
-    C --> J["Versioned JSON Inventory<br/>(%LOCALAPPDATA%/RKCCStudio/extensions)"]
-    J --> R["Java Extension Registry & Repository<br/>(Jackson Parsing & Search Service)"]
-    R --> UI["RKCC Studio Extensions Hub<br/>(Cards, Filters & Safe VSIX Inspector)"]
+    S1["VS Code CLI, Local Folders & VSIX<br/>(Untrusted Read-Only Inputs)"] --> P["Capture Script & VSIX Inspector<br/>(M05 Read-Only Inventory)"]
+    S1 --> VAL["Security Validator & Bounded JSONC<br/>(ExtensionPackageValidator / SecurityPolicy)"]
+    VAL --> PLAN["Install Preview & Dependency Check<br/>(ExtensionInstallationPreviewDialog)"]
+    PLAN --> TX["Transactional Staging & Rollback<br/>(ExtensionTransactionManager -> installed/)"]
+    TX --> REG["Persistent Installed Registry<br/>(installed-extensions.json)"]
+    REG --> ACT["Declarative Resource Activation<br/>(ThemeManager / SnippetRegistry / LanguageRegistry / Grammars)"]
+    ACT --> UI["RKCC Studio Workbench<br/>(ExtensionsHubView, SettingsView & Live Editor)"]
 ```
 
 ---
@@ -18,17 +19,15 @@ flowchart LR
 
 | Component | Responsibility |
 |---|---|
-| `ExtensionStatus`, `ExtensionSource`, `ExtensionContribution` | Enums, lifecycle state separation, pluggable `ExtensionSourceProvider`, and future compiler-hook contracts |
-| `ExtensionManifest`, `ExtensionCompatibilityReport`, `ExtensionDescriptor`, `ExtensionInventory` | Immutable domain models matching Inventory Schema `1.0.0` |
-| `ExtensionStoragePaths` | Platform-specific isolated directory structure (`inventories/`, `packages/`, `resources/`, `config/`, `temp/`, `installed/`) |
-| `ExtensionCompatibilityAnalyzer` | Jackson untrusted `package.json` parser, path/URL sanitizer, and preliminary compatibility classification |
-| `ExtensionRegistry` | Thread-safe in-memory index preserving multi-version extensions cleanly and separating captured vs. RKCC-installed entries |
-| `ExtensionInventoryRepository` | Atomic Jackson JSON serialization & resilient malformed-record handling |
-| `ExtensionSearchService` | Fast search across ID/name/publisher/description/category/contributions, filters, and sorting |
-| `PythonEnvironmentDetector` & `ExtensionCaptureService` | Safe `ProcessBuilder` integration with timeouts, cancellation, stderr/stdout logging, and pure-Java fallback when Python is missing |
-| `VsixInspectionService` | Hardened ZIP-stream VSIX manifest inspector with Zip Slip & zip-bomb guards |
-| `ExtensionDiscoveryService` & `ExtensionCatalogService` | Unified facade coordinating persistence reload, async discovery, VSIX inspection, and Extensions Hub views |
-| `StudioExtensionContext` | Permission-scoped API surface wrapping `LanguageRegistry`, `SnippetRegistry`, `CommandRegistry`, and read-only workspace/document snapshots |
+| `ExtensionStatus`, `InstalledExtensionStatus`, `ExtensionSource`, `ExtensionContribution` | Separated compatibility vs. installed/activation states, pluggable sources, and future compiler-hook contracts |
+| `ExtensionManifest`, `InstalledExtension`, `ExtensionDescriptor`, `ExtensionInventory`, `SemVerComparator` | Immutable models and SemVer ordering across captured and installed versions |
+| `ExtensionStoragePaths` | Platform-specific isolated layout (`inventories/`, `registry/`, `installed/`, `resources/{themes,snippets,languages,grammars}`, `temp/`) |
+| `ExtensionSecurityPolicy`, `ExtensionPackageValidator`, `ExtensionJsoncSupport`, `ExtensionOperationException` | Path traversal/UNC/ADS/reserved-name/symlink/JSON-depth (`<=32`)/size/ratio guards and bounded JSONC parser |
+| `ExtensionCompatibilityAnalyzer` & `ExtensionDependencyResolver` | Manifest parsing, compatibility triage, `extensionDependencies` / `extensionPack` analysis, and cycle detection |
+| `ExtensionRegistry`, `ExtensionInventoryRepository`, `InstalledExtensionRegistry`, `InstalledExtensionRepository` | Thread-safe in-memory state + atomic Jackson persistence for captured inventories and installed extensions |
+| `ExtensionTransactionManager`, `ExtensionInstallationService`, `ExtensionLifecycleService` | Lock-serialized staging, backup promotion, rollback, abandoned-temp sweep, upgrade/downgrade/version switch, enable/disable/uninstall, and startup restore |
+| `ExtensionThemeMapper`, `ExtensionSnippetImporter`, `ExtensionLanguageImporter`, `ExtensionGrammarImporter`, `ExtensionActivationService` | Safe declarative activation into `ThemeManager`, `SnippetRegistry`, `LanguageRegistry`, and validated grammar storage without script execution |
+| `ExtensionSearchService`, `ExtensionCaptureService`, `VsixInspectionService`, `ExtensionDiscoveryService`, `ExtensionCatalogService`, `StudioExtensionContext` | Search/filter/sort, async Python discovery with Java fallback, read-only VSIX inspection, and scoped extension context API |
 
 ---
 

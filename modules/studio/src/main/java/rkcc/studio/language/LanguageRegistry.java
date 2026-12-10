@@ -18,14 +18,58 @@ public final class LanguageRegistry {
     public static final String PLAIN_TEXT_ID = "plaintext";
 
     private final Map<String, LanguageDefinition> definitions = new ConcurrentHashMap<>();
+    private final Map<String, LanguageDefinition> builtInSnapshot = new ConcurrentHashMap<>();
+    private final Map<String, List<LanguageDefinition>> extensionLanguages = new ConcurrentHashMap<>();
+    private final List<Runnable> changeListeners = new java.util.concurrent.CopyOnWriteArrayList<>();
 
     public LanguageRegistry() {
         registerBuiltInLanguages();
+        builtInSnapshot.putAll(definitions);
     }
 
-    public void registerLanguage(LanguageDefinition definition) {
+    public synchronized void registerLanguage(LanguageDefinition definition) {
         Objects.requireNonNull(definition, "definition must not be null");
         definitions.put(definition.id().toLowerCase(Locale.ROOT), definition);
+        notifyListeners();
+    }
+
+    public synchronized void registerExtensionLanguages(String extensionId, List<LanguageDefinition> langs) {
+        Objects.requireNonNull(extensionId, "extensionId must not be null");
+        Objects.requireNonNull(langs, "langs must not be null");
+        extensionLanguages.put(extensionId.trim().toLowerCase(Locale.ROOT), List.copyOf(langs));
+        rebuildEffectiveDefinitions();
+    }
+
+    public synchronized int unregisterExtensionLanguages(String extensionId) {
+        if (extensionId == null || extensionId.isBlank()) {
+            return 0;
+        }
+        List<LanguageDefinition> removed = extensionLanguages.remove(
+            extensionId.trim().toLowerCase(Locale.ROOT));
+        rebuildEffectiveDefinitions();
+        return removed == null ? 0 : removed.size();
+    }
+
+    public void addChangeListener(Runnable listener) {
+        Objects.requireNonNull(listener, "listener must not be null");
+        changeListeners.add(listener);
+    }
+
+    private void rebuildEffectiveDefinitions() {
+        definitions.clear();
+        definitions.putAll(builtInSnapshot);
+        for (List<LanguageDefinition> extLangs : extensionLanguages.values()) {
+            for (LanguageDefinition lang : extLangs) {
+                definitions.put(lang.id().toLowerCase(Locale.ROOT), lang);
+            }
+        }
+        notifyListeners();
+    }
+
+    private void notifyListeners() {
+        for (Runnable r : changeListeners) {
+            r.run();
+        }
     }
 
     public Optional<LanguageDefinition> findById(String id) {

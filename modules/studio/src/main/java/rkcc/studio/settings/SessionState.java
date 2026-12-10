@@ -44,8 +44,39 @@ public record SessionState(
         EditorPreferences.WhitespaceMode whitespaceMode,
         boolean indentGuidesEnabled,
         boolean stickyScrollEnabled,
-        boolean snippetSuggestionsEnabled
+        boolean snippetSuggestionsEnabled,
+        String selectedThemeId,
+        boolean extensionNotificationsEnabled,
+        boolean extensionCompatibilityWarningsEnabled
     ) {
+        public EditorPreferenceSnapshot(
+            String fontFamily,
+            double lineSpacing,
+            boolean showLineNumbers,
+            boolean relativeLineNumbers,
+            boolean highlightCurrentLine,
+            int columnRuler,
+            boolean minimapEnabled,
+            int minimapWidth,
+            boolean codeFoldingEnabled,
+            boolean bracketMatchingEnabled,
+            boolean bracketColorizationEnabled,
+            boolean autoCloseBracketsEnabled,
+            boolean autoIndentEnabled,
+            EditorPreferences.WhitespaceMode whitespaceMode,
+            boolean indentGuidesEnabled,
+            boolean stickyScrollEnabled,
+            boolean snippetSuggestionsEnabled
+        ) {
+            this(
+                fontFamily, lineSpacing, showLineNumbers, relativeLineNumbers, highlightCurrentLine,
+                columnRuler, minimapEnabled, minimapWidth, codeFoldingEnabled,
+                bracketMatchingEnabled, bracketColorizationEnabled, autoCloseBracketsEnabled,
+                autoIndentEnabled, whitespaceMode, indentGuidesEnabled, stickyScrollEnabled,
+                snippetSuggestionsEnabled, "rkcc.midnight-violet", true, true
+            );
+        }
+
         public static EditorPreferenceSnapshot defaults() {
             return new EditorPreferenceSnapshot(
                 EditorPreferences.DEFAULT_FONT_FAMILY,
@@ -63,6 +94,9 @@ public record SessionState(
                 true,
                 EditorPreferences.WhitespaceMode.NONE,
                 true,
+                true,
+                true,
+                "rkcc.midnight-violet",
                 true,
                 true
             );
@@ -86,7 +120,10 @@ public record SessionState(
                 prefs.whitespaceMode(),
                 prefs.isIndentGuidesEnabled(),
                 prefs.isStickyScrollEnabled(),
-                prefs.isSnippetSuggestionsEnabled()
+                prefs.isSnippetSuggestionsEnabled(),
+                prefs.selectedThemeId(),
+                prefs.isExtensionNotificationsEnabled(),
+                prefs.isExtensionCompatibilityWarningsEnabled()
             );
         }
     }

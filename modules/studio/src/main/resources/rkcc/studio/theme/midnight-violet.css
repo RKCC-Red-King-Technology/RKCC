@@ -1582,3 +1582,131 @@
     -fx-control-inner-background: -rkcc-bg-editor;
     -fx-pref-height: 5px;
 }
+
+/* Milestone 06B Compiler Integration Styling */
+.compiler-toolbar {
+    -fx-background-color: -rkcc-bg-sidebar;
+    -fx-border-color: transparent transparent -rkcc-border transparent;
+    -fx-border-width: 0 0 1 0;
+}
+
+.compiler-explorer-pane {
+    -fx-background-color: -rkcc-bg-sidebar;
+    -fx-border-color: transparent transparent transparent -rkcc-border;
+    -fx-border-width: 0 0 0 1;
+}
+
+.compiler-explorer-tabs .tab-header-area {
+    -fx-background-color: -rkcc-bg-toolbar;
+}
+
+.compiler-explorer-tabs .tab-header-background {
+    -fx-background-color: -rkcc-bg-toolbar;
+    -fx-border-color: transparent transparent -rkcc-border transparent;
+    -fx-border-width: 0 0 1 0;
+}
+
+.compiler-explorer-tabs .tab {
+    -fx-background-color: transparent;
+    -fx-padding: 5 10 5 10;
+}
+
+.compiler-explorer-tabs .tab .tab-label {
+    -fx-text-fill: -rkcc-text-secondary;
+    -fx-font-size: 11.5px;
+    -fx-font-weight: 600;
+}
+
+.compiler-explorer-tabs .tab:selected {
+    -fx-background-color: -rkcc-bg-editor;
+    -fx-border-color: -rkcc-accent-primary transparent transparent transparent;
+    -fx-border-width: 2 0 0 0;
+}
+
+.compiler-explorer-tabs .tab:selected .tab-label {
+    -fx-text-fill: -rkcc-text-primary;
+}
+
+.studio-table {
+    -fx-background-color: -rkcc-bg-editor;
+    -fx-control-inner-background: -rkcc-bg-editor;
+    -fx-table-cell-border-color: -rkcc-border;
+    -fx-border-color: -rkcc-border;
+    -fx-border-width: 1;
+}
+
+.studio-table .column-header-background,
+.studio-table .column-header,
+.studio-table .filler,
+.studio-table .column-header-background .filler,
+.studio-table .show-hide-columns-button {
+    -fx-background-color: -rkcc-bg-toolbar;
+    -fx-border-color: transparent -rkcc-border -rkcc-border transparent;
+}
+
+.studio-table .placeholder .label {
+    -fx-text-fill: -rkcc-text-secondary;
+}
+
+.studio-table .column-header .label {
+    -fx-text-fill: -rkcc-text-secondary;
+    -fx-font-size: 11px;
+    -fx-font-weight: 600;
+}
+
+.studio-table .table-cell {
+    -fx-text-fill: -rkcc-text-primary;
+    -fx-font-size: 11.5px;
+}
+
+.studio-table .table-row-cell:selected {
+    -fx-background-color: -rkcc-selection;
+}
+
+.studio-tree {
+    -fx-background-color: -rkcc-bg-editor;
+    -fx-border-color: -rkcc-border;
+    -fx-border-width: 1;
+}
+
+.studio-tree .tree-cell {
+    -fx-background-color: -rkcc-bg-editor;
+    -fx-text-fill: -rkcc-text-primary;
+    -fx-font-family: "Consolas", "Cascadia Mono", monospace;
+    -fx-font-size: 11.5px;
+}
+
+.studio-tree .tree-cell:selected {
+    -fx-background-color: -rkcc-selection;
+    -fx-text-fill: -rkcc-accent-secondary;
+}
+
+.chart-plot-background {
+    -fx-background-color: -rkcc-bg-editor;
+}
+
+.chart-legend {
+    -fx-background-color: -rkcc-bg-toolbar;
+    -fx-border-color: -rkcc-border;
+    -fx-border-radius: 4;
+}
+
+.chart-legend-item {
+    -fx-text-fill: -rkcc-text-primary;
+}
+
+.axis {
+    -fx-tick-label-fill: -rkcc-text-secondary;
+}
+
+.axis-label {
+    -fx-text-fill: -rkcc-text-secondary;
+}
+
+.default-color0.chart-bar {
+    -fx-bar-fill: -rkcc-accent-primary;
+}
+
+.default-color1.chart-bar {
+    -fx-bar-fill: -rkcc-success;
+}

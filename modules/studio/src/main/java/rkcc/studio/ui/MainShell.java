@@ -5,12 +5,14 @@ import javafx.geometry.Orientation;
 import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.ChoiceDialog;
 import javafx.scene.control.SplitPane;
 import javafx.scene.input.TransferMode;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
 import javafx.stage.DirectoryChooser;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
@@ -19,8 +21,21 @@ import rkcc.studio.app.StudioMetadata;
 import rkcc.studio.commands.CommandRegistry;
 import rkcc.studio.commands.StudioCommand;
 import rkcc.studio.commands.StudioCommands;
+import rkcc.studio.compiler.acceleration.AccelerationConfiguration;
+import rkcc.studio.compiler.benchmark.BenchmarkRequest;
+import rkcc.studio.compiler.benchmark.CompilationMetrics;
+import rkcc.studio.compiler.capabilities.CompilerCapabilities;
+import rkcc.studio.compiler.capabilities.OptimizationLevel;
+import rkcc.studio.compiler.execution.CompilationResult;
+import rkcc.studio.compiler.optimization.OptimizationConfiguration;
+import rkcc.studio.ui.compiler.CompilerDeveloperToolsPane;
+import rkcc.studio.ui.compiler.CompilerExplorerPane;
+import rkcc.studio.ui.compiler.CompilerToolbar;
+import rkcc.studio.ui.compiler.DeveloperDockCompilerTabs;
+import rkcc.studio.ui.compiler.NewJavaProjectDialog;
 import rkcc.studio.editor.DocumentManager;
 import rkcc.studio.editor.DocumentModel;
+import rkcc.studio.editor.LineEnding;
 import rkcc.studio.extensions.ExtensionEntry;
 import rkcc.studio.services.NotificationService;
 import rkcc.studio.services.ServiceRegistry;
@@ -75,9 +90,13 @@ public final class MainShell extends StackPane {
 
     private final StudioMenuBar menuBar;
     private final WorkspaceHeader header;
+    private final CompilerToolbar compilerToolbar;
     private final ActivityRail activityRail;
     private final SidebarPane sidebarPane;
     private final DeveloperDock developerDock;
+    private final DeveloperDockCompilerTabs dockCompilerTabs;
+    private final CompilerExplorerPane compilerExplorerPane;
+    private final CompilerDeveloperToolsPane compilerToolsPane;
     private final EditorWorkspacePane editorWorkspace;
     private final WelcomeView welcomeView;
     private final ExtensionsHubView extensionsHubView;
@@ -100,11 +119,14 @@ public final class MainShell extends StackPane {
 
     private final SplitPane horizontalSplit = new SplitPane();
     private final SplitPane verticalSplit = new SplitPane();
+    private final SplitPane editorExplorerSplit = new SplitPane();
 
     private boolean sidebarVisible = true;
     private boolean dockVisible = false;
-    private double savedSidebarDivider = 0.22;
-    private double savedDockDivider = 0.76;
+    private boolean compilerExplorerVisible = false;
+    private double savedSidebarDivider = 0.23;
+    private double savedDockDivider = 0.68;
+    private double savedExplorerDivider = 0.64;
 
     public MainShell(Stage stage, ServiceRegistry services) {
         this.stage = stage;
@@ -128,9 +150,11 @@ public final class MainShell extends StackPane {
         );
         this.extensionsHubView = new ExtensionsHubView(
             services.extensionCatalogService(),
-            notifications
+            notifications,
+            services.preferences()
         );
-        this.settingsView = new SettingsView(services.preferences());
+        this.settingsView = new SettingsView(services.preferences(), services.themeManager());
+        this.settingsView.setCompilerSettingsAction(() -> openSidebarSection(ActivityRail.Section.COMPILER_TOOLS));
 
         this.editorWorkspace = new EditorWorkspacePane(
             documentManager,
@@ -177,6 +201,39 @@ public final class MainShell extends StackPane {
         this.sidebarPane.attachWorkspaceViews(explorerTreeView, workspaceSearchPane);
 
         this.developerDock = new DeveloperDock(notifications, this::toggleDeveloperDock);
+        this.dockCompilerTabs = new DeveloperDockCompilerTabs(
+            services.compilerService(),
+            notifications,
+            this::currentWorkspaceRootOrNull,
+            this::navigateToFileLocation
+        );
+        this.developerDock.attachCompilerTabs(dockCompilerTabs);
+
+        this.compilerExplorerPane = new CompilerExplorerPane(
+            services.compilerService(),
+            notifications,
+            this::openFilePath,
+            this::openTextInspectionTab,
+            this::navigateToFileLocation,
+            () -> setCompilerExplorerVisible(false)
+        );
+
+        this.compilerToolbar = new CompilerToolbar(services.compilerService(), services.commandRegistry());
+        this.compilerToolsPane = new CompilerDeveloperToolsPane(
+            services.compilerService(),
+            notifications,
+            () -> activeEditorDoc().map(DocumentModel::filePath).orElse(null),
+            this::currentWorkspaceRootOrNull,
+            () -> {
+                compilerToolbar.refreshStates();
+                syncShellState();
+            }
+        );
+        this.sidebarPane.attachCompilerToolsPane(compilerToolsPane);
+        this.welcomeView.setCompilerActions(
+            this::newJavaProjectAction,
+            () -> openSidebarSection(ActivityRail.Section.COMPILER_TOOLS)
+        );
         this.activityRail = new ActivityRail(this::handleActivityRailSelection);
 
         this.menuBar = new StudioMenuBar(
@@ -220,9 +277,13 @@ public final class MainShell extends StackPane {
         );
         this.fileWatcherService = createFileWatcher();
 
+        editorExplorerSplit.setOrientation(Orientation.HORIZONTAL);
+        editorExplorerSplit.getStyleClass().add("studio-split-pane");
+        editorExplorerSplit.getItems().add(editorWorkspace);
+
         verticalSplit.setOrientation(Orientation.VERTICAL);
         verticalSplit.getStyleClass().add("studio-split-pane");
-        verticalSplit.getItems().add(editorWorkspace);
+        verticalSplit.getItems().add(editorExplorerSplit);
 
         horizontalSplit.setOrientation(Orientation.HORIZONTAL);
         horizontalSplit.getStyleClass().add("studio-split-pane");
@@ -233,8 +294,10 @@ public final class MainShell extends StackPane {
         HBox workbenchRow = new HBox(activityRail, horizontalSplit);
         HBox.setHgrow(horizontalSplit, Priority.ALWAYS);
 
+        VBox topHeaderStack = new VBox(header, compilerToolbar);
+
         BorderPane mainLayout = new BorderPane();
-        mainLayout.setTop(header);
+        mainLayout.setTop(topHeaderStack);
         mainLayout.setCenter(workbenchRow);
         mainLayout.setBottom(statusBar);
 
@@ -246,19 +309,73 @@ public final class MainShell extends StackPane {
         bindPreferenceListeners();
         editorWorkspace.attachSpecialViews(welcomeView, extensionsHubView, settingsView);
         services.extensionDiscoveryService().registry().addListener(inv ->
-            javafx.application.Platform.runLater(() -> sidebarPane.setExtensionsSummaryText(
-                "Captured: " + inv.summary().totalDiscovered()
-                    + " (" + inv.summary().importCandidates() + " import candidates, "
-                    + inv.summary().requiresHostCount() + " require host) · Installed in RKCC: 0."
-            ))
-        );
+            Platform.runLater(this::updateExtensionsSidebarSummary));
+        services.extensionDiscoveryService().installedRegistry().addListener(list ->
+            Platform.runLater(() -> {
+                updateExtensionsSidebarSummary();
+                settingsView.refreshThemeChoices();
+                syncShellState();
+            }));
+        services.languageRegistry().addChangeListener(() ->
+            Platform.runLater(() -> {
+                editorWorkspace.refreshLanguageModes();
+                syncShellState();
+            }));
         services.extensionDiscoveryService().restorePersistedInventoryIfPresent();
+        List<String> initialRestoreWarnings = services.extensionDiscoveryService()
+            .restoreInstalledExtensionsOnStartup(services.preferences().selectedThemeId());
+        settingsView.refreshThemeChoices();
+        updateExtensionsSidebarSummary();
+        services.compilerService().addCompilationListener(res ->
+            Platform.runLater(() -> {
+                dockCompilerTabs.onCompilationCompleted(res);
+                compilerExplorerPane.updateFromCompilation(res, services.compilerService().activeCapabilities());
+                if (res.assemblyText() != null || !res.tokens().isEmpty() || res.astRoot() != null) {
+                    setCompilerExplorerVisible(true);
+                }
+                if (!res.diagnostics().isEmpty()) {
+                    openDockTab(DeveloperDock.DockTab.PROBLEMS);
+                } else {
+                    openDockTab(DeveloperDock.DockTab.DEBUG_CONSOLE);
+                }
+                notifications.notify(
+                    res.success() ? NotificationService.Level.SUCCESS : NotificationService.Level.ERROR,
+                    res.summaryMessage()
+                );
+                compilerToolbar.refreshStates();
+                syncShellState();
+            }));
+        services.compilerService().addExecutionListener(exec ->
+            Platform.runLater(() -> {
+                dockCompilerTabs.onExecutionCompleted(exec);
+                openDockTab(DeveloperDock.DockTab.DEBUG_CONSOLE);
+                notifications.notify(
+                    exec.success() ? NotificationService.Level.SUCCESS : NotificationService.Level.ERROR,
+                    exec.summaryMessage()
+                );
+                compilerToolbar.refreshStates();
+                syncShellState();
+            }));
+        services.compilerService().addBenchmarkListener(bench ->
+            Platform.runLater(() -> {
+                dockCompilerTabs.onBenchmarkCompleted(bench);
+                openDockTab(DeveloperDock.DockTab.BENCHMARKS);
+                notifications.notify(
+                    bench.success() ? NotificationService.Level.SUCCESS : NotificationService.Level.ERROR,
+                    bench.statusMessage()
+                );
+                compilerToolbar.refreshStates();
+                syncShellState();
+            }));
         refreshRecentProjects();
         syncShellState();
         notifications.notify(
             NotificationService.Level.SUCCESS,
             StudioMetadata.APP_NAME + " " + StudioMetadata.APP_VERSION + " ready"
         );
+        for (String warning : initialRestoreWarnings) {
+            notifications.notify(NotificationService.Level.WARNING, warning);
+        }
     }
 
     public ServiceRegistry services() {
@@ -288,6 +405,7 @@ public final class MainShell extends StackPane {
         if (fileWatcherService != null) {
             fileWatcherService.close();
         }
+        services.compilerService().shutdown();
         watchSuppressionScheduler.shutdownNow();
         return true;
     }
@@ -295,6 +413,13 @@ public final class MainShell extends StackPane {
     public void restoreSessionOnStartup(Stage targetStage, boolean restoreWorkspaceAndFiles) {
         SessionState state = services.sessionPersistenceService().load(StudioSettings.defaults());
         applyPersistedPreferences(state);
+        List<String> restoreWarnings = services.extensionDiscoveryService()
+            .restoreInstalledExtensionsOnStartup(state.editorPrefs().selectedThemeId());
+        settingsView.refreshThemeChoices();
+        updateExtensionsSidebarSummary();
+        for (String warning : restoreWarnings) {
+            notifications.notify(NotificationService.Level.WARNING, warning);
+        }
         if (targetStage != null && state.windowWidth() >= 640 && state.windowHeight() >= 480) {
             targetStage.setWidth(state.windowWidth());
             targetStage.setHeight(state.windowHeight());
@@ -327,6 +452,19 @@ public final class MainShell extends StackPane {
         });
         services.preferences().tabWidthProperty().addListener((obs, o, n) -> syncShellState());
         services.preferences().insertSpacesProperty().addListener((obs, o, n) -> syncShellState());
+        services.preferences().selectedThemeIdProperty().addListener((obs, oldId, newId) -> {
+            if (getScene() != null) {
+                services.themeManager().apply(getScene(), newId);
+            } else {
+                services.themeManager().setActiveThemeId(newId);
+            }
+        });
+        services.themeManager().activeThemeIdProperty().addListener((obs, oldId, newId) -> {
+            if (newId != null && !newId.equals(services.preferences().selectedThemeId())) {
+                services.preferences().setSelectedThemeId(newId);
+            }
+            Platform.runLater(settingsView::refreshThemeChoices);
+        });
     }
 
     private void registerAllCommands() {
@@ -530,19 +668,28 @@ public final class MainShell extends StackPane {
             "", () -> true, () -> openSidebarSection(ActivityRail.Section.SOURCE_CONTROL)));
         reg.register(cmd(StudioCommands.VIEW_RUN_DEBUG, "View", "Show Run and Debug", "Focus Run and Debug in sidebar",
             "", () -> true, () -> openSidebarSection(ActivityRail.Section.RUN_DEBUG)));
+        reg.register(cmd(StudioCommands.VIEW_COMPILER_TOOLS, "Compiler", "Compiler Developer Tools", "Open Compiler Toolchain, Acceleration & Benchmark Tools in sidebar",
+            "", () -> true, () -> openSidebarSection(ActivityRail.Section.COMPILER_TOOLS)));
+        reg.register(cmd(StudioCommands.TOGGLE_COMPILER_EXPLORER, "Compiler", "Toggle Compiler Explorer", "Show or hide Assembly, Tokens, AST, and Build Artifacts pane",
+            shortcuts.displayTextFor(StudioCommands.TOGGLE_COMPILER_EXPLORER),
+            () -> true, () -> setCompilerExplorerVisible(!compilerExplorerVisible)));
         reg.register(cmd(StudioCommands.OPEN_EXTENSIONS, "View", "Open Extensions", "Open the Extensions Hub",
             shortcuts.displayTextFor(StudioCommands.OPEN_EXTENSIONS), () -> true,
             () -> openExtensionsTab(ExtensionEntry.Status.AVAILABLE)));
         reg.register(cmd(StudioCommands.OPEN_SETTINGS, "View", "Open Settings", "Open RKCC Studio Settings",
             "", () -> true, () -> editorWorkspace.showSpecialView(EditorWorkspacePane.SpecialViewKind.SETTINGS)));
-        reg.register(cmd(StudioCommands.DOCK_TERMINAL, "View", "Show Terminal Panel", "Open Terminal tab in developer dock",
+        reg.register(cmd(StudioCommands.DOCK_TERMINAL, "View", "Show Command Console", "Open Command Console tab in developer dock",
             "", () -> true, () -> openDockTab(DeveloperDock.DockTab.TERMINAL)));
         reg.register(cmd(StudioCommands.DOCK_PROBLEMS, "View", "Show Problems Panel", "Open Problems tab in developer dock",
             "", () -> true, () -> openDockTab(DeveloperDock.DockTab.PROBLEMS)));
         reg.register(cmd(StudioCommands.DOCK_OUTPUT, "View", "Show Output Panel", "Open Output tab in developer dock",
             "", () -> true, () -> openDockTab(DeveloperDock.DockTab.OUTPUT)));
-        reg.register(cmd(StudioCommands.DOCK_DEBUG_CONSOLE, "View", "Show Debug Console", "Open Debug Console tab in developer dock",
+        reg.register(cmd(StudioCommands.DOCK_DEBUG_CONSOLE, "View", "Show Compiler Output Panel", "Open Compiler Output tab in developer dock",
             "", () -> true, () -> openDockTab(DeveloperDock.DockTab.DEBUG_CONSOLE)));
+        reg.register(cmd(StudioCommands.DOCK_PERFORMANCE, "View", "Show Performance Dashboard", "Open Compiler Performance Dashboard tab in developer dock",
+            "", () -> true, () -> openDockTab(DeveloperDock.DockTab.PERFORMANCE)));
+        reg.register(cmd(StudioCommands.DOCK_BENCHMARKS, "View", "Show Benchmarks Panel", "Open Compiler Benchmarks tab in developer dock",
+            "", () -> true, () -> openDockTab(DeveloperDock.DockTab.BENCHMARKS)));
         reg.register(cmd(StudioCommands.FOCUS_MODE, "View", "Focus Mode", "Toggle distraction-free focus mode",
             "", () -> true, () -> services.preferences().setFocusMode(!services.preferences().isFocusMode())));
         reg.register(cmd(StudioCommands.FULL_SCREEN, "View", "Toggle Full Screen", "Toggle full screen window mode",
@@ -624,15 +771,50 @@ public final class MainShell extends StackPane {
             "", () -> true, () -> openExtensionsTab(ExtensionEntry.Status.AVAILABLE)));
         reg.register(cmd(StudioCommands.EXTENSIONS_INSTALLED, "Extensions", "Installed Extensions", "View extensions installed inside RKCC Studio",
             "", () -> true, () -> openExtensionsTab(ExtensionEntry.Status.INSTALLED)));
+        reg.register(cmd(StudioCommands.EXTENSIONS_ENABLED, "Extensions", "Enabled Extensions", "View currently active installed extensions",
+            "", () -> true, () -> openExtensionsSection(ExtensionsHubView.HubSection.ENABLED)));
+        reg.register(cmd(StudioCommands.EXTENSIONS_DISABLED, "Extensions", "Disabled Extensions", "View disabled installed extensions",
+            "", () -> true, () -> openExtensionsSection(ExtensionsHubView.HubSection.DISABLED)));
         reg.register(cmd(StudioCommands.EXTENSIONS_RECOMMENDED, "Extensions", "Recommended Extensions", "View declarative import candidate extensions",
             "", () -> true, () -> openExtensionsTab(ExtensionEntry.Status.RECOMMENDED)));
         reg.register(cmd(StudioCommands.EXTENSIONS_UPDATES, "Extensions", "Check Extension Updates", "Review captured extensions and compatibility status",
             "", () -> true, () -> openExtensionsTab(ExtensionEntry.Status.UPDATE_AVAILABLE)));
-        reg.register(cmd(StudioCommands.EXTENSIONS_INSTALL_VSIX, "Extensions", "Inspect VSIX Package...", "Inspect a local .vsix extension package read-only",
+        reg.register(cmd(StudioCommands.EXTENSIONS_INSTALL_VSIX, "Extensions", "Install Extension from VSIX...",
+            "Validate, preview, and install a local .vsix package",
             "", () -> true, () -> {
-                openExtensionsTab(ExtensionEntry.Status.AVAILABLE);
-                extensionsHubView.triggerInstallFromVsix();
+                openExtensionsSection(ExtensionsHubView.HubSection.INSTALLED);
+                extensionsHubView.triggerInstallVsixDialog();
             }));
+        reg.register(cmd(StudioCommands.EXTENSIONS_IMPORT_LOCAL, "Extensions", "Import Local Extension...",
+            "Import selected local VS Code extension directory read-only",
+            "", () -> true, () -> {
+                openExtensionsSection(ExtensionsHubView.HubSection.LOCAL_VSCODE);
+                extensionsHubView.triggerImportSelectedLocalExtension();
+            }));
+        reg.register(cmd(StudioCommands.EXTENSIONS_INSPECT_VSIX, "Extensions", "Inspect VSIX Package (Read-Only)...",
+            "Inspect contents and manifest of a local .vsix package without installing",
+            "", () -> true, () -> {
+                openExtensionsSection(ExtensionsHubView.HubSection.CAPTURED);
+                extensionsHubView.triggerInspectVsixReadOnly();
+            }));
+        reg.register(cmd(StudioCommands.EXTENSIONS_REFRESH_INSTALLED, "Extensions", "Refresh Installed Extensions",
+            "Reload installed extension registry and re-validate active declarative resources",
+            "", () -> true, () -> {
+                List<String> warnings = services.extensionDiscoveryService()
+                    .restoreInstalledExtensionsOnStartup(services.preferences().selectedThemeId());
+                settingsView.refreshThemeChoices();
+                updateExtensionsSidebarSummary();
+                openExtensionsSection(ExtensionsHubView.HubSection.INSTALLED);
+                notifications.notify(
+                    warnings.isEmpty() ? NotificationService.Level.INFO : NotificationService.Level.WARNING,
+                    warnings.isEmpty()
+                        ? "Refreshed installed extensions (" + services.extensionDiscoveryService().installedRegistry().allInstalled().size() + ")."
+                        : warnings.get(0)
+                );
+            }));
+        reg.register(cmd(StudioCommands.EXTENSIONS_MANAGE_THEMES, "Extensions", "Manage Extension Themes...",
+            "Switch active editor color theme or restore Midnight Violet",
+            "", () -> true, this::manageExtensionThemesDialog));
 
         // Help
         reg.register(cmd(StudioCommands.HELP_WELCOME, "Help", "Welcome", "Open Welcome screen",
@@ -648,11 +830,54 @@ public final class MainShell extends StackPane {
         reg.register(cmd(StudioCommands.HELP_ABOUT, "Help", "About RKCC Studio", "Show RKCC Studio version and environment info",
             "", () -> true, this::showAboutDialog));
 
+        // Compiler, Execution, Acceleration, Optimization & Benchmarking (M06B)
+        reg.register(cmd(StudioCommands.COMPILER_NEW_PROJECT, "Compiler", "New Java / RKCC Project...",
+            "Create a new portable Java or RKCC compiler starter project", "", () -> true, this::newJavaProjectAction));
+        reg.register(cmd(StudioCommands.COMPILER_COMPILE, "Compiler", "Compile Active File",
+            "Compile the active Java file using the selected compiler backend",
+            shortcuts.displayTextFor(StudioCommands.COMPILER_COMPILE),
+            () -> activeEditorDoc().isPresent(), this::compileActiveAction));
+        reg.register(cmd(StudioCommands.COMPILER_RUN, "Compiler", "Run Last Build",
+            "Execute verified build artifact from latest successful compilation",
+            shortcuts.displayTextFor(StudioCommands.COMPILER_RUN),
+            () -> services.compilerService().latestCompilation().flatMap(CompilationResult::findRunnableArtifact).isPresent(),
+            this::runLastBuildAction));
+        reg.register(cmd(StudioCommands.COMPILER_COMPILE_AND_RUN, "Compiler", "Compile and Run",
+            "Compile active file and run generated program",
+            shortcuts.displayTextFor(StudioCommands.COMPILER_COMPILE_AND_RUN),
+            () -> activeEditorDoc().isPresent(), this::compileAndRunAction));
+        reg.register(cmd(StudioCommands.COMPILER_STOP, "Compiler", "Stop Active Compiler/Run Process",
+            "Cancel currently running compilation, program execution, or benchmark",
+            shortcuts.displayTextFor(StudioCommands.COMPILER_STOP),
+            () -> services.compilerService().state().isBusy(),
+            () -> services.compilerService().cancelCurrentOperation()));
+        reg.register(cmd(StudioCommands.COMPILER_CLEAN, "Compiler", "Clean Build Artifacts",
+            "Safely remove generated artifacts inside isolated build directory", "", () -> true, this::cleanCompilerAction));
+        reg.register(cmd(StudioCommands.COMPILER_REBUILD, "Compiler", "Rebuild Active File",
+            "Clean build output and recompile active file",
+            "", () -> activeEditorDoc().isPresent(), this::rebuildCompilerAction));
+        reg.register(cmd(StudioCommands.COMPILER_ACCELERATE, "Compiler", "Run Accelerated Compilation",
+            "Invoke compiler acceleration options when supported by active backend",
+            "", () -> activeEditorDoc().isPresent(), this::accelerateCompilerAction));
+        reg.register(cmd(StudioCommands.COMPILER_OPTIMIZE, "Compiler", "Run Optimized Compilation",
+            "Invoke compiler optimization passes when supported by active backend",
+            "", () -> activeEditorDoc().isPresent(), this::optimizeCompilerAction));
+        reg.register(cmd(StudioCommands.COMPILER_BENCHMARK, "Compiler", "Run Compiler Benchmark",
+            "Run repeatable warm-up and iteration measurements on active file",
+            shortcuts.displayTextFor(StudioCommands.COMPILER_BENCHMARK),
+            () -> activeEditorDoc().isPresent(), this::benchmarkCompilerAction));
+        reg.register(cmd(StudioCommands.COMPILER_TOOLCHAIN, "Compiler", "Detect Compiler Toolchain",
+            "Probe Java, javac, RKCC compiler modules, NASM, GCC, ld, and WSL", "", () -> true, () -> {
+                services.compilerService().refreshToolchainAndCapabilities(currentWorkspaceRootOrNull());
+                openSidebarSection(ActivityRail.Section.COMPILER_TOOLS);
+            }));
+        reg.register(cmd(StudioCommands.COMPILER_SETTINGS, "Compiler", "Open Compiler Configuration",
+            "Configure local RKCC compiler paths and developer tools",
+            "", () -> true, () -> openSidebarSection(ActivityRail.Section.COMPILER_TOOLS)));
+
         // Documented pending commands for Command Palette visibility
-        reg.register(pendingCmd("studio.git.clone", "Source Control", "Clone Git Repository", "Milestone 05"));
-        reg.register(pendingCmd("studio.neovim.connect", "Editor", "Connect Neovim Runtime", "Future Milestone"));
-        reg.register(pendingCmd("studio.run.withoutDebug", "Run", "Run Without Debugging", "Milestone 04"));
-        reg.register(pendingCmd("studio.terminal.new", "Terminal", "New Terminal", "Milestone 04"));
+        reg.register(pendingCmd("studio.git.clone", "Source Control", "Clone Git Repository", "Milestone 11"));
+        reg.register(pendingCmd("studio.neovim.connect", "Editor", "Connect Neovim Runtime", "Milestone 09"));
     }
 
     private static StudioCommand cmd(
@@ -1034,13 +1259,75 @@ public final class MainShell extends StackPane {
         dockVisible = visible;
     }
 
+    private void setCompilerExplorerVisible(boolean visible) {
+        if (visible == compilerExplorerVisible) {
+            return;
+        }
+        if (visible) {
+            if (!editorExplorerSplit.getItems().contains(compilerExplorerPane)) {
+                editorExplorerSplit.getItems().add(compilerExplorerPane);
+                editorExplorerSplit.setDividerPositions(savedExplorerDivider);
+            }
+        } else {
+            if (!editorExplorerSplit.getDividers().isEmpty()) {
+                savedExplorerDivider = editorExplorerSplit.getDividers().get(0).getPosition();
+            }
+            editorExplorerSplit.getItems().remove(compilerExplorerPane);
+        }
+        compilerExplorerVisible = visible;
+    }
+
     private void openExtensionsTab(ExtensionEntry.Status category) {
         extensionsHubView.selectCategory(category);
+        showExtensionsWorkspacePane();
+    }
+
+    private void openExtensionsSection(ExtensionsHubView.HubSection section) {
+        extensionsHubView.selectSection(section);
+        showExtensionsWorkspacePane();
+    }
+
+    private void showExtensionsWorkspacePane() {
         editorWorkspace.showSpecialView(EditorWorkspacePane.SpecialViewKind.EXTENSIONS);
         if (sidebarVisible) {
             sidebarPane.showSection(ActivityRail.Section.EXTENSIONS);
         }
         activityRail.setActiveSection(ActivityRail.Section.EXTENSIONS, sidebarVisible);
+    }
+
+    private void updateExtensionsSidebarSummary() {
+        var inv = services.extensionDiscoveryService().registry().currentInventory();
+        var installed = services.extensionDiscoveryService().installedRegistry().allInstalled();
+        long enabledCount = installed.stream().filter(ext -> ext.enabled()).count();
+        sidebarPane.setExtensionsSummaryText(
+            "Captured: " + inv.summary().totalDiscovered()
+                + " (" + inv.summary().importCandidates() + " import candidates) · Installed: "
+                + installed.size() + " · Enabled: " + enabledCount
+        );
+    }
+
+    private void manageExtensionThemesDialog() {
+        var themes = services.themeManager().availableThemes();
+        var current = services.themeManager().findTheme(services.themeManager().activeThemeId())
+            .orElse(themes.get(0));
+        ChoiceDialog<rkcc.studio.ui.theme.ThemeManager.ThemeOption> dialog = new ChoiceDialog<>(current, themes);
+        dialog.initOwner(stage);
+        dialog.setTitle("Manage Extension Themes — " + StudioMetadata.APP_NAME);
+        dialog.setHeaderText("Select Active Studio Color Theme");
+        dialog.setContentText("Color Theme:");
+        dialog.showAndWait().ifPresent(choice -> {
+            services.preferences().setSelectedThemeId(choice.themeId());
+            if (getScene() != null) {
+                services.themeManager().apply(getScene(), choice.themeId());
+            } else {
+                services.themeManager().setActiveThemeId(choice.themeId());
+            }
+            settingsView.refreshThemeChoices();
+            notifications.notify(
+                NotificationService.Level.INFO,
+                "Applied color theme: " + choice.displayName()
+            );
+        });
     }
 
     private void openCommandPalette() {
@@ -1164,6 +1451,28 @@ public final class MainShell extends StackPane {
                 })
                 .orElse(workspaceTitle);
             stage.setTitle(context != null ? context + " — " + StudioMetadata.APP_NAME : StudioMetadata.APP_NAME);
+        }
+        if (compilerToolbar != null) {
+            compilerToolbar.setHasActiveSource(activeSurface.isPresent());
+            compilerToolbar.refreshStates();
+        }
+        if (services.compilerService() != null) {
+            CompilerCapabilities caps = services.compilerService().activeCapabilities();
+            String backendName = caps != null
+                ? caps.compilerName()
+                : services.compilerService().configuration().activeProviderId();
+            String durationText = services.compilerService().latestCompilation()
+                .map(CompilationResult::metrics)
+                .map(CompilationMetrics::editorMeasuredTotalMs)
+                .filter(ms -> ms >= 0)
+                .map(ms -> String.format(java.util.Locale.ROOT, "%.1f ms", ms))
+                .orElse("--");
+            statusBar.updateCompilerMetrics(backendName, durationText);
+            settingsView.updateCompilerSummary(
+                "Active Backend: " + backendName
+                    + "  |  Target: " + services.compilerService().configuration().targetPlatform().displayName()
+                    + "  |  Build Dir: " + services.compilerService().configuration().relativeBuildDir()
+            );
         }
     }
 
@@ -1313,6 +1622,13 @@ public final class MainShell extends StackPane {
             openSidebarSection(ActivityRail.Section.EXPLORER);
         }
         refreshRecentProjects();
+        Path workspaceRoot = currentWorkspaceRootOrNull();
+        if (services.compilerService() != null) {
+            services.compilerService().onWorkspaceChanged(workspaceRoot);
+        }
+        if (compilerToolsPane != null) {
+            compilerToolsPane.refreshAll();
+        }
         syncShellState();
     }
 
@@ -1541,6 +1857,9 @@ public final class MainShell extends StackPane {
         prefs.setIndentGuidesEnabled(adv.indentGuidesEnabled());
         prefs.setStickyScrollEnabled(adv.stickyScrollEnabled());
         prefs.setSnippetSuggestionsEnabled(adv.snippetSuggestionsEnabled());
+        prefs.setSelectedThemeId(adv.selectedThemeId());
+        prefs.setExtensionNotificationsEnabled(adv.extensionNotificationsEnabled());
+        prefs.setExtensionCompatibilityWarningsEnabled(adv.extensionCompatibilityWarningsEnabled());
     }
 
     private void restoreSessionWorkspaceIfIdle(SessionState state) {
@@ -1593,6 +1912,166 @@ public final class MainShell extends StackPane {
         alert.setHeaderText(heading);
         alert.setContentText(detail);
         alert.showAndWait();
+    }
+
+    private Path currentWorkspaceRootOrNull() {
+        return services.workspaceManager().currentWorkspace().rootFolders().stream()
+            .findFirst()
+            .orElse(null);
+    }
+
+    private void openTextInspectionTab(String title, String content) {
+        String safeTitle = (title == null || title.isBlank()) ? "compiler-inspection.txt" : title;
+        DocumentModel scratch = new DocumentModel(null, safeTitle, content != null ? content : "", LineEnding.LF);
+        editorWorkspace.openOrSelectDocument(scratch);
+    }
+
+    private void navigateToFileLocation(Path filePath, int line, int col) {
+        if (filePath == null) {
+            return;
+        }
+        try {
+            DocumentModel doc = documentManager.openFile(filePath);
+            if (line > 0) {
+                editorWorkspace.jumpToLocation(doc, line, Math.max(1, col), 0);
+            } else {
+                editorWorkspace.openOrSelectDocument(doc);
+            }
+            refreshRecentProjects();
+        } catch (IOException ex) {
+            reportError("Unable to open diagnostic location", ex);
+        }
+    }
+
+    private void newJavaProjectAction() {
+        NewJavaProjectDialog.showAndCreate(stage, services.compilerService())
+            .ifPresent(created -> {
+                openFolderPath(created.projectDirectory());
+                openFilePath(created.mainSourceFile());
+                notifications.notify(
+                    NotificationService.Level.SUCCESS,
+                    "Created project '" + created.projectDirectory().getFileName() + "'"
+                );
+            });
+    }
+
+    private Optional<Path> prepareActiveSourceForBuild() {
+        Optional<DocumentModel> docOpt = activeEditorDoc();
+        if (docOpt.isEmpty()) {
+            notifications.notify(NotificationService.Level.WARNING, "Open a Java or RKCC source file before compiling.");
+            return Optional.empty();
+        }
+        DocumentModel doc = docOpt.get();
+        if (doc.filePath() == null) {
+            if (!saveDocumentAs(doc)) {
+                return Optional.empty();
+            }
+        } else if (doc.isDirty()) {
+            if (!saveDocument(doc)) {
+                return Optional.empty();
+            }
+        }
+        return Optional.ofNullable(doc.filePath());
+    }
+
+    private void compileActiveAction() {
+        prepareActiveSourceForBuild().ifPresent(source -> {
+            notifications.notify(NotificationService.Level.INFO, "Compiling " + source.getFileName() + "...");
+            services.compilerService().compileAsync(source, null, null);
+        });
+    }
+
+    private void runLastBuildAction() {
+        Optional<CompilationResult> latest = services.compilerService().latestCompilation();
+        if (latest.isEmpty() || !latest.get().success() || latest.get().findRunnableArtifact().isEmpty()) {
+            notifications.notify(NotificationService.Level.WARNING, "No runnable build artifact found. Compiling active file first...");
+            compileAndRunAction();
+            return;
+        }
+        services.compilerService().runLastSuccessfulBuildAsync(List.of(), "");
+    }
+
+    private void compileAndRunAction() {
+        prepareActiveSourceForBuild().ifPresent(source -> {
+            notifications.notify(NotificationService.Level.INFO, "Compiling & running " + source.getFileName() + "...");
+            services.compilerService().compileAndRunAsync(source, List.of(), "");
+        });
+    }
+
+    private void cleanCompilerAction() {
+        Path anchor = activeEditorDoc().map(DocumentModel::filePath).orElse(currentWorkspaceRootOrNull());
+        if (anchor == null) {
+            notifications.notify(NotificationService.Level.WARNING, "Open a file or workspace folder before cleaning build artifacts.");
+            return;
+        }
+        services.compilerService().cleanBuildAsync(anchor).thenAccept(res ->
+            Platform.runLater(() -> {
+                notifications.notify(
+                    res.success() ? NotificationService.Level.SUCCESS : NotificationService.Level.WARNING,
+                    res.summary()
+                );
+                syncShellState();
+            }));
+    }
+
+    private void rebuildCompilerAction() {
+        prepareActiveSourceForBuild().ifPresent(source -> {
+            notifications.notify(NotificationService.Level.INFO, "Rebuilding " + source.getFileName() + "...");
+            services.compilerService().rebuildAsync(source);
+        });
+    }
+
+    private void accelerateCompilerAction() {
+        CompilerCapabilities caps = services.compilerService().activeCapabilities();
+        if (caps == null || !caps.acceleration().supported()) {
+            notifications.notify(
+                NotificationService.Level.WARNING,
+                "Acceleration options are disabled: active compiler backend does not report acceleration support."
+            );
+            openSidebarSection(ActivityRail.Section.COMPILER_TOOLS);
+            return;
+        }
+        prepareActiveSourceForBuild().ifPresent(source -> {
+            AccelerationConfiguration accel = new AccelerationConfiguration(true, true, true, false, 0, null, true);
+            services.compilerService().compileAsync(source, accel, null);
+        });
+    }
+
+    private void optimizeCompilerAction() {
+        CompilerCapabilities caps = services.compilerService().activeCapabilities();
+        if (caps == null || !caps.optimization().supported()) {
+            notifications.notify(
+                NotificationService.Level.WARNING,
+                "Optimization passes are disabled: active compiler backend does not report optimization support."
+            );
+            openSidebarSection(ActivityRail.Section.COMPILER_TOOLS);
+            return;
+        }
+        prepareActiveSourceForBuild().ifPresent(source -> {
+            OptimizationConfiguration opt = new OptimizationConfiguration(true, OptimizationLevel.STANDARD, List.of(), true);
+            services.compilerService().compareOptimizationAssemblyAsync(source, OptimizationConfiguration.disabled(), opt);
+        });
+    }
+
+    private void benchmarkCompilerAction() {
+        prepareActiveSourceForBuild().ifPresent(source -> {
+            var cfg = services.compilerService().configuration();
+            BenchmarkRequest req = new BenchmarkRequest(
+                source,
+                currentWorkspaceRootOrNull(),
+                cfg.activeProviderId(),
+                cfg.targetPlatform(),
+                BenchmarkRequest.BenchmarkMode.COMPILE_BENCHMARK,
+                1,
+                5,
+                cfg,
+                cfg.acceleration(),
+                cfg.optimization(),
+                List.of()
+            );
+            notifications.notify(NotificationService.Level.INFO, "Running compiler benchmark (1 warm-up, 5 iterations)...");
+            services.compilerService().runBenchmarkAsync(req);
+        });
     }
 
     private static StatusBar.StatusLevel mapLevel(NotificationService.Level level) {

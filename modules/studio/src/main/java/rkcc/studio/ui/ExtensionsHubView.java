@@ -5,7 +5,10 @@ import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBar;
+import javafx.scene.control.ButtonType;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
@@ -24,6 +27,7 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.DirectoryChooser;
 import javafx.stage.FileChooser;
+import javafx.stage.Window;
 import javafx.util.StringConverter;
 import org.kordamp.ikonli.codicons.Codicons;
 import org.kordamp.ikonli.javafx.FontIcon;
@@ -32,35 +36,48 @@ import rkcc.studio.extensions.ExtensionCatalogService;
 import rkcc.studio.extensions.ExtensionDescriptor;
 import rkcc.studio.extensions.ExtensionDiscoveryService;
 import rkcc.studio.extensions.ExtensionEntry;
+import rkcc.studio.extensions.ExtensionInstallationPlan;
+import rkcc.studio.extensions.ExtensionInstallationResult;
 import rkcc.studio.extensions.ExtensionInventory;
+import rkcc.studio.extensions.ExtensionOperationException;
 import rkcc.studio.extensions.ExtensionSearchService;
 import rkcc.studio.extensions.ExtensionSource;
-import rkcc.studio.extensions.ExtensionStatus;
+import rkcc.studio.extensions.InstalledExtension;
 import rkcc.studio.extensions.VsixInspectionService;
 import rkcc.studio.services.NotificationService;
+import rkcc.studio.settings.EditorPreferences;
 import rkcc.studio.ui.extensions.ExtensionCardListCell;
 import rkcc.studio.ui.extensions.ExtensionDetailsPane;
+import rkcc.studio.ui.extensions.ExtensionInstallationPreviewDialog;
 
 import java.awt.Desktop;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 
 /**
- * Real VS Code extension capture, discovery, compatibility inspection, and VSIX analysis hub.
- * Preserves the Midnight Violet visual system while honestly separating captured extensions from
- * extensions installed or activated inside RKCC Studio.
+ * Functional Midnight Violet Extensions Hub supporting local VSIX installation, local extension
+ * import, transactional lifecycle management (enable, disable, uninstall, version switch),
+ * discovery, compatibility analysis, and safe archive inspection.
  */
 public final class ExtensionsHubView extends BorderPane {
 
     public enum HubSection {
-        CAPTURED("Captured Extensions"),
-        DISCOVER("Discover Extensions"),
+        CAPTURED("All Extensions"),
+        INSTALLED("Installed"),
+        ENABLED("Enabled"),
+        DISABLED("Disabled"),
+        DISCOVER("Discover Sources"),
         LOCAL_VSCODE("Local VS Code"),
-        INSTALLED("Installed in RKCC"),
         COMPATIBILITY("Compatibility");
 
         private final String label;
@@ -77,24 +94,29 @@ public final class ExtensionsHubView extends BorderPane {
     private final ExtensionCatalogService catalogService;
     private final ExtensionDiscoveryService discoveryService;
     private final NotificationService notificationService;
+    private final EditorPreferences preferences;
 
     private final TextField searchField = new TextField();
     private final ComboBox<ExtensionSearchService.Filter> filterCombo = new ComboBox<>();
     private final ComboBox<String> sourceCombo = new ComboBox<>();
     private final ComboBox<ExtensionSearchService.SortOrder> sortCombo = new ComboBox<>();
     private final Label resultCountLabel = new Label("Showing 0 of 0");
-    private final Label statusSummaryLabel = new Label("Ready to discover local extensions.");
-    private final ProgressBar discoveryProgress = new ProgressBar();
+    private final Label statusSummaryLabel = new Label("Ready.");
+    private final Label countersBadge = new Label("Installed: 0  ·  Enabled: 0");
+    private final ProgressBar operationProgress = new ProgressBar();
 
+    private final Button installVsixBtn = new Button("Install from VSIX...");
+    private final Button importLocalSelectedBtn = new Button("Import Selected");
     private final Button discoverBtn = new Button("Discover Local Extensions");
     private final Button refreshBtn = new Button("Refresh Discovery");
-    private final Button importBtn = new Button("Import Inventory...");
-    private final Button vsixBtn = new Button("Inspect VSIX...");
+    private final Button importInventoryBtn = new Button("Import Inventory...");
+    private final Button inspectVsixBtn = new Button("Inspect VSIX...");
     private final Button scanFolderBtn = new Button("Scan Folder...");
-    private final Button cancelBtn = new Button("Cancel Discovery");
+    private final Button cancelBtn = new Button("Cancel");
     private final Button clearFiltersBtn = new Button("Clear Filters");
 
     private final ToggleGroup sectionGroup = new ToggleGroup();
+    private final Map<HubSection, ToggleButton> sectionButtons = new LinkedHashMap<>();
     private final ObservableList<ExtensionDescriptor> displayedItems = FXCollections.observableArrayList();
     private final ListView<ExtensionDescriptor> extensionListView = new ListView<>(displayedItems);
     private final StackPane listHolder = new StackPane();
@@ -108,22 +130,78 @@ public final class ExtensionsHubView extends BorderPane {
         ExtensionCatalogService catalogService,
         NotificationService notificationService
     ) {
+        this(catalogService, notificationService, null);
+    }
+
+    public ExtensionsHubView(
+        ExtensionCatalogService catalogService,
+        NotificationService notificationService,
+        EditorPreferences preferences
+    ) {
         this.catalogService = Objects.requireNonNull(catalogService, "catalogService must not be null");
         this.discoveryService = catalogService.discoveryService();
         this.notificationService = Objects.requireNonNull(
             notificationService, "notificationService must not be null");
-        this.detailsPane = new ExtensionDetailsPane(notificationService, this::triggerRefreshDiscovery);
+        this.preferences = preferences;
+
+        this.detailsPane = new ExtensionDetailsPane(
+            notificationService,
+            discoveryService,
+            new ExtensionDetailsPane.DetailsActionHandler() {
+                @Override
+                public void onInstallOrImport(ExtensionDescriptor descriptor) {
+                    promptAndInstallOrImportDescriptor(descriptor);
+                }
+
+                @Override
+                public void onEnable(InstalledExtension extension) {
+                    enableExtensionDirect(extension.extensionId());
+                }
+
+                @Override
+                public void onDisable(InstalledExtension extension) {
+                    disableExtensionDirect(extension.extensionId());
+                }
+
+                @Override
+                public void onUninstall(InstalledExtension extension) {
+                    confirmAndUninstall(extension);
+                }
+
+                @Override
+                public void onReinstall(ExtensionDescriptor descriptor, InstalledExtension extension) {
+                    promptAndInstallOrImportDescriptor(descriptor);
+                }
+
+                @Override
+                public void onSwitchVersion(InstalledExtension extension, String targetVersion) {
+                    switchVersionDirect(extension.extensionId(), targetVersion);
+                }
+
+                @Override
+                public void onApplyTheme(String themeId) {
+                    applyThemeDirect(themeId);
+                }
+
+                @Override
+                public void onRefreshMetadata() {
+                    triggerRefreshDiscovery();
+                }
+            }
+        );
 
         getStyleClass().add("hub-view");
         setTop(buildHeader());
         setCenter(buildBody());
 
         discoveryService.registry().addListener(inv -> runOnFx(() -> refreshListAndOverview(true)));
-        discoveryService.discoveringProperty().addListener((obs, oldV, running) -> runOnFx(() -> updateProgressUi(running)));
+        discoveryService.installedRegistry().addListener(list -> runOnFx(() -> refreshListAndOverview(true)));
+        discoveryService.discoveringProperty().addListener((obs, oldV, running) -> runOnFx(this::updateBusyUi));
+        discoveryService.operatingProperty().addListener((obs, oldV, running) -> runOnFx(this::updateBusyUi));
         discoveryService.statusMessageProperty().addListener((obs, o, msg) -> runOnFx(() -> statusSummaryLabel.setText(msg)));
 
         selectSection(HubSection.CAPTURED);
-        updateProgressUi(discoveryService.isDiscovering());
+        updateBusyUi();
         refreshListAndOverview(true);
     }
 
@@ -149,11 +227,9 @@ public final class ExtensionsHubView extends BorderPane {
 
     public void selectSection(HubSection section) {
         this.activeSection = Objects.requireNonNull(section, "section must not be null");
-        for (var toggle : sectionGroup.getToggles()) {
-            if (toggle.getUserData() == section) {
-                toggle.setSelected(true);
-                break;
-            }
+        ToggleButton btn = sectionButtons.get(section);
+        if (btn != null) {
+            btn.setSelected(true);
         }
         refreshListAndOverview(false);
     }
@@ -179,7 +255,10 @@ public final class ExtensionsHubView extends BorderPane {
         filterCombo.getSelectionModel().select(ExtensionSearchService.Filter.ALL);
         sourceCombo.getSelectionModel().select("All Sources");
         sortCombo.getSelectionModel().select(ExtensionSearchService.SortOrder.NAME);
-        if (activeSection == HubSection.INSTALLED || activeSection == HubSection.LOCAL_VSCODE) {
+        if (activeSection == HubSection.INSTALLED
+            || activeSection == HubSection.ENABLED
+            || activeSection == HubSection.DISABLED
+            || activeSection == HubSection.LOCAL_VSCODE) {
             selectSection(HubSection.CAPTURED);
         } else {
             refreshListAndOverview(false);
@@ -206,10 +285,7 @@ public final class ExtensionsHubView extends BorderPane {
                     extensionListView.getSelectionModel().selectFirst();
                 }
             } else {
-                notificationService.notify(
-                    NotificationService.Level.ERROR,
-                    result.statusMessage()
-                );
+                notificationService.notify(NotificationService.Level.ERROR, result.statusMessage());
             }
             refreshListAndOverview(true);
         }));
@@ -219,10 +295,53 @@ public final class ExtensionsHubView extends BorderPane {
         triggerDiscoverLocalExtensions();
     }
 
+    public void triggerInstallVsixDialog() {
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("Install Extension from VSIX — " + StudioMetadata.APP_NAME);
+        chooser.getExtensionFilters().add(
+            new FileChooser.ExtensionFilter("VSIX Extension Package (*.vsix)", "*.vsix"));
+        File selected = chooser.showOpenDialog(windowOwner());
+        if (selected == null) {
+            return;
+        }
+        promptAndInstallVsixFile(selected.toPath());
+    }
+
+    public void triggerImportSelectedLocalExtension() {
+        ExtensionDescriptor selected = extensionListView.getSelectionModel().getSelectedItem();
+        if (selected == null || selected.localPath() == null || !Files.exists(selected.localPath())) {
+            notificationService.notify(
+                NotificationService.Level.WARNING,
+                "Select a discovered local extension with an available folder path first."
+            );
+            return;
+        }
+        promptAndInstallOrImportDescriptor(selected);
+    }
+
+    public void triggerInspectVsixReadOnly() {
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("Inspect VSIX Package (Read-Only) — " + StudioMetadata.APP_NAME);
+        chooser.getExtensionFilters().add(
+            new FileChooser.ExtensionFilter("VSIX Extension Package (*.vsix)", "*.vsix"));
+        File selected = chooser.showOpenDialog(windowOwner());
+        if (selected == null) {
+            return;
+        }
+        inspectVsixPath(selected.toPath());
+    }
+
+    /**
+     * Legacy alias invoked by menu/sidebar command: inspects or offers installation from VSIX.
+     */
+    public void triggerInstallFromVsix() {
+        triggerInstallVsixDialog();
+    }
+
     public void triggerDiscoverCustomFolder() {
         DirectoryChooser chooser = new DirectoryChooser();
         chooser.setTitle("Scan Extension Directory — " + StudioMetadata.APP_NAME);
-        File selected = chooser.showDialog(getScene() != null ? getScene().getWindow() : null);
+        File selected = chooser.showDialog(windowOwner());
         if (selected == null) {
             return;
         }
@@ -241,7 +360,7 @@ public final class ExtensionsHubView extends BorderPane {
         chooser.setTitle("Import Extension Inventory JSON — " + StudioMetadata.APP_NAME);
         chooser.getExtensionFilters().add(
             new FileChooser.ExtensionFilter("Extension Inventory JSON (*.json)", "*.json"));
-        File selected = chooser.showOpenDialog(getScene() != null ? getScene().getWindow() : null);
+        File selected = chooser.showOpenDialog(windowOwner());
         if (selected == null) {
             return;
         }
@@ -266,18 +385,6 @@ public final class ExtensionsHubView extends BorderPane {
         }
     }
 
-    public void triggerInstallFromVsix() {
-        FileChooser chooser = new FileChooser();
-        chooser.setTitle("Inspect VSIX Package (Safe Read-Only) — " + StudioMetadata.APP_NAME);
-        chooser.getExtensionFilters().add(
-            new FileChooser.ExtensionFilter("VSIX Extension Package (*.vsix)", "*.vsix"));
-        File selected = chooser.showOpenDialog(getScene() != null ? getScene().getWindow() : null);
-        if (selected == null) {
-            return;
-        }
-        inspectVsixPath(selected.toPath());
-    }
-
     public void inspectVsixPath(Path vsixFile) {
         try {
             var inspected = catalogService.inspectVsixArchive(vsixFile);
@@ -298,11 +405,118 @@ public final class ExtensionsHubView extends BorderPane {
         }
     }
 
+    public CompletableFuture<ExtensionInstallationResult> installVsixDirect(
+        Path vsixFile,
+        boolean allowOverwriteOrDowngrade
+    ) {
+        return discoveryService.installVsixAsync(vsixFile, allowOverwriteOrDowngrade)
+            .whenComplete((result, err) -> runOnFx(() -> handleInstallationCompletion(result, err)));
+    }
+
+    public CompletableFuture<ExtensionInstallationResult> importLocalDirectoryDirect(
+        Path directory,
+        boolean allowOverwriteOrDowngrade
+    ) {
+        return discoveryService.importLocalDirectoryAsync(directory, allowOverwriteOrDowngrade)
+            .whenComplete((result, err) -> runOnFx(() -> handleInstallationCompletion(result, err)));
+    }
+
+    public void enableExtensionDirect(String extensionId) {
+        try {
+            InstalledExtension updated = discoveryService.lifecycleService().enableExtension(extensionId);
+            notificationService.notify(
+                NotificationService.Level.SUCCESS,
+                "Enabled " + updated.displayName() + " v" + updated.activeVersion()
+                    + " [" + updated.activationStatus().displayLabel() + "]"
+            );
+            refreshListAndOverview(false);
+        } catch (ExtensionOperationException ex) {
+            notificationService.notify(
+                NotificationService.Level.ERROR,
+                "Unable to enable extension: " + ex.getMessage()
+            );
+        }
+    }
+
+    public void disableExtensionDirect(String extensionId) {
+        try {
+            InstalledExtension updated = discoveryService.lifecycleService().disableExtension(extensionId);
+            if (preferences != null) {
+                preferences.setSelectedThemeId(discoveryService.themeManager().activeThemeId());
+            }
+            notificationService.notify(
+                NotificationService.Level.INFO,
+                "Disabled " + updated.displayName() + " (contributions deactivated; package preserved)."
+            );
+            refreshListAndOverview(false);
+        } catch (ExtensionOperationException ex) {
+            notificationService.notify(
+                NotificationService.Level.ERROR,
+                "Unable to disable extension: " + ex.getMessage()
+            );
+        }
+    }
+
+    public void uninstallExtensionDirect(String extensionId) {
+        try {
+            discoveryService.lifecycleService().uninstallExtension(extensionId);
+            if (preferences != null) {
+                preferences.setSelectedThemeId(discoveryService.themeManager().activeThemeId());
+            }
+            notificationService.notify(
+                NotificationService.Level.INFO,
+                "Uninstalled extension: " + extensionId
+            );
+            refreshListAndOverview(true);
+        } catch (ExtensionOperationException ex) {
+            notificationService.notify(
+                NotificationService.Level.ERROR,
+                "Uninstall failed: " + ex.getMessage()
+            );
+        }
+    }
+
+    public void switchVersionDirect(String extensionId, String targetVersion) {
+        try {
+            InstalledExtension updated = discoveryService.lifecycleService()
+                .switchActiveVersion(extensionId, targetVersion);
+            notificationService.notify(
+                NotificationService.Level.SUCCESS,
+                "Switched " + updated.displayName() + " active version to v" + updated.activeVersion()
+            );
+            refreshListAndOverview(false);
+        } catch (ExtensionOperationException ex) {
+            notificationService.notify(
+                NotificationService.Level.ERROR,
+                "Version switch failed: " + ex.getMessage()
+            );
+        }
+    }
+
+    public void applyThemeDirect(String themeId) {
+        boolean applied = discoveryService.themeManager().setActiveThemeId(themeId);
+        if (applied) {
+            if (preferences != null) {
+                preferences.setSelectedThemeId(discoveryService.themeManager().activeThemeId());
+            }
+            String label = discoveryService.themeManager().findTheme(themeId)
+                .map(t -> t.displayName())
+                .orElse(themeId);
+            notificationService.notify(NotificationService.Level.SUCCESS, "Applied theme: " + label);
+            detailsPane.render();
+        } else {
+            notificationService.notify(
+                NotificationService.Level.WARNING,
+                "Theme unavailable; restored Midnight Violet."
+            );
+        }
+    }
+
     public void triggerCancelDiscovery() {
         boolean stopped = discoveryService.cancelDiscovery();
         notificationService.notify(
             NotificationService.Level.WARNING,
-            stopped ? "Cancelled running extension discovery process." : "No active discovery process running."
+            stopped ? "Cancelled running extension operation." : "Cancellation signal sent."
         );
     }
 
@@ -323,6 +537,120 @@ public final class ExtensionsHubView extends BorderPane {
         }
     }
 
+    private void promptAndInstallVsixFile(Path vsixFile) {
+        try {
+            ExtensionInstallationPlan plan = discoveryService.installationService().prepareVsixInstallPlan(vsixFile);
+            if (!ExtensionInstallationPreviewDialog.showAndConfirm(plan, windowOwner())) {
+                return;
+            }
+            boolean allowOverwrite = plan.operationKind() == ExtensionInstallationPlan.OperationKind.REINSTALL
+                || plan.operationKind() == ExtensionInstallationPlan.OperationKind.DOWNGRADE;
+            installVsixDirect(vsixFile, allowOverwrite);
+        } catch (ExtensionOperationException ex) {
+            notificationService.notify(
+                NotificationService.Level.ERROR,
+                "Package validation rejected VSIX: " + ex.getMessage()
+            );
+        }
+    }
+
+    private void promptAndInstallOrImportDescriptor(ExtensionDescriptor descriptor) {
+        if (descriptor == null || descriptor.localPath() == null) {
+            return;
+        }
+        Path path = descriptor.localPath();
+        if (Files.isRegularFile(path)) {
+            promptAndInstallVsixFile(path);
+            return;
+        }
+        if (!Files.isDirectory(path)) {
+            notificationService.notify(
+                NotificationService.Level.ERROR,
+                "Local extension directory does not exist: " + path
+            );
+            return;
+        }
+        try {
+            ExtensionInstallationPlan plan =
+                discoveryService.installationService().prepareLocalDirectoryImportPlan(path);
+            if (!ExtensionInstallationPreviewDialog.showAndConfirm(plan, windowOwner())) {
+                return;
+            }
+            boolean allowOverwrite = plan.operationKind() == ExtensionInstallationPlan.OperationKind.REINSTALL
+                || plan.operationKind() == ExtensionInstallationPlan.OperationKind.DOWNGRADE;
+            importLocalDirectoryDirect(path, allowOverwrite);
+        } catch (ExtensionOperationException ex) {
+            notificationService.notify(
+                NotificationService.Level.ERROR,
+                "Local extension import rejected: " + ex.getMessage()
+            );
+        }
+    }
+
+    private void confirmAndUninstall(InstalledExtension extension) {
+        ButtonType uninstallType = new ButtonType("Uninstall", ButtonBar.ButtonData.OK_DONE);
+        ButtonType cancelType = new ButtonType("Cancel", ButtonBar.ButtonData.CANCEL_CLOSE);
+        Alert alert = new Alert(
+            Alert.AlertType.CONFIRMATION,
+            "Remove " + extension.displayName() + " (" + extension.extensionId()
+                + ") and its active declarative contributions from RKCC Studio storage?",
+            uninstallType,
+            cancelType
+        );
+        if (windowOwner() != null) {
+            alert.initOwner(windowOwner());
+        }
+        alert.setTitle("Uninstall Extension — " + StudioMetadata.APP_NAME);
+        alert.setHeaderText("Confirm Extension Uninstallation");
+        if (alert.showAndWait().orElse(cancelType) == uninstallType) {
+            uninstallExtensionDirect(extension.extensionId());
+        }
+    }
+
+    private void handleInstallationCompletion(ExtensionInstallationResult result, Throwable err) {
+        if (err != null) {
+            notificationService.notify(
+                NotificationService.Level.ERROR,
+                "Installation failed: " + err.getMessage()
+            );
+            refreshListAndOverview(false);
+            return;
+        }
+        if (result == null) {
+            return;
+        }
+        if (result.success()) {
+            notificationService.notify(
+                NotificationService.Level.SUCCESS,
+                "Installed " + result.displayName() + " v" + result.version()
+                    + " [" + result.activationStatus().displayLabel() + "]"
+            );
+            selectSection(HubSection.INSTALLED);
+            selectExtensionById(result.extensionId());
+        } else if (result.cancelled()) {
+            notificationService.notify(
+                NotificationService.Level.WARNING,
+                "Extension installation cancelled cleanly."
+            );
+        } else {
+            notificationService.notify(
+                NotificationService.Level.ERROR,
+                "Installation rejected: " + result.failureReason()
+            );
+        }
+        refreshListAndOverview(false);
+    }
+
+    private void selectExtensionById(String extensionId) {
+        for (ExtensionDescriptor item : displayedItems) {
+            if (item.extensionId().equalsIgnoreCase(extensionId)) {
+                extensionListView.getSelectionModel().select(item);
+                extensionListView.scrollTo(item);
+                break;
+            }
+        }
+    }
+
     private VBox buildHeader() {
         FontIcon icon = new FontIcon(Codicons.EXTENSIONS);
         icon.getStyleClass().add("action-row-icon");
@@ -332,7 +660,7 @@ public final class ExtensionsHubView extends BorderPane {
         title.setStyle("-fx-font-size: 20px;");
 
         Label subtitle = new Label(
-            "VS Code extension capture, manifest inspection & compatibility foundation · Storage: "
+            "Local VSIX installation, declarative resource activation & VS Code capture · Storage: "
                 + discoveryService.storagePaths().rootDirectory()
         );
         subtitle.getStyleClass().add("welcome-subtitle");
@@ -341,31 +669,35 @@ public final class ExtensionsHubView extends BorderPane {
         VBox titleBox = new VBox(2, title, subtitle);
         HBox.setHgrow(titleBox, Priority.ALWAYS);
 
-        discoveryProgress.getStyleClass().add("ext-progress-bar");
-        discoveryProgress.setPrefWidth(120);
-        discoveryProgress.setProgress(ProgressBar.INDETERMINATE_PROGRESS);
+        countersBadge.getStyleClass().addAll("ext-pill", "ext-badge-manifest");
+        countersBadge.setMinWidth(Region.USE_PREF_SIZE);
 
-        statusSummaryLabel.getStyleClass().add("ext-card-meta");
-        statusSummaryLabel.setMinWidth(Region.USE_PREF_SIZE);
-
-        HBox titleRow = new HBox(12, icon, titleBox);
+        HBox titleRow = new HBox(12, icon, titleBox, countersBadge);
         titleRow.setAlignment(Pos.CENTER_LEFT);
 
+        installVsixBtn.setGraphic(new FontIcon(Codicons.CLOUD_DOWNLOAD));
+        installVsixBtn.getStyleClass().add("primary-button");
+        installVsixBtn.setOnAction(e -> triggerInstallVsixDialog());
+
+        importLocalSelectedBtn.setGraphic(new FontIcon(Codicons.PACKAGE));
+        importLocalSelectedBtn.getStyleClass().add("secondary-button");
+        importLocalSelectedBtn.setOnAction(e -> triggerImportSelectedLocalExtension());
+
         discoverBtn.setGraphic(new FontIcon(Codicons.SEARCH));
-        discoverBtn.getStyleClass().add("primary-button");
+        discoverBtn.getStyleClass().add("secondary-button");
         discoverBtn.setOnAction(e -> triggerDiscoverLocalExtensions());
 
         refreshBtn.setGraphic(new FontIcon(Codicons.REFRESH));
         refreshBtn.getStyleClass().add("secondary-button");
         refreshBtn.setOnAction(e -> triggerRefreshDiscovery());
 
-        importBtn.setGraphic(new FontIcon(Codicons.NEW_FILE));
-        importBtn.getStyleClass().add("secondary-button");
-        importBtn.setOnAction(e -> triggerImportInventory());
+        importInventoryBtn.setGraphic(new FontIcon(Codicons.NEW_FILE));
+        importInventoryBtn.getStyleClass().add("secondary-button");
+        importInventoryBtn.setOnAction(e -> triggerImportInventory());
 
-        vsixBtn.setGraphic(new FontIcon(Codicons.ARCHIVE));
-        vsixBtn.getStyleClass().add("secondary-button");
-        vsixBtn.setOnAction(e -> triggerInstallFromVsix());
+        inspectVsixBtn.setGraphic(new FontIcon(Codicons.ARCHIVE));
+        inspectVsixBtn.getStyleClass().add("secondary-button");
+        inspectVsixBtn.setOnAction(e -> triggerInspectVsixReadOnly());
 
         scanFolderBtn.setGraphic(new FontIcon(Codicons.FOLDER_OPENED));
         scanFolderBtn.getStyleClass().add("secondary-button");
@@ -376,10 +708,10 @@ public final class ExtensionsHubView extends BorderPane {
         cancelBtn.setOnAction(e -> triggerCancelDiscovery());
 
         FlowPane actionsPane = new FlowPane(8, 6,
-            discoverBtn, refreshBtn, importBtn, vsixBtn, scanFolderBtn, cancelBtn);
+            installVsixBtn, importLocalSelectedBtn, discoverBtn, refreshBtn,
+            importInventoryBtn, inspectVsixBtn, scanFolderBtn, cancelBtn);
         actionsPane.setAlignment(Pos.CENTER_LEFT);
 
-        // Search, Filter, Source & Sort Controls
         searchField.setPromptText("Search by extension name, ID, publisher, category, or contribution point...");
         searchField.getStyleClass().add("studio-input");
         searchField.setPrefWidth(260);
@@ -397,15 +729,23 @@ public final class ExtensionsHubView extends BorderPane {
             searchField, filterCombo, sourceCombo, sortCombo, clearFiltersBtn, resultCountLabel);
         searchAndFilters.setAlignment(Pos.CENTER_LEFT);
 
-        // Sections strip (FlowPane prevents tab text truncation on narrow 1000x650 windows)
+        operationProgress.getStyleClass().add("ext-progress-bar");
+        operationProgress.setPrefWidth(120);
+        operationProgress.setProgress(ProgressBar.INDETERMINATE_PROGRESS);
+
+        statusSummaryLabel.getStyleClass().add("ext-card-meta");
+        statusSummaryLabel.setMinWidth(Region.USE_PREF_SIZE);
+
         FlowPane tabsRow = new FlowPane(
             6, 6,
             sectionTab(HubSection.CAPTURED),
-            sectionTab(HubSection.DISCOVER),
-            sectionTab(HubSection.LOCAL_VSCODE),
             sectionTab(HubSection.INSTALLED),
+            sectionTab(HubSection.ENABLED),
+            sectionTab(HubSection.DISABLED),
+            sectionTab(HubSection.LOCAL_VSCODE),
+            sectionTab(HubSection.DISCOVER),
             sectionTab(HubSection.COMPATIBILITY),
-            discoveryProgress,
+            operationProgress,
             statusSummaryLabel
         );
         tabsRow.setAlignment(Pos.CENTER_LEFT);
@@ -435,12 +775,12 @@ public final class ExtensionsHubView extends BorderPane {
 
         sourceCombo.setItems(FXCollections.observableArrayList(
             "All Sources",
+            ExtensionSource.Kind.VSIX_PACKAGE.displayLabel(),
             ExtensionSource.Kind.VSCODE_DEFAULT_DIR.displayLabel(),
             ExtensionSource.Kind.VSCODE_CLI.displayLabel(),
             ExtensionSource.Kind.VSCODE_INSIDERS_DIR.displayLabel(),
             ExtensionSource.Kind.USER_EXTENSIONS_DIR.displayLabel(),
-            ExtensionSource.Kind.IMPORTED_INVENTORY.displayLabel(),
-            ExtensionSource.Kind.VSIX_PACKAGE.displayLabel()
+            ExtensionSource.Kind.IMPORTED_INVENTORY.displayLabel()
         ));
         sourceCombo.getStyleClass().add("studio-combo");
         sourceCombo.getSelectionModel().selectFirst();
@@ -465,13 +805,34 @@ public final class ExtensionsHubView extends BorderPane {
 
     private SplitPane buildBody() {
         extensionListView.getStyleClass().add("ext-list-view");
-        extensionListView.setCellFactory(lv -> new ExtensionCardListCell(searchField::getText));
-        extensionListView.getSelectionModel().selectedItemProperty().addListener((obs, oldSel, newSel) -> {
-            if (newSel != null) {
-                detailsPane.showDescriptor(newSel, latestVsixReport);
-            } else {
-                detailsPane.showDescriptor(null, latestVsixReport);
+        extensionListView.setCellFactory(lv -> new ExtensionCardListCell(
+            searchField::getText,
+            id -> discoveryService.installedRegistry().findById(id),
+            new ExtensionCardListCell.CardActionHandler() {
+                @Override
+                public void onInstallOrImport(ExtensionDescriptor descriptor) {
+                    promptAndInstallOrImportDescriptor(descriptor);
+                }
+
+                @Override
+                public void onEnable(InstalledExtension extension) {
+                    enableExtensionDirect(extension.extensionId());
+                }
+
+                @Override
+                public void onDisable(InstalledExtension extension) {
+                    disableExtensionDirect(extension.extensionId());
+                }
+
+                @Override
+                public void onUninstall(InstalledExtension extension) {
+                    confirmAndUninstall(extension);
+                }
             }
+        ));
+        extensionListView.getSelectionModel().selectedItemProperty().addListener((obs, oldSel, newSel) -> {
+            updateImportSelectedButtonState(newSel);
+            detailsPane.showDescriptor(newSel, latestVsixReport);
         });
 
         listHolder.getChildren().add(extensionListView);
@@ -497,31 +858,78 @@ public final class ExtensionsHubView extends BorderPane {
         btn.setUserData(section);
         btn.getStyleClass().add("hub-category-tab");
         btn.setOnAction(e -> selectSection(section));
+        sectionButtons.put(section, btn);
         return btn;
     }
 
-    private void updateProgressUi(boolean running) {
-        discoveryProgress.setVisible(running);
-        discoveryProgress.setManaged(running);
-        cancelBtn.setDisable(!running);
-        discoverBtn.setDisable(running);
-        refreshBtn.setDisable(running);
+    private void updateBusyUi() {
+        boolean busy = discoveryService.isDiscovering() || discoveryService.isOperating();
+        operationProgress.setVisible(busy);
+        operationProgress.setManaged(busy);
+        cancelBtn.setDisable(!busy);
+        discoverBtn.setDisable(busy);
+        refreshBtn.setDisable(busy);
+        installVsixBtn.setDisable(busy);
+        updateImportSelectedButtonState(extensionListView.getSelectionModel().getSelectedItem());
+    }
+
+    private void updateImportSelectedButtonState(ExtensionDescriptor selected) {
+        boolean busy = discoveryService.isDiscovering() || discoveryService.isOperating();
+        boolean canImport = !busy
+            && selected != null
+            && selected.localPath() != null
+            && Files.exists(selected.localPath());
+        importLocalSelectedBtn.setDisable(!canImport);
+    }
+
+    private List<ExtensionDescriptor> mergedAllPool() {
+        Map<String, ExtensionDescriptor> byInstanceOrId = new LinkedHashMap<>();
+        List<ExtensionDescriptor> merged = new ArrayList<>();
+
+        for (ExtensionDescriptor inst : discoveryService.installedRegistry().toDescriptors()) {
+            byInstanceOrId.put(inst.extensionId().toLowerCase(Locale.ROOT), inst);
+            merged.add(inst);
+        }
+        for (ExtensionDescriptor disc : discoveryService.registry().allExtensions()) {
+            if (!byInstanceOrId.containsKey(disc.extensionId().toLowerCase(Locale.ROOT))
+                || disc.duplicateVersion()) {
+                merged.add(disc);
+            }
+        }
+        return merged;
     }
 
     private void refreshListAndOverview(boolean resetSelectionIfMissing) {
-        List<ExtensionDescriptor> all = discoveryService.registry().allExtensions();
-        ExtensionSource.Kind explicitSource = resolveSelectedSourceFilter();
+        var installedList = discoveryService.installedRegistry().allInstalled();
+        var enabledList = discoveryService.installedRegistry().enabledExtensions();
+        countersBadge.setText("Installed: " + installedList.size() + "  ·  Enabled: " + enabledList.size());
+
+        ToggleButton instBtn = sectionButtons.get(HubSection.INSTALLED);
+        if (instBtn != null) {
+            instBtn.setText("Installed (" + installedList.size() + ")");
+        }
+        ToggleButton enBtn = sectionButtons.get(HubSection.ENABLED);
+        if (enBtn != null) {
+            enBtn.setText("Enabled (" + enabledList.size() + ")");
+        }
 
         List<ExtensionDescriptor> basePool = switch (activeSection) {
-            case INSTALLED -> all.stream().filter(ExtensionDescriptor::installedInRkcc).toList();
-            case LOCAL_VSCODE -> all.stream()
+            case INSTALLED -> discoveryService.installedRegistry().toDescriptors();
+            case ENABLED -> discoveryService.installedRegistry().enabledExtensions().stream()
+                .map(InstalledExtension::toDescriptor)
+                .toList();
+            case DISABLED -> discoveryService.installedRegistry().disabledExtensions().stream()
+                .map(InstalledExtension::toDescriptor)
+                .toList();
+            case LOCAL_VSCODE -> discoveryService.registry().allExtensions().stream()
                 .filter(d -> d.installationSource() == ExtensionSource.Kind.VSCODE_DEFAULT_DIR
                     || d.installationSource() == ExtensionSource.Kind.VSCODE_INSIDERS_DIR
                     || d.installationSource() == ExtensionSource.Kind.VSCODE_CLI)
                 .toList();
-            case CAPTURED, DISCOVER, COMPATIBILITY -> all;
+            case CAPTURED, DISCOVER, COMPATIBILITY -> mergedAllPool();
         };
 
+        ExtensionSource.Kind explicitSource = resolveSelectedSourceFilter();
         ExtensionSearchService.Filter activeFilter = filterCombo.getValue();
         ExtensionSearchService.SortOrder activeSort = sortCombo.getValue();
 
@@ -530,7 +938,8 @@ public final class ExtensionsHubView extends BorderPane {
             searchField.getText(),
             activeFilter,
             explicitSource,
-            activeSort
+            activeSort,
+            discoveryService.installedRegistry()
         );
 
         ExtensionDescriptor previouslySelected = extensionListView.getSelectionModel().getSelectedItem();
@@ -540,7 +949,8 @@ public final class ExtensionsHubView extends BorderPane {
         resultCountLabel.setText("Showing " + filtered.size() + " of " + basePool.size());
 
         if (filtered.isEmpty()) {
-            listHolder.getChildren().setAll(buildEmptyListState(all.isEmpty()));
+            listHolder.getChildren().setAll(buildEmptyListState(basePool.isEmpty()));
+            updateImportSelectedButtonState(null);
             if (resetSelectionIfMissing) {
                 detailsPane.showDescriptor(null, latestVsixReport);
             }
@@ -548,10 +958,13 @@ public final class ExtensionsHubView extends BorderPane {
             listHolder.getChildren().setAll(extensionListView);
             if (previouslySelected != null) {
                 filtered.stream()
-                    .filter(d -> d.instanceKey().equals(previouslySelected.instanceKey()))
+                    .filter(d -> d.extensionId().equalsIgnoreCase(previouslySelected.extensionId()))
                     .findFirst()
                     .ifPresentOrElse(
-                        match -> extensionListView.getSelectionModel().select(match),
+                        match -> {
+                            extensionListView.getSelectionModel().select(match);
+                            detailsPane.showDescriptor(match, latestVsixReport);
+                        },
                         () -> extensionListView.getSelectionModel().selectFirst()
                     );
             } else if (resetSelectionIfMissing || detailsPane.getChildren().isEmpty()) {
@@ -570,20 +983,6 @@ public final class ExtensionsHubView extends BorderPane {
             rightOverviewContainer.getChildren().add(buildDiscoverSourcesPanel(inv));
         } else if (activeSection == HubSection.COMPATIBILITY) {
             rightOverviewContainer.getChildren().add(buildCompatibilitySummaryPanel(inv));
-        } else if (activeSection == HubSection.INSTALLED) {
-            VBox installedNotice = new VBox(6);
-            installedNotice.getStyleClass().add("surface-panel");
-            Label t = new Label("Captured vs. Installed Extensions");
-            t.getStyleClass().add("section-heading");
-            Label b = new Label(
-                "0 extensions are currently installed/activated inside RKCC Studio. Extensions found in "
-                    + "\"Captured Extensions\" reflect VS Code metadata inventories only; declarative theme, "
-                    + "language, and snippet import arrives in Milestone 06."
-            );
-            b.getStyleClass().add("empty-state-body");
-            b.setWrapText(true);
-            installedNotice.getChildren().addAll(t, b);
-            rightOverviewContainer.getChildren().add(installedNotice);
         }
     }
 
@@ -591,17 +990,18 @@ public final class ExtensionsHubView extends BorderPane {
         VBox panel = new VBox(8);
         panel.getStyleClass().add("surface-panel");
 
-        Label title = new Label("Discovery Sources & Capture Pipeline");
+        Label title = new Label("Discovery Sources & Extension Storage");
         title.getStyleClass().add("section-heading");
 
         StringBuilder sb = new StringBuilder();
         sb.append("Last Capture Timestamp: ")
             .append(inv.captureTimestamp().isBlank() ? "Not run yet" : inv.captureTimestamp())
             .append("\nSchema Version: ").append(inv.schemaVersion())
+            .append("  ·  Installed Extensions Storage: ").append(discoveryService.storagePaths().installedDirectory())
             .append("  ·  Inventory File: ").append(discoveryService.storagePaths().defaultInventoryFile())
             .append("\n\nActive & Inspected Sources:\n");
         if (inv.discoverySources().isEmpty()) {
-            sb.append("  • No capture executed yet. Click \"Discover Local Extensions\" to inspect VS Code CLI & local extension folders read-only.");
+            sb.append("  • No capture executed yet. Click \"Discover Local Extensions\" to inspect VS Code CLI & local folders read-only.");
         } else {
             for (var src : inv.discoverySources()) {
                 sb.append("  • [").append(src.available() ? "OK" : "UNAVAILABLE").append("] ")
@@ -613,10 +1013,6 @@ public final class ExtensionsHubView extends BorderPane {
                 }
                 sb.append('\n');
             }
-        }
-        if (!inv.warnings().isEmpty()) {
-            sb.append("\nCapture Warnings (").append(inv.warnings().size()).append("):\n");
-            inv.warnings().stream().limit(6).forEach(w -> sb.append("  • ").append(w).append('\n'));
         }
 
         Label body = new Label(sb.toString().trim());
@@ -636,27 +1032,29 @@ public final class ExtensionsHubView extends BorderPane {
         VBox panel = new VBox(8);
         panel.getStyleClass().add("surface-panel");
 
-        Label title = new Label("Preliminary Compatibility Breakdown");
+        Label title = new Label("Compatibility Breakdown");
         title.getStyleClass().add("section-heading");
 
         var s = inv.summary();
+        int installedCount = discoveryService.installedRegistry().allInstalled().size();
+        int enabledCount = discoveryService.installedRegistry().enabledExtensions().size();
         Label stats = new Label(
             "Discovered: " + s.totalDiscovered()
-                + "  ·  Valid Manifests: " + s.validManifests()
-                + "  ·  Invalid: " + s.invalidManifests()
-                + "  ·  Duplicates Preserved: " + s.duplicateRecords()
+                + "  ·  Installed: " + installedCount
+                + "  ·  Enabled: " + enabledCount
                 + "  ·  Import Candidates: " + s.importCandidates()
                 + "  ·  Requires Host: " + s.requiresHostCount()
-                + "  ·  Unknown: " + s.unknownCount()
+                + "  ·  Invalid: " + s.invalidManifests()
         );
         stats.getStyleClass().add("empty-state-body");
         stats.setWrapText(true);
 
         FlowPane quickFilters = new FlowPane(8, 8);
         quickFilters.getChildren().addAll(
+            quickFilterChip("Installed Extensions", ExtensionSearchService.Filter.INSTALLED),
+            quickFilterChip("Enabled Extensions", ExtensionSearchService.Filter.ENABLED),
             quickFilterChip("Import Candidates", ExtensionSearchService.Filter.IMPORT_CANDIDATES),
             quickFilterChip("Themes", ExtensionSearchService.Filter.THEMES),
-            quickFilterChip("Icon Themes", ExtensionSearchService.Filter.ICON_THEMES),
             quickFilterChip("Snippets", ExtensionSearchService.Filter.SNIPPETS),
             quickFilterChip("Language Support", ExtensionSearchService.Filter.LANGUAGES),
             quickFilterChip("Syntax Grammars", ExtensionSearchService.Filter.GRAMMARS),
@@ -664,14 +1062,7 @@ public final class ExtensionsHubView extends BorderPane {
             quickFilterChip("Invalid Manifests", ExtensionSearchService.Filter.INVALID)
         );
 
-        Label note = new Label(
-            "A detected declarative contribution indicates candidate resources only and does NOT activate "
-                + "or claim native execution inside RKCC Studio."
-        );
-        note.getStyleClass().add("recent-entry-path");
-        note.setWrapText(true);
-
-        panel.getChildren().addAll(title, stats, quickFilters, note);
+        panel.getChildren().addAll(title, stats, quickFilters);
         return panel;
     }
 
@@ -685,47 +1076,47 @@ public final class ExtensionsHubView extends BorderPane {
         return chip;
     }
 
-    private VBox buildEmptyListState(boolean registryEmpty) {
+    private VBox buildEmptyListState(boolean poolEmpty) {
         VBox box = new VBox(10);
         box.getStyleClass().add("surface-panel");
         box.setPadding(new Insets(18));
 
-        Label title = new Label(
-            activeSection == HubSection.INSTALLED
-                ? "No Extensions Installed Inside RKCC Studio"
-                : (registryEmpty ? "No Captured Extensions Yet" : "No Matching Extensions")
-        );
-        title.getStyleClass().add("empty-state-title");
-
+        String heading;
         String message;
-        if (activeSection == HubSection.INSTALLED) {
-            message = "RKCC Studio cleanly separates discovered VS Code inventories from extensions installed inside RKCC Studio. "
-                + "Declarative theme, language, and snippet installation arrives in Milestone 06.";
-        } else if (registryEmpty) {
-            message = "Click \"Discover Local Extensions\" to run the read-only VS Code capture pipeline, "
-                + "\"Import Inventory...\" to load a structured JSON inventory, or \"Inspect VSIX...\" to examine an archive safely.";
+        if (activeSection == HubSection.INSTALLED && poolEmpty) {
+            heading = "No Extensions Installed Yet";
+            message = "Use \"Install from VSIX...\" to install a validated local .vsix package, or discover "
+                + "local VS Code extensions and click \"Import\" on a compatible declarative extension.";
+        } else if (activeSection == HubSection.ENABLED && poolEmpty) {
+            heading = "No Enabled Extensions";
+            message = "Install or enable an extension to activate its compatible themes, snippets, or language configurations.";
+        } else if (activeSection == HubSection.DISABLED && poolEmpty) {
+            heading = "No Disabled Extensions";
+            message = "Extensions disabled via lifecycle controls retain their installed files and appear here.";
+        } else if (poolEmpty) {
+            heading = "No Extensions Available Yet";
+            message = "Click \"Install from VSIX...\", \"Discover Local Extensions\", or \"Import Inventory...\".";
         } else {
-            message = "No captured extensions match your current section, search query, or compatibility filter.";
+            heading = "No Matching Extensions";
+            message = "No extensions match your current search query or filter criteria.";
         }
+
+        Label title = new Label(heading);
+        title.getStyleClass().add("empty-state-title");
 
         Label body = new Label(message);
         body.getStyleClass().add("empty-state-body");
         body.setWrapText(true);
 
         HBox buttons = new HBox(8);
-        if (activeSection == HubSection.INSTALLED) {
-            Button viewCapturedBtn = new Button("View Captured Extensions");
-            viewCapturedBtn.getStyleClass().add("primary-button");
-            viewCapturedBtn.setOnAction(e -> selectSection(HubSection.CAPTURED));
-            buttons.getChildren().add(viewCapturedBtn);
-        } else if (registryEmpty) {
-            Button cta = new Button("Discover Local Extensions");
-            cta.getStyleClass().add("primary-button");
-            cta.setOnAction(e -> triggerDiscoverLocalExtensions());
-            Button importCta = new Button("Import Inventory...");
-            importCta.getStyleClass().add("secondary-button");
-            importCta.setOnAction(e -> triggerImportInventory());
-            buttons.getChildren().addAll(cta, importCta);
+        if (poolEmpty) {
+            Button vsixCta = new Button("Install from VSIX...");
+            vsixCta.getStyleClass().add("primary-button");
+            vsixCta.setOnAction(e -> triggerInstallVsixDialog());
+            Button discCta = new Button("Discover Local Extensions");
+            discCta.getStyleClass().add("secondary-button");
+            discCta.setOnAction(e -> triggerDiscoverLocalExtensions());
+            buttons.getChildren().addAll(vsixCta, discCta);
         } else {
             Button resetBtn = new Button("Clear Filters");
             resetBtn.getStyleClass().add("secondary-button");
@@ -750,6 +1141,10 @@ public final class ExtensionsHubView extends BorderPane {
             }
         }
         return null;
+    }
+
+    private Window windowOwner() {
+        return getScene() != null ? getScene().getWindow() : null;
     }
 
     private static void runOnFx(Runnable action) {
