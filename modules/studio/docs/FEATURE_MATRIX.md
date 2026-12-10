@@ -1,4 +1,4 @@
-# RKCC Studio — Feature Matrix (Milestone 06)
+# RKCC Studio — Feature Matrix (Milestone 06B)
 
 Status legend:
 - **IMPLEMENTED**: Complete, interactive, and verified in Milestones 01–04.
@@ -16,7 +16,7 @@ Status legend:
 | | Selection Menu (All, Expand/Shrink, Duplicate, Move Up/Down, Delete Line, Insert Above/Below) | PARTIALLY IMPLEMENTED | M02/M04 | Multi-cursor (`Add Cursor Above/Below`, `Ctrl+D`, `Ctrl+Shift+L`) `PENDING` |
 | | View Menu (Palette, Change Language, Rail/Dock, Split Right/Down, Minimap, Guides, Folding, Zoom) | IMPLEMENTED | M02–M04 | All M04 code views wired to `CommandRegistry` |
 | | Go Menu (`Go to File`, `Go to Line`, `Jump to Matching Bracket`, `Switch Document`) | PARTIALLY IMPLEMENTED | M02–M05 | Bracket jump `IMPLEMENTED`; Symbol/Def/Refs/Nav Back-Fwd `PENDING` (M05) |
-| | Run & Terminal Menus | PENDING | M05 | All items clearly disabled & labeled `[Milestone 04/05]` |
+| | Run & Terminal Menus | IMPLEMENTED | M06B | Real `Compile`, `Run`, `Compile & Run`, `Stop`, `Clean`, `Rebuild`, `Benchmark`, `Command Console` & `Compiler Tools` |
 | | Extensions Menu & Help Menu | IMPLEMENTED | M02/M05 | Real Extensions discovery/import/VSIX/directory/compatibility commands + Help dialogs |
 | **Language & Syntax** | Extensible `LanguageRegistry` & 17-Language `LanguageDetector` | IMPLEMENTED | M04 | Extension, filename, shebang detection, manual override, `Plain Text` fallback |
 | | Searchable Language Selector (`LanguagePickerOverlay`) | IMPLEMENTED | M04 | Clickable `StatusBar` language badge & `View > Change Language Mode...` |
@@ -40,4 +40,9 @@ Status legend:
 | | Settings Color Theme Selector & Extension Preference Persistence | IMPLEMENTED | M06 | Live ThemeManager dropdown + `Restore Midnight Violet` + persisted `session.properties` |
 | | VS Code JS Extension Host Runtime & TextMate Grammar Engine | PENDING | Future | Never executed in M06; clearly flagged `REQUIRES_EXTENSION_HOST` / `GRAMMAR_STORAGE_ONLY` |
 | | `StudioExtensionContext` (Language, Snippet, Command & Read-Only Workspace API) | IMPLEMENTED / EXTENSIBLE | M03–M05 | Scoped registration + future compiler visualization hook descriptors |
-| | Source Control (`JGit`), Diagnostics (`JavaCompiler` / `LSP4J`), Neovim RPC | PENDING | Future | Planned in `ROADMAP.md`; not claimed until implemented |
+| **Compiler & Benchmarking** | `CompilerProvider` Registry (`StandardJava`, `RkccBoolean`, `RkccJava`) | IMPLEMENTED | M06B | Standard Java & `modules/boolean` functional locally; `modules/javacompiler` Schema v1 ready |
+| | `CompilerExplorerPane` (`Assembly`, `Tokens`, `AST`, `IR / Analysis`, `Artifacts`) | IMPLEMENTED | M06B | Renders verified backend NASM + `--json` exports without duplicating frontend parsing |
+| | Developer Dock (`Problems`, `Compiler Output`, `Command Console`, `Performance`, `Benchmarks`) | IMPLEMENTED | M06B | Clickable `Problems`, filtered logs, BarChart, warm-up/iterations, CSV/JSON export |
+| | Capability-Gated Acceleration & Optimization Contracts | UI / CONTRACT READY | M06B | Disabled cleanly when unsupported; unlocks automatically via Schema v1 JSON handshake |
+| | Portable `.rkcc-compiler.json` vs Local Overrides & Safe Cleanup | IMPLEMENTED | M06B | Machine-independent team config vs `~/.rkcc-studio/compiler-local.properties` |
+| | Source Control (`JGit`), `LSP4J`, OS PTY Terminal, Neovim RPC | PENDING | M07–M15 | Planned in `ROADMAP.md`; not claimed until implemented |

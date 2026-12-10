@@ -16,7 +16,22 @@
 **Status**: Completed (Approved baseline `c4a7438`)
 
 ## Milestone 06 — Secure Extension Installation, Declarative Resource Integration & Lifecycle Management
+**Status**: Completed (Approved baseline `65c866c` — local commits on `krishna/editor-workspace`, not pushed)
+
+## Milestone 06B — RKCC Java Compiler Integration, Acceleration/Optimization Contracts & Benchmarking
 **Status**: Completed (Awaiting supervisor review — local commits on `krishna/editor-workspace`, not pushed)
+
+### Completed Deliverables (Milestone 06B)
+- [x] **Modular Compiler Provider & Contract Layer (`rkcc.studio.compiler.*`)**: `CompilerCapabilities`, `CompilerCapabilityContractParser` (Schema v1), `CompilerContractResultParser` (`CompilerStageJsonExporter` + `javac` + `BoolCompiler`), `RkccJavaCompilerProvider`, `RkccBooleanProvider` (`modules/boolean`), and `StandardJavaProvider` (`javac`/`java`).
+- [x] **Async Process Control, Cancellation & Toolchain Security**: `CompilerProcessManager` (`1 MB` output bounds, `60s` timeout, pre/post-launch cancellation checks & tree kill), `ToolchainDetector` (`java`, `javac`, `rkcc-java`, `rkcc-boolean`, `nasm`, `gcc`, `ld`, `wsl`), `PortableCompilerConfigRepository` (`.rkcc-compiler.json` vs `~/.rkcc-studio/compiler-local.properties`), `SafeBuildCleanupService` (isolated `.rkcc-build`), and `JavaProjectTemplateService`.
+- [x] **Compiler Workbench UI (`rkcc.studio.ui.compiler.*`)**: `CompilerToolbar`, `CompilerExplorerPane` (`Assembly`, `Tokens`, `AST`, `IR / Analysis`, `Artifacts`), `DeveloperDockCompilerTabs` (`Problems` click-to-navigate, filtered `Compiler Output`, non-PTY `Command Console`, `Performance` BarChart, `Benchmarks` suite with warm-up/mean/median/stddev & CSV/JSON export), `CompilerDeveloperToolsPane`, `NewJavaProjectDialog`, `SettingsView` compiler summary, `WelcomeView` actions, and `--compiler` startup CLI switch.
+- [x] **Honest Acceleration & Optimization Infrastructure**: Capability-gated UI controls that stay disabled until backendSchema v1 support is declared, `AccelerationReport`/`CacheStatistics`, `OptimizationReport`/`AssemblyComparison` diff comparison.
+- [x] **Verification & Documentation**: `78` passing Maven JUnit 5 + JavaFX tests (`mvn -o clean verify`), `6` passing Python capture `unittest` tests, `9` visually verified desktop screenshots under `docs/screenshots/milestone-06b/`, and complete team onboarding/protocol/handover documentation (`M06B_*.md`).
+
+### Pending / Remaining TODO Tasks (Honest Scope Boundaries)
+- [ ] **Merge Upstream `modules/javacompiler` & Team Acceleration/Optimization Flags**: When Ankit, Janesh, Jatin, and Ayush finalize flags on their branches, Schema v1 `--capabilities-json` and `--json` activate automatically inside Studio with zero editor code edits.
+- [ ] **Linux ELF64 Execution on Windows Host**: Requires WSL Linux + NASM + `ld`/`gcc` locally (`ToolchainDetector` detects & reports unavailability honestly).
+- [ ] **Milestones 07–15 Roadmap Items**: Live IR/CFG/Alias visualizers (`M07`), LSP4J & TextMate Oniguruma (`M08`), Neovim RPC (`M09`), PTY Terminal (`M10`), JGit (`M11`), DAP Debugger (`M12`), Sandboxed JS Extension Host (`M13`), Multi-Cursor editing.
 
 ### Completed Deliverables (Milestone 06)
 - [x] Isolated storage expansion (`registry/installed-extensions.json`, `installed/<id>/<version>/`, `resources/{themes,snippets,languages,grammars}`, `temp/`) preserving source `%USERPROFILE%\.vscode\extensions` read-only.

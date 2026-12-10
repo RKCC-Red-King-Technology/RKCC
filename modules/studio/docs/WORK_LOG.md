@@ -211,3 +211,29 @@
 
 ### Known Limitations & Pending Tasks
 - VS Code JavaScript Extension Host (`main`/`browser`), runtime TextMate Oniguruma regex execution (`grammars` stored for metadata only), `JavaCompiler`/LSP4J diagnostics, `JGit`, PTY Terminal, and Multi-Cursor editing remain honestly pending future milestones; modal native OS file-chooser buttons are wired in UI and tested via direct preview/service tests under isolated desktop test automation.
+
+---
+
+## Milestone 06B — RKCC Java Compiler Integration, Acceleration/Optimization Infrastructure & Team Readiness
+
+- **Milestone**: 06B
+- **Branch**: `krishna/editor-workspace` (continuing from Milestone 06 `65c866c`; PR #3 and `krishna/code-editor` untouched; **local only — not pushed**)
+- **Start Time**: `2026-12-07T14:16:49+05:30`
+- **End Time**: `2026-12-07T19:17:30+05:30`
+- **Elapsed Wall-Clock Span**: ~5 hours 0 minutes 41 seconds across incremental verified commits
+
+### Implemented Features
+1. **Capability-Driven Contracts, Parsers & Toolchain Security (`rkcc.studio.compiler.*`)**:
+   - Implemented Schema v1 capability discovery (`CompilerCapabilities`, `CompilerCapabilityContractParser`), result snapshot parsing (`CompilerContractResultParser` for `CompilerStageJsonExporter` JSON, `javac` diagnostics, and `BoolCompiler` diagnostics), `CompilerArtifact` staleness tracking, `ToolchainDetector`, `SafeBuildCleanupService`, `PortableCompilerConfigRepository`, and `JavaProjectTemplateService`.
+2. **Compiler Providers, Process Runner & Benchmarks**:
+   - Implemented `CompilerProviderRegistry`, `RkccJavaCompilerProvider`, `RkccBooleanProvider` (live `modules/boolean` `BoolCompiler`), `StandardJavaProvider` (JDK `javac`/`java`), `CompilerProcessManager` (`1 MB` output bounds, `60s` timeout, pre/post-launch cancellation), `CompilerService`, `BenchmarkStatistics`, and `PerformanceHistoryService` (CSV/JSON export).
+3. **Compiler Workbench UI & Integration (`rkcc.studio.ui.compiler.*`)**:
+   - Implemented `CompilerToolbar`, `CompilerExplorerPane` (`Assembly`, `Tokens`, `AST`, `IR / Analysis`, `Artifacts`), `DeveloperDockCompilerTabs` (`Problems`, `Compiler Output`, `Command Console`, `Performance` BarChart, `Benchmarks`), `CompilerDeveloperToolsPane`, `NewJavaProjectDialog`, `MainShell` & `SettingsView` wiring, `StudioCommands` shortcuts (`Ctrl+Shift+B`, `F6`, `Shift+F6`, `Ctrl+Shift+U`, `Ctrl+F9`, `Ctrl+Shift+E`), and `StudioApplication --compiler`.
+
+### Testing & Live Verification Results
+- **Python Capture Suite (`python -m unittest discover -s modules/studio/scripts -v`)**: **Passed** (`6` tests in `0.375s`, `0` failures, `0` errors).
+- **Java Maven Verification (`mvn -o -f modules/studio/pom.xml clean verify`)**: **Passed** (`78` tests across `30` test classes, `0` failures, `0` errors, `0` skipped — `63` M01–M06 tests + `15` M06B compiler tests).
+- **Live Desktop Verification & Visual Audit (`docs/screenshots/milestone-06b/`)**: Verified real JDK compilation/execution, broken-source `javac` diagnostics in `Problems`, real `BoolCompiler` NASM generation in `Compiler Explorer > Assembly`, Schema v1 Contract CLI activation/AST expansion, `Performance` BarChart & `Benchmarks` table, `Extensions Hub` M06 regression, and `1000x650` responsive toolbar wrapping; caught & fixed pre-launch process cancellation race, white table filler header artifacts, collapsed AST initial state, and dock chart spacing before finalizing.
+
+### Known Limitations & Pending Tasks
+- Upstream `modules/javacompiler` is on `upstream/main` (not force-merged locally); host OS lacks `nasm` and installed WSL distro (assembly works cleanly, ELF64 execution awaits WSL/NASM); Ankit acceleration & Janesh optimization CLI flags stay cleanly capability-gated until compiler branches merge; `LSP4J`, `JGit`, PTY Terminal, Neovim RPC, and Multi-Cursor remain deferred to `M07–M15`.
