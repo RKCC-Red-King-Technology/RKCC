@@ -179,4 +179,18 @@ class CompilationArchitectureTest {
                 failure.failedStage().orElseThrow());
         assertTrue(failure.assembly().isEmpty());
     }
+
+    @Test
+    void pipelineExposesEachConfiguredPhase() {
+        CompilerPipeline pipeline = new CompilerPipeline();
+
+        assertEquals(CompilationStage.LEXICAL_ANALYSIS,
+                pipeline.getLexicalPhase().stage());
+        assertEquals(CompilationStage.SYNTAX_ANALYSIS,
+                pipeline.getSyntaxPhase().stage());
+        assertEquals(CompilationStage.SEMANTIC_ANALYSIS,
+                pipeline.getSemanticPhase().stage());
+        assertEquals(CompilationStage.CODE_GENERATION,
+                pipeline.getCodeGenerationPhase().stage());
+    }
 }

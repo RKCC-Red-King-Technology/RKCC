@@ -203,6 +203,22 @@ public final class CompilerPipeline {
         return assemblyGenerator;
     }
 
+    public LexicalAnalysisPhase getLexicalPhase() {
+        return lexicalPhase;
+    }
+
+    public SyntaxAnalysisPhase getSyntaxPhase() {
+        return syntaxPhase;
+    }
+
+    public SemanticAnalysisPhase getSemanticPhase() {
+        return semanticPhase;
+    }
+
+    public CodeGenerationPhase getCodeGenerationPhase() {
+        return codeGenerationPhase;
+    }
+
     private static X86AssemblyGenerator createDefaultAssemblyGenerator() {
         return new X86AssemblyGenerator();
     }
