@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import rkcc.compiler.diagnostics.DiagnosticCollector;
 import rkcc.compiler.diagnostics.Diagnostic;
@@ -70,6 +71,29 @@ class CompilationArchitectureTest {
                 phase.execute(null, failureContext);
         assertFalse(failure.success());
         assertEquals(DiagnosticCode.LEX_UNEXPECTED_CHARACTER,
+                failureContext.diagnostics().getErrors().get(0).code());
+    }
+
+    @Test
+    void syntaxPhaseReturnsAstAndRecordsSyntaxFailure() {
+        LexicalAnalysisPhase lexical = new LexicalAnalysisPhase(new rkcc.compiler.lexer.Lexer());
+        SyntaxAnalysisPhase syntax = new SyntaxAnalysisPhase(new rkcc.compiler.parser.Parser());
+
+        CompilationContext successContext =
+                new CompilationContext(CompilationRequest.of("int a = 10 + 20;"));
+        List<rkcc.compiler.lexer.Token> successTokens =
+                lexical.execute(null, successContext).output().orElseThrow();
+        PhaseResult<SyntaxPhaseOutput> success = syntax.execute(successTokens, successContext);
+        assertTrue(success.success());
+        assertEquals(1, success.output().orElseThrow().ast().statements().size());
+
+        CompilationContext failureContext =
+                new CompilationContext(CompilationRequest.of("int a = 10 +;"));
+        List<rkcc.compiler.lexer.Token> failureTokens =
+                lexical.execute(null, failureContext).output().orElseThrow();
+        PhaseResult<SyntaxPhaseOutput> failure = syntax.execute(failureTokens, failureContext);
+        assertFalse(failure.success());
+        assertEquals(DiagnosticCode.SYN_INVALID_EXPRESSION,
                 failureContext.diagnostics().getErrors().get(0).code());
     }
 }
