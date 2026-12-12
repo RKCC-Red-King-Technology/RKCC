@@ -130,4 +130,34 @@ class CompilationArchitectureTest {
         assertEquals(DiagnosticCode.SEM_UNDEFINED_VARIABLE,
                 failureContext.diagnostics().getErrors().get(0).code());
     }
+
+    @Test
+    void codeGenerationPhaseProducesAssemblyAndRejectsUnsupportedTarget() {
+        LexicalAnalysisPhase lexical = new LexicalAnalysisPhase(new rkcc.compiler.lexer.Lexer());
+        SyntaxAnalysisPhase syntax = new SyntaxAnalysisPhase(new rkcc.compiler.parser.Parser());
+        SemanticAnalysisPhase semantic = new SemanticAnalysisPhase(
+                new AstSemanticAdapter(),
+                new rkcc.compiler.semantic.SemanticAnalyzer());
+        CodeGenerationPhase codegen =
+                new CodeGenerationPhase(new rkcc.compiler.codegen.X86AssemblyGenerator());
+
+        CompilationContext successContext =
+                new CompilationContext(CompilationRequest.of("int a = 42;"));
+        List<rkcc.compiler.lexer.Token> successTokens =
+                lexical.execute(null, successContext).output().orElseThrow();
+        SyntaxPhaseOutput syntaxOutput =
+                syntax.execute(successTokens, successContext).output().orElseThrow();
+        SemanticPhaseOutput semanticOutput =
+                semantic.execute(syntaxOutput, successContext).output().orElseThrow();
+        PhaseResult<String> success = codegen.execute(semanticOutput, successContext);
+        assertTrue(success.success());
+        assertTrue(success.output().orElseThrow().contains("v_a: resd 1"));
+
+        CompilationContext targetContext = new CompilationContext(
+                new CompilationRequest("target.java", "int a = 1;", true, "arm64-linux"));
+        PhaseResult<String> targetFailure = codegen.execute(semanticOutput, targetContext);
+        assertFalse(targetFailure.success());
+        assertEquals(DiagnosticCode.GEN_UNSUPPORTED_TARGET,
+                targetContext.diagnostics().getErrors().get(0).code());
+    }
 }
