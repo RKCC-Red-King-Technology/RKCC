@@ -53,4 +53,23 @@ class CompilationArchitectureTest {
 
         assertEquals(1, context.diagnostics().size());
     }
+
+    @Test
+    void lexicalPhaseReturnsTokensAndRecordsLexicalFailure() {
+        LexicalAnalysisPhase phase = new LexicalAnalysisPhase(new rkcc.compiler.lexer.Lexer());
+
+        CompilationContext successContext = new CompilationContext(CompilationRequest.of("int a = 1;"));
+        PhaseResult<java.util.List<rkcc.compiler.lexer.Token>> success =
+                phase.execute(null, successContext);
+        assertTrue(success.success());
+        assertFalse(success.output().orElseThrow().isEmpty());
+
+        CompilationContext failureContext =
+                new CompilationContext(CompilationRequest.of("int a = 10 @ 20;"));
+        PhaseResult<java.util.List<rkcc.compiler.lexer.Token>> failure =
+                phase.execute(null, failureContext);
+        assertFalse(failure.success());
+        assertEquals(DiagnosticCode.LEX_UNEXPECTED_CHARACTER,
+                failureContext.diagnostics().getErrors().get(0).code());
+    }
 }
