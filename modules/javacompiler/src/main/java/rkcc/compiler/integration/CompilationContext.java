@@ -1,6 +1,7 @@
 package rkcc.compiler.integration;
 
 import rkcc.compiler.diagnostics.DiagnosticCollector;
+import rkcc.compiler.diagnostics.Diagnostic;
 
 /**
  * Session-scoped state shared by compilation phases.
@@ -30,5 +31,14 @@ public final class CompilationContext {
 
     public DiagnosticCollector diagnostics() {
         return diagnostics;
+    }
+
+    public void record(Diagnostic diagnostic) {
+        if (diagnostic == null) {
+            throw new IllegalArgumentException("diagnostic must not be null");
+        }
+        if (!diagnostics.getDiagnostics().contains(diagnostic)) {
+            diagnostics.report(diagnostic);
+        }
     }
 }

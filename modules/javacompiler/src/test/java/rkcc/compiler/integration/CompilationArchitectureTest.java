@@ -7,6 +7,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 import rkcc.compiler.diagnostics.DiagnosticCollector;
+import rkcc.compiler.diagnostics.Diagnostic;
+import rkcc.compiler.diagnostics.DiagnosticCode;
+import rkcc.compiler.diagnostics.DiagnosticSeverity;
+import rkcc.compiler.diagnostics.CompilerPhase;
 
 class CompilationArchitectureTest {
     @Test
@@ -32,5 +36,21 @@ class CompilationArchitectureTest {
         assertThrows(IllegalArgumentException.class, () -> new CompilationContext(null));
         assertThrows(IllegalArgumentException.class,
                 () -> new CompilationContext(CompilationRequest.of("int a = 1;"), null));
+    }
+
+    @Test
+    void contextRecordsDuplicateDiagnosticsOnlyOnce() {
+        CompilationContext context = new CompilationContext(CompilationRequest.of("int a = 1;"));
+        Diagnostic diagnostic = new Diagnostic(
+                DiagnosticCode.SYN_UNEXPECTED_TOKEN,
+                DiagnosticSeverity.ERROR,
+                CompilerPhase.SYNTAX_ANALYSIS,
+                "unexpected token",
+                null);
+
+        context.record(diagnostic);
+        context.record(diagnostic);
+
+        assertEquals(1, context.diagnostics().size());
     }
 }
