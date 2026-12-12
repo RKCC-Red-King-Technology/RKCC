@@ -160,4 +160,23 @@ class CompilationArchitectureTest {
         assertEquals(DiagnosticCode.GEN_UNSUPPORTED_TARGET,
                 targetContext.diagnostics().getErrors().get(0).code());
     }
+
+    @Test
+    void resultFactoryCreatesConsistentFailureAndSuccessResults() {
+        CompilationRequest request = CompilationRequest.of("int a = 1;");
+        CompilationContext context = new CompilationContext(request);
+        CompilationResult failure = CompilationResultFactory.failure(
+                request,
+                CompilationStage.LEXICAL_ANALYSIS,
+                List.of(),
+                null,
+                null,
+                null,
+                null,
+                context.diagnostics());
+        assertFalse(failure.success());
+        assertEquals(CompilationStage.LEXICAL_ANALYSIS,
+                failure.failedStage().orElseThrow());
+        assertTrue(failure.assembly().isEmpty());
+    }
 }
