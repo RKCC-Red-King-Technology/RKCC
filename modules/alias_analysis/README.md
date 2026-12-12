@@ -7,31 +7,42 @@
 ## Original Mentor Requirements
 
 1. Implement Alias Analysis in C/C++.
-2. Provide a reusable `#include` header file callable from C++ programs.
+2. Provide a reusable `#include` header file (`alias_analysis.h`) callable from C++ programs.
 3. Generate Three-Address Code (TAC) as output.
 
 ## Current Development Status
 
-**Phase 0 — Initial Module Setup**
+**Phase 1 — Requirements Engineering & System Architecture Design (Completed)**
 
-- The compiler frontend, IR/TAC generator, Points-to Analysis, Alias Analysis engine, and public header (`alias_analysis.h`) are **not yet implemented**.
-- Only the minimal module directory, CMake/CTest configuration, and C++17 toolchain smoke test exist at this stage.
+- **Implemented:** Phase 0 CMake/Ninja/CTest skeleton and C++17 toolchain smoke test; Phase 1 requirements, language/grammar, architecture, IR/TAC, points-to/alias design, public API, testing strategy, and roadmap documentation.
+- **Not Yet Implemented:** Lexer, parser, AST, semantic analyzer, symbol table, IR generator, TAC formatter, CFG, points-to analysis, alias analysis engine, and `include/alias_analysis.h`.
+
+## Architecture & Design Documentation
+
+- [Requirements Specification](docs/requirements.md) — Mentor requirements, `FR-*` / `NFR-*` specs, and Phase 9 Core Milestone criteria
+- [Language, Lexical & Grammar Specification](docs/language_specification.md) — Supported C/C++ subset, token categories, EBNF grammar, and precedence
+- [System Architecture](docs/architecture.md) — RKCC assessment, pipeline diagram, component contracts, AST, Symbol Table, and CFG design
+- [IR & Three-Address Code Specification](docs/ir_and_tac_specification.md) — Structured IR opcodes, temporary naming, and TAC formatting rules
+- [Memory, Points-to & Alias Analysis Design](docs/analysis_design.md) — Abstract memory model, transfer functions, soundness rules, and alias decision table
+- [Public API & Diagnostics Design](docs/api_design.md) — `#include "alias_analysis.h"` design, structured results, and diagnostics model
+- [Testing Strategy & Acceptance Cases](docs/testing_strategy.md) — CTest/TDD plan, end-to-end acceptance cases, and requirement traceability
+- [Development Roadmap](docs/roadmap.md) — 21-phase master plan and Phase 9 core milestone targets
 
 ## Proposed Technical Configuration
 
 - **Parent Project:** RKCC
 - **Module Location:** `modules/alias_analysis/`
 - **Language:** C++17
-- **Build System:** CMake (`>= 3.16`)
+- **Build System:** CMake (`>= 3.16`) with Ninja generator
 - **Testing:** CTest
 - **Initial Dependencies:** C++ Standard Library only
 
 ## Build and Test Instructions
 
-Out-of-source CMake + CTest build from the RKCC repository root:
+Out-of-source CMake + Ninja + CTest build from the RKCC repository root:
 
 ```bash
-cmake -S modules/alias_analysis -B modules/alias_analysis/build
+cmake -G Ninja -S modules/alias_analysis -B modules/alias_analysis/build
 cmake --build modules/alias_analysis/build
 ctest --test-dir modules/alias_analysis/build --output-on-failure
 ```
@@ -45,5 +56,5 @@ ctest --test-dir modules/alias_analysis/build -C Debug --output-on-failure
 
 ## Known Limitations
 
-- No C/C++ lexer, parser, AST, semantic analyzer, TAC generator, CFG, points-to model, or alias analysis algorithms are implemented yet.
-- The current `smoke_test.cpp` validates only the C++17 compiler toolchain and test harness baseline.
+- The compiler frontend, IR/TAC pipeline, and alias analysis engine are designed in `docs/` but **not yet implemented**.
+- The current `smoke_test.cpp` validates only the C++17 compiler toolchain and CMake/CTest configuration.
