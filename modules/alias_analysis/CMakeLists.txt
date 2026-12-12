@@ -10,21 +10,49 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+add_library(rkcc_alias_analysis STATIC
+    src/source/source_manager.cpp
+    src/diagnostics/diagnostic_engine.cpp
+    src/lexer/token.cpp
+    src/lexer/lexer.cpp
+)
+
+# Keep internal headers private to the module; public API headers will live under include/ in Phase 9.
+target_include_directories(rkcc_alias_analysis
+    PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+)
+
+if(MSVC)
+    target_compile_options(rkcc_alias_analysis PRIVATE /W4)
+else()
+    target_compile_options(rkcc_alias_analysis PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
 include(CTest)
 
 if(BUILD_TESTING)
-    add_executable(alias_analysis_smoke_test
-        tests/smoke_test.cpp
-    )
+    function(rkcc_add_unit_test target_name source_file)
+        add_executable(${target_name} ${source_file})
+        target_link_libraries(${target_name} PRIVATE rkcc_alias_analysis)
+        target_include_directories(${target_name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+        if(MSVC)
+            target_compile_options(${target_name} PRIVATE /W4)
+        else()
+            target_compile_options(${target_name} PRIVATE -Wall -Wextra -Wpedantic)
+        endif()
+        add_test(NAME ${target_name} COMMAND ${target_name})
+    endfunction()
 
+    add_executable(alias_analysis_smoke_test tests/smoke_test.cpp)
     if(MSVC)
         target_compile_options(alias_analysis_smoke_test PRIVATE /W4)
     else()
         target_compile_options(alias_analysis_smoke_test PRIVATE -Wall -Wextra -Wpedantic)
     endif()
+    add_test(NAME alias_analysis_smoke_test COMMAND alias_analysis_smoke_test)
 
-    add_test(
-        NAME alias_analysis_smoke_test
-        COMMAND alias_analysis_smoke_test
-    )
+    rkcc_add_unit_test(source_manager_test tests/source_manager_test.cpp)
+    rkcc_add_unit_test(diagnostic_engine_test tests/diagnostic_engine_test.cpp)
+    rkcc_add_unit_test(lexer_test tests/lexer_test.cpp)
 endif()
