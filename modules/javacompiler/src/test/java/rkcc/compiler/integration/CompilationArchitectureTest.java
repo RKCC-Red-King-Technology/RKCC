@@ -96,4 +96,38 @@ class CompilationArchitectureTest {
         assertEquals(DiagnosticCode.SYN_INVALID_EXPRESSION,
                 failureContext.diagnostics().getErrors().get(0).code());
     }
+
+    @Test
+    void semanticPhaseReturnsTypedOutputAndStopsOnUndefinedVariable() {
+        LexicalAnalysisPhase lexical = new LexicalAnalysisPhase(new rkcc.compiler.lexer.Lexer());
+        SyntaxAnalysisPhase syntax = new SyntaxAnalysisPhase(
+                new rkcc.compiler.parser.Parser());
+        SemanticAnalysisPhase semantic = new SemanticAnalysisPhase(
+                new AstSemanticAdapter(),
+                new rkcc.compiler.semantic.SemanticAnalyzer());
+
+        CompilationContext successContext =
+                new CompilationContext(CompilationRequest.of("int a = 10;"));
+        List<rkcc.compiler.lexer.Token> successTokens =
+                lexical.execute(null, successContext).output().orElseThrow();
+        SyntaxPhaseOutput syntaxOutput =
+                syntax.execute(successTokens, successContext).output().orElseThrow();
+        PhaseResult<SemanticPhaseOutput> success =
+                semantic.execute(syntaxOutput, successContext);
+        assertTrue(success.success());
+        assertEquals(1,
+                success.output().orElseThrow().semanticResult().visibleSymbols().size());
+
+        CompilationContext failureContext =
+                new CompilationContext(CompilationRequest.of("int a = missing;"));
+        List<rkcc.compiler.lexer.Token> failureTokens =
+                lexical.execute(null, failureContext).output().orElseThrow();
+        SyntaxPhaseOutput failureSyntax =
+                syntax.execute(failureTokens, failureContext).output().orElseThrow();
+        PhaseResult<SemanticPhaseOutput> failure =
+                semantic.execute(failureSyntax, failureContext);
+        assertFalse(failure.success());
+        assertEquals(DiagnosticCode.SEM_UNDEFINED_VARIABLE,
+                failureContext.diagnostics().getErrors().get(0).code());
+    }
 }
