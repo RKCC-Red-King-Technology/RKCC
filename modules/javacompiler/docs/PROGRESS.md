@@ -97,7 +97,18 @@
 5. **Typed AST Representation:** `TypedAst` maps original `AstNode` identities to resolved `TypeDescriptor` values and compile-time constants via `AstSemanticAdapter` implementing `SemanticNode`.
 
 
-## 6. Janesh — Initial Integer Type System & Semantic Engine
+## 6. Jatin — Module 1 Compiler Architecture Enhancement
+
+Status: Completed on `jatin/compiler-architecture`.
+
+- Added `CompilationPhase<I, O>` and `PhaseResult<T>` contracts.
+- Added session-scoped `CompilationContext`.
+- Extracted lexical, syntax, semantic, and code-generation phases.
+- Centralized `CompilationResult` construction in `CompilationResultFactory`.
+- Preserved dependency-injection constructors, CLI, JSON exporter, and semantic-only compilation.
+- Added focused architecture and compatibility tests.
+
+## 7. Janesh — Initial Integer Type System & Semantic Engine
 
 Implemented on `janesh/type-system`:
 - `IntegerType` descriptors for `byte`, `short`, `char`, `int`, and `long`, including Java ranges, widths, signedness, and widening assignment rules.

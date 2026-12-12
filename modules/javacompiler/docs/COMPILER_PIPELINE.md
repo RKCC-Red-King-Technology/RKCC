@@ -2,6 +2,21 @@
 
 The unified compiler pipeline in [CompilerPipeline.java](../src/main/java/rkcc/compiler/integration/CompilerPipeline.java) wires all four team modules end to end, exposes intermediate outputs via [CompilationResult.java](../src/main/java/rkcc/compiler/integration/CompilationResult.java), and exports structured JSON via [CompilerStageJsonExporter.java](../src/main/java/rkcc/compiler/integration/CompilerStageJsonExporter.java) for future RKCC Studio integration.
 
+## Module 1: Modular Phase Architecture
+
+Compiler phases now implement the shared `CompilationPhase<I, O>` contract:
+
+- `LexicalAnalysisPhase`
+- `SyntaxAnalysisPhase`
+- `SemanticAnalysisPhase`
+- `CodeGenerationPhase`
+
+`CompilationContext` carries a session-scoped `DiagnosticCollector` and immutable `CompilationRequest`.
+`PhaseResult<T>` separates successful phase output from phase failure.
+`CompilationResultFactory` standardizes successful and failed `CompilationResult` construction.
+`CompilerPipeline` remains the orchestration entry point and preserves the existing public API,
+CLI behavior, JSON format, and assembly-disabled semantic-only mode.
+
 ---
 
 ## 1. Complete Compiler Pipeline
