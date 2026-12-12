@@ -40,7 +40,8 @@ public final class SemanticAnalysisPhase
             SemanticAnalysisResult semanticResult =
                     analyzer.analyze(semanticNode, context.diagnostics());
             if (!semanticResult.success() || context.diagnostics().hasErrors()) {
-                return PhaseResult.failure();
+                return PhaseResult.failure(
+                        new SemanticPhaseOutput(semanticNode, semanticResult));
             }
             return PhaseResult.success(new SemanticPhaseOutput(semanticNode, semanticResult));
         } catch (CompilerException ex) {

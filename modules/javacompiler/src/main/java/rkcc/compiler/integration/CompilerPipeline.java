@@ -45,6 +45,10 @@ public final class CompilerPipeline {
     private final SemanticAnalyzer semanticAnalyzer;
     private final X86AssemblyGenerator assemblyGenerator;
     private final AstFormatter astFormatter;
+    private final LexicalAnalysisPhase lexicalPhase;
+    private final SyntaxAnalysisPhase syntaxPhase;
+    private final SemanticAnalysisPhase semanticPhase;
+    private final CodeGenerationPhase codeGenerationPhase;
 
     /**
      * Creates a pipeline wired with the default production team implementations
@@ -102,6 +106,10 @@ public final class CompilerPipeline {
         this.semanticAnalyzer = Objects.requireNonNull(semanticAnalyzer, "semanticAnalyzer must not be null");
         this.assemblyGenerator = Objects.requireNonNull(assemblyGenerator, "assemblyGenerator must not be null");
         this.astFormatter = new AstFormatter();
+        this.lexicalPhase = new LexicalAnalysisPhase(lexer);
+        this.syntaxPhase = new SyntaxAnalysisPhase(parser, astFormatter);
+        this.semanticPhase = new SemanticAnalysisPhase(semanticAdapter, semanticAnalyzer);
+        this.codeGenerationPhase = new CodeGenerationPhase(assemblyGenerator);
     }
 
     /**
@@ -129,137 +137,63 @@ public final class CompilerPipeline {
             throw new IllegalArgumentException("request must not be null");
         }
 
-        DiagnosticCollector diagnostics = new DiagnosticCollector();
-        List<Token> tokens = List.of();
-        CompilationUnit ast = null;
-        String formattedAst = null;
-        SemanticNode semanticNode = null;
-        SemanticAnalysisResult semanticResult = null;
+        CompilationContext context = new CompilationContext(request);
 
-        // Stage 1: Lexical analysis
-        try {
-            tokens = lexer.tokenize(request.sourceCode(), diagnostics);
-        } catch (CompilerException ex) {
-            ensureDiagnosticRecorded(diagnostics, ex.getDiagnostic());
-            return failure(
-                    request,
-                    CompilationStage.LEXICAL_ANALYSIS,
-                    tokens,
-                    null,
-                    null,
-                    null,
-                    null,
-                    diagnostics);
+        PhaseResult<List<Token>> lexicalResult = lexicalPhase.execute(null, context);
+        if (!lexicalResult.success()) {
+            return failure(request, CompilationStage.LEXICAL_ANALYSIS, List.of(),
+                    null, null, null, null, context.diagnostics());
         }
+        List<Token> tokens = lexicalResult.output().orElseThrow();
 
-        // Stage 2: Syntax analysis
-        try {
-            ast = parser.parse(new ListTokenStream(tokens), diagnostics);
-            formattedAst = astFormatter.format(ast);
-        } catch (CompilerException ex) {
-            ensureDiagnosticRecorded(diagnostics, ex.getDiagnostic());
-            return failure(
-                    request,
-                    CompilationStage.SYNTAX_ANALYSIS,
-                    tokens,
-                    null,
-                    null,
-                    null,
-                    null,
-                    diagnostics);
+        PhaseResult<SyntaxPhaseOutput> syntaxResult = syntaxPhase.execute(tokens, context);
+        if (!syntaxResult.success()) {
+            return failure(request, CompilationStage.SYNTAX_ANALYSIS, tokens,
+                    null, null, null, null, context.diagnostics());
         }
+        SyntaxPhaseOutput syntaxOutput = syntaxResult.output().orElseThrow();
+        CompilationUnit ast = syntaxOutput.ast();
+        String formattedAst = syntaxOutput.formattedAst();
 
-        // Stage 3: Semantic analysis and type validation
-        try {
-            semanticNode = semanticAdapter.adapt(ast);
-            semanticResult = semanticAnalyzer.analyze(semanticNode, diagnostics);
-        } catch (CompilerException ex) {
-            ensureDiagnosticRecorded(diagnostics, ex.getDiagnostic());
-            return failure(
-                    request,
-                    CompilationStage.SEMANTIC_ANALYSIS,
-                    tokens,
+        PhaseResult<SemanticPhaseOutput> semanticResult =
+                semanticPhase.execute(syntaxOutput, context);
+        if (!semanticResult.success()) {
+            SemanticPhaseOutput failedSemanticOutput =
+                    semanticResult.output().orElse(null);
+            return failure(request, CompilationStage.SEMANTIC_ANALYSIS, tokens,
                     ast,
                     formattedAst,
-                    semanticNode,
-                    semanticResult,
-                    diagnostics);
+                    failedSemanticOutput == null ? null : failedSemanticOutput.semanticNode(),
+                    failedSemanticOutput == null ? null : failedSemanticOutput.semanticResult(),
+                    context.diagnostics());
         }
-
-        if (!semanticResult.success() || diagnostics.hasErrors()) {
-            return failure(
-                    request,
-                    CompilationStage.SEMANTIC_ANALYSIS,
-                    tokens,
-                    ast,
-                    formattedAst,
-                    semanticNode,
-                    semanticResult,
-                    diagnostics);
-        }
+        SemanticPhaseOutput semanticOutput = semanticResult.output().orElseThrow();
+        SemanticNode semanticNode = semanticOutput.semanticNode();
+        SemanticAnalysisResult semanticAnalysis = semanticOutput.semanticResult();
 
         if (!request.generateAssembly()) {
             return new CompilationResult(
-                    true,
-                    request.sourceName(),
-                    request.targetArchitecture(),
-                    Optional.empty(),
-                    tokens,
-                    Optional.of(ast),
-                    Optional.of(formattedAst),
-                    Optional.of(semanticNode),
-                    Optional.of(semanticResult),
-                    Optional.empty(),
-                    diagnostics.getDiagnostics());
+                    true, request.sourceName(), request.targetArchitecture(),
+                    Optional.empty(), tokens, Optional.of(ast),
+                    Optional.of(formattedAst), Optional.of(semanticNode),
+                    Optional.of(semanticAnalysis), Optional.empty(),
+                    context.diagnostics().getDiagnostics());
         }
 
-        // Target compatibility check before code generation
-        if (!assemblyGenerator.targetName().equals(request.targetArchitecture())) {
-            diagnostics.report(new Diagnostic(
-                    DiagnosticCode.GEN_UNSUPPORTED_TARGET,
-                    DiagnosticSeverity.ERROR,
-                    CompilerPhase.CODE_GENERATION,
-                    "Unsupported target architecture '" + request.targetArchitecture()
-                            + "' (expected '" + assemblyGenerator.targetName() + "')",
-                    null));
-            return failure(
-                    request,
-                    CompilationStage.CODE_GENERATION,
-                    tokens,
-                    ast,
-                    formattedAst,
-                    semanticNode,
-                    semanticResult,
-                    diagnostics);
+        PhaseResult<String> codeGenerationResult =
+                codeGenerationPhase.execute(semanticOutput, context);
+        if (!codeGenerationResult.success()) {
+            return failure(request, CompilationStage.CODE_GENERATION, tokens,
+                    ast, formattedAst, semanticNode, semanticAnalysis,
+                    context.diagnostics());
         }
-
-        // Stage 4: x86 assembly generation
-        try {
-            String assembly = assemblyGenerator.generate(semanticNode, semanticResult);
-            return new CompilationResult(
-                    true,
-                    request.sourceName(),
-                    request.targetArchitecture(),
-                    Optional.empty(),
-                    tokens,
-                    Optional.of(ast),
-                    Optional.of(formattedAst),
-                    Optional.of(semanticNode),
-                    Optional.of(semanticResult),
-                    Optional.of(assembly),
-                    diagnostics.getDiagnostics());
-        } catch (CompilerException ex) {
-            ensureDiagnosticRecorded(diagnostics, ex.getDiagnostic());
-            return failure(
-                    request,
-                    CompilationStage.CODE_GENERATION,
-                    tokens,
-                    ast,
-                    formattedAst,
-                    semanticNode,
-                    semanticResult,
-                    diagnostics);
-        }
+        return new CompilationResult(
+                true, request.sourceName(), request.targetArchitecture(),
+                Optional.empty(), tokens, Optional.of(ast),
+                Optional.of(formattedAst), Optional.of(semanticNode),
+                Optional.of(semanticAnalysis),
+                codeGenerationResult.output(),
+                context.diagnostics().getDiagnostics());
     }
 
     /**

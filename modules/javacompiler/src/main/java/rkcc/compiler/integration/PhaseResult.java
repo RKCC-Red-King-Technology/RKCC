@@ -23,6 +23,13 @@ public final class PhaseResult<T> {
         return new PhaseResult<>(false, null);
     }
 
+    public static <T> PhaseResult<T> failure(T output) {
+        if (output == null) {
+            return failure();
+        }
+        return new PhaseResult<>(false, output);
+    }
+
     public boolean success() {
         return success;
     }
