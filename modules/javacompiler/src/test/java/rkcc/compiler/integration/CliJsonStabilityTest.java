@@ -148,4 +148,22 @@ class CliJsonStabilityTest {
         assertTrue(stdout.contains("mantissa=53-bit"));
         assertTrue(stdout.contains("SSE2 + libc"));
     }
+
+    @Test
+    void keepsJsonAssemblyNullForSemanticOnlySuccessfulCompilation() {
+        CompilationRequest request = new CompilationRequest(
+                "semantic.json.java",
+                "int value = 25;",
+                false,
+                rkcc.compiler.codegen.X86AssemblyGenerator.TARGET_NAME);
+
+        CompilationResult result = pipeline.compile(request);
+        String json = jsonExporter.toJson(result);
+
+        assertTrue(result.success());
+        assertTrue(json.contains("\"success\": true"));
+        assertTrue(json.contains("\"failedStage\": null"));
+        assertTrue(json.contains("\"semantic\": {"));
+        assertTrue(json.contains("\"assembly\": null"));
+    }
 }
