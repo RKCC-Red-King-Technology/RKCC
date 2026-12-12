@@ -198,4 +198,22 @@ class CompilerPipelineIntegrationTest {
         assertTrue(json.contains("\"constantValue\": \"30\""));
         assertTrue(json.contains("\"assembly\": \"default rel\\n"));
     }
+
+    @Test
+    void supportsSemanticOnlyCompilationWithoutBackendGeneration() {
+        CompilationRequest request = new CompilationRequest(
+                "semantic-only.java",
+                "int a = 10;\nint b = a + 5;",
+                false,
+                X86AssemblyGenerator.TARGET_NAME);
+
+        CompilationResult result = pipeline.compile(request);
+
+        assertTrue(result.success(), result.formatDiagnostics(request.sourceCode()));
+        assertTrue(result.failedStage().isEmpty());
+        assertTrue(result.ast().isPresent());
+        assertTrue(result.semanticResult().isPresent());
+        assertTrue(result.assembly().isEmpty());
+        assertEquals(2, result.semanticResult().orElseThrow().visibleSymbols().size());
+    }
 }
