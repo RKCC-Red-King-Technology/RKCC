@@ -20,7 +20,7 @@ This is a project, for a Compiler Collection Framework and a Code Editor specifi
 - **Team Contributions:**
   - **Krishna:** Compiler core contracts (`AbstractTypeParser`, `TypeRegistry`), lexer (including hex floats), token stream, diagnostics, `NumericType`/`FloatingPointType` system, `FloatingPointTypeParser`, explicit casts, SSE/SSE2 backend (`XmmRegisterAllocator`, `FloatingPointInstructionGenerator`), `CompilerPipeline`, `CompilerStageJsonExporter`, `CompilerCli`, native toolchain/execution framework, and differential/randomized test harnesses.
   - **Jatin:** Parser and concrete AST nodes (`rkcc.compiler.parser`, `rkcc.compiler.ast`).
-  - **Janesh:** Integer type system (`IntegerType`, promotions, range validation) and `SemanticAnalyzer` / `SymbolTable` (`rkcc.compiler.types`, `rkcc.compiler.semantic`).
+  - **Janesh:** Integer type system (`IntegerType`, promotions, range validation), `SemanticAnalyzer` / `SymbolTable` (`rkcc.compiler.types`, `rkcc.compiler.semantic`), and `-O1` optimization passes (`OptimizationLevel`, `SemanticAstOptimizer`, immediate lowering, `PeepholeOptimizer`).
   - **Riya:** Linux x86-64 NASM assembly generator (`rkcc.compiler.codegen`).
   - **Pending Integrations:** Ayush's `String` type module and unifying `modules/boolean/` (Ankit) into `TypeRegistry` remain future PRs.
 
@@ -35,6 +35,7 @@ mvn -B -f modules/javacompiler/pom.xml clean verify -Drkcc.native.required=true
 
 # Inspect compiler pipeline stages & generate x86-64 NASM assembly
 java -cp modules/javacompiler/target/classes rkcc.compiler.integration.CompilerCli --input modules/javacompiler/examples/01_basic_arithmetic.java --tokens --ast --semantic --verbose
+java -cp modules/javacompiler/target/classes rkcc.compiler.integration.CompilerCli --input modules/javacompiler/examples/01_basic_arithmetic.java -O1 --verbose
 java -cp modules/javacompiler/target/classes rkcc.compiler.integration.CompilerCli --input modules/javacompiler/examples/07_basic_float_double.java --semantic
 
 # Export structured JSON stage outputs (ready for future RKCC Studio / Neovim tooling integration)
