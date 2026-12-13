@@ -18,6 +18,10 @@ add_library(rkcc_alias_analysis STATIC
     src/ast/ast.cpp
     src/ast/ast_printer.cpp
     src/parser/parser.cpp
+    src/semantic/type.cpp
+    src/semantic/symbol_table.cpp
+    src/semantic/semantic_analyzer.cpp
+    src/semantic/semantic_printer.cpp
 )
 
 # Keep internal headers private to the module; public API headers will live under include/ in Phase 9.
@@ -60,4 +64,7 @@ if(BUILD_TESTING)
     rkcc_add_unit_test(lexer_test tests/lexer_test.cpp)
     rkcc_add_unit_test(ast_test tests/ast_test.cpp)
     rkcc_add_unit_test(parser_test tests/parser_test.cpp)
+    rkcc_add_unit_test(type_system_test tests/type_system_test.cpp)
+    rkcc_add_unit_test(symbol_table_test tests/symbol_table_test.cpp)
+    rkcc_add_unit_test(semantic_analyzer_test tests/semantic_analyzer_test.cpp)
 endif()

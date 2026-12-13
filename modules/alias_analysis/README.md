@@ -12,18 +12,19 @@
 
 ## Current Development Status
 
-**Phase 3 — Syntax Analysis & Abstract Syntax Tree (Completed)**
+**Phase 4 — Semantic Analysis, Symbol Table & Type System (Completed)**
 
-- **Implemented:** Phase 0 CMake/Ninja/CTest skeleton; Phase 1 architecture & specification suite; Phase 2 `SourceManager`, `DiagnosticEngine`, `Token`, and `Lexer`; Phase 3 `AstNode` hierarchy, `SyntacticType`, `ASTPrinter`, and Recursive Descent `Parser` (`6/6` CTest suites passing).
-- **Not Yet Implemented:** Semantic analyzer, symbol table, IR generator, TAC formatter, CFG, points-to analysis, alias analysis engine, and `include/alias_analysis.h`.
+- **Implemented:** Phase 0 CMake/Ninja/CTest skeleton; Phase 1 specifications; Phase 2 `SourceManager`, `DiagnosticEngine`, `Token`, and `Lexer`; Phase 3 `AstNode` hierarchy, `ASTPrinter`, and Recursive Descent `Parser`; Phase 4 `SemanticType`, `SymbolTable` (`SymbolId`), `SemanticAnalyzer`, `SemanticResult`, and `SemanticPrinter` (`9/9` CTest suites passing).
+- **Not Yet Implemented:** IR generator, TAC formatter, CFG, points-to analysis, alias analysis engine, and `include/alias_analysis.h`.
 
 ## Architecture & Design Documentation
 
 - [Requirements Specification](docs/requirements.md) — Mentor requirements, `FR-*` / `NFR-*` specs, and Phase 9 Core Milestone criteria
 - [Language, Lexical & Grammar Specification](docs/language_specification.md) — Supported C/C++ subset, token categories, EBNF grammar, and precedence
 - [System Architecture](docs/architecture.md) — RKCC assessment, pipeline diagram, component contracts, AST, Symbol Table, and CFG design
-- [Lexical Analysis Implementation](docs/lexical_analysis.md) — Phase 2 SourceManager, DiagnosticEngine, Token, and Lexer design
+- [Lexical Analysis Implementation](docs/lexical_analysis.md) — SourceManager, DiagnosticEngine, Token, and Lexer design
 - [Syntax Analysis & AST Implementation](docs/syntax_analysis.md) — Recursive Descent Parser, AST nodes, precedence, and error recovery
+- [Semantic Analysis & Symbol Table](docs/semantic_analysis.md) — Semantic types, `SymbolId`, scoping, type checking, and diagnostics
 - [IR & Three-Address Code Specification](docs/ir_and_tac_specification.md) — Structured IR opcodes, temporary naming, and TAC formatting rules
 - [Memory, Points-to & Alias Analysis Design](docs/analysis_design.md) — Abstract memory model, transfer functions, soundness rules, and alias decision table
 - [Public API & Diagnostics Design](docs/api_design.md) — `#include "alias_analysis.h"` design, structured results, and diagnostics model
