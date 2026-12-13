@@ -5,8 +5,9 @@
 - **Phase 1 (Requirements and Architecture):** Completed (`091581a`).
 - **Phase 2 (Lexical Analysis, Source Management, and Diagnostics):** Completed (`c4acdb9`).
 - **Phase 3 (Syntax Analysis and AST):** Completed (`0b0f00d`).
-- **Phase 4 (Semantic Analysis, Symbol Table, and Type System):** Completed (`SemanticType`, `SymbolTable`, `SemanticAnalyzer`, `SemanticResult` + CTest suite).
-- **Phases 5–21:** Not Started.
+- **Phase 4 (Semantic Analysis, Symbol Table, and Type System):** Completed (`d832a42`).
+- **Phase 5 (Intermediate Representation):** Completed (`IRProgram`, `IRBuilder`, `IRGenerator`, `IRValidator`, `IRPrinter` + CTest suite).
+- **Phases 6–21:** Not Started.
 
 ## 2. Core Deliverable Milestone
 **Phase 9** delivers the first complete, mentor-ready milestone: an external C++ program including `"alias_analysis.h"` analyzes real Tier-1 C/C++ programs, emits deterministic TAC, computes straight-line points-to sets, classifies `MustAlias` / `MayAlias` / `NoAlias`, and passes all acceptance cases (`TC-E2E-001` through `TC-NEG-005`).
@@ -22,7 +23,7 @@
 | **Phase 2** | Lexical Analysis | Mandatory | Phase 1 | `SourceManager`, `DiagnosticEngine`, `Lexer` + unit tests for tokens/comments/errors (`Completed`) |
 | **Phase 3** | Syntax Analysis and AST | Mandatory | Phase 2 | AST nodes (`unique_ptr`), recursive-descent `Parser` + precedence/error tests (`Completed`) |
 | **Phase 4** | Semantic Analysis | Mandatory | Phase 3 | Scoped `SymbolTable` (`SymbolId`), type checks (`int` vs `int*`), semantic tests (`Completed`) |
-| **Phase 5** | Intermediate Representation | Mandatory | Phase 4 | Typed `IRProgram`, `IRInstruction` (`AddressOf`/`Copy`/`Load`/`Store`/`Assign`/`BinaryOp`), lowering tests |
+| **Phase 5** | Intermediate Representation | Mandatory | Phase 4 | Typed `IRProgram`, `IRInstruction` (`AddressOf`/`Copy`/`Load`/`Store`/`Assign`/`BinaryOp`), lowering tests (`Completed`) |
 | **Phase 6** | Three-Address Code Generation | Mandatory | Phase 5 | `TACFormatter` with collision-free temps & deterministic output matching spec |
 | **Phase 7** | Control Flow Graph | Mandatory | Phase 5 | `BasicBlock` / `ControlFlowGraph` container (single block for Tier 1; branch-ready) + CFG tests |
 | **Phase 8** | Memory and Points-to Model | Mandatory | Phase 7 | `AbstractMemoryModel` + sequential straight-line `PointsToAnalysis` + transfer tests |

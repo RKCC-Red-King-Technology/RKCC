@@ -12,10 +12,10 @@
 
 ## Current Development Status
 
-**Phase 4 — Semantic Analysis, Symbol Table & Type System (Completed)**
+**Phase 5 — Typed Intermediate Representation & AST Lowering (Completed)**
 
-- **Implemented:** Phase 0 CMake/Ninja/CTest skeleton; Phase 1 specifications; Phase 2 `SourceManager`, `DiagnosticEngine`, `Token`, and `Lexer`; Phase 3 `AstNode` hierarchy, `ASTPrinter`, and Recursive Descent `Parser`; Phase 4 `SemanticType`, `SymbolTable` (`SymbolId`), `SemanticAnalyzer`, `SemanticResult`, and `SemanticPrinter` (`9/9` CTest suites passing).
-- **Not Yet Implemented:** IR generator, TAC formatter, CFG, points-to analysis, alias analysis engine, and `include/alias_analysis.h`.
+- **Implemented:** Phase 0 CMake/Ninja/CTest skeleton; Phase 1 specifications; Phase 2 `SourceManager`, `DiagnosticEngine`, `Token`, and `Lexer`; Phase 3 `AstNode`, `ASTPrinter`, and Recursive Descent `Parser`; Phase 4 `SemanticType`, `SymbolTable`, `SemanticAnalyzer`, and `SemanticResult`; Phase 5 typed non-SSA `IRProgram`, `IRBuilder`, `IRGenerator`, `IRValidator`, and `IRPrinter` (`12/12` CTest suites passing).
+- **Not Yet Implemented:** TAC formatter, CFG, points-to analysis, alias analysis engine, and `include/alias_analysis.h`.
 
 ## Architecture & Design Documentation
 
@@ -25,6 +25,7 @@
 - [Lexical Analysis Implementation](docs/lexical_analysis.md) — SourceManager, DiagnosticEngine, Token, and Lexer design
 - [Syntax Analysis & AST Implementation](docs/syntax_analysis.md) — Recursive Descent Parser, AST nodes, precedence, and error recovery
 - [Semantic Analysis & Symbol Table](docs/semantic_analysis.md) — Semantic types, `SymbolId`, scoping, type checking, and diagnostics
+- [Intermediate Representation Implementation](docs/intermediate_representation.md) — Typed non-SSA IR, operands, lowering, scope events, and validator
 - [IR & Three-Address Code Specification](docs/ir_and_tac_specification.md) — Structured IR opcodes, temporary naming, and TAC formatting rules
 - [Memory, Points-to & Alias Analysis Design](docs/analysis_design.md) — Abstract memory model, transfer functions, soundness rules, and alias decision table
 - [Public API & Diagnostics Design](docs/api_design.md) — `#include "alias_analysis.h"` design, structured results, and diagnostics model

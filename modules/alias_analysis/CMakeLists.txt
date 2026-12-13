@@ -22,6 +22,11 @@ add_library(rkcc_alias_analysis STATIC
     src/semantic/symbol_table.cpp
     src/semantic/semantic_analyzer.cpp
     src/semantic/semantic_printer.cpp
+    src/ir/ir_program.cpp
+    src/ir/ir_builder.cpp
+    src/ir/ir_validator.cpp
+    src/ir/ir_generator.cpp
+    src/ir/ir_printer.cpp
 )
 
 # Keep internal headers private to the module; public API headers will live under include/ in Phase 9.
@@ -67,4 +72,7 @@ if(BUILD_TESTING)
     rkcc_add_unit_test(type_system_test tests/type_system_test.cpp)
     rkcc_add_unit_test(symbol_table_test tests/symbol_table_test.cpp)
     rkcc_add_unit_test(semantic_analyzer_test tests/semantic_analyzer_test.cpp)
+    rkcc_add_unit_test(ir_model_test tests/ir_model_test.cpp)
+    rkcc_add_unit_test(ir_generator_test tests/ir_generator_test.cpp)
+    rkcc_add_unit_test(ir_validator_test tests/ir_validator_test.cpp)
 endif()
