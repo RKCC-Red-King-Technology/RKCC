@@ -3,8 +3,9 @@
 ## 1. Current Status
 - **Phase 0 (Repository Synchronization and Setup):** Completed (`075ef11`).
 - **Phase 1 (Requirements and Architecture):** Completed (`091581a`).
-- **Phase 2 (Lexical Analysis, Source Management, and Diagnostics):** Completed (`SourceManager`, `DiagnosticEngine`, `Token`, `Lexer` + CTest suite).
-- **Phases 3–21:** Not Started.
+- **Phase 2 (Lexical Analysis, Source Management, and Diagnostics):** Completed (`c4acdb9`).
+- **Phase 3 (Syntax Analysis and AST):** Completed (`AstNode` hierarchy, `ASTPrinter`, Recursive Descent `Parser` + CTest suite).
+- **Phases 4–21:** Not Started.
 
 ## 2. Core Deliverable Milestone
 **Phase 9** delivers the first complete, mentor-ready milestone: an external C++ program including `"alias_analysis.h"` analyzes real Tier-1 C/C++ programs, emits deterministic TAC, computes straight-line points-to sets, classifies `MustAlias` / `MayAlias` / `NoAlias`, and passes all acceptance cases (`TC-E2E-001` through `TC-NEG-005`).
@@ -18,7 +19,7 @@
 | **Phase 0** | Repository Synchronization and Setup | Mandatory | None | Fork sync, `feat/alias-analysis`, CMake/Ninja/CTest smoke test (`Completed`) |
 | **Phase 1** | Requirements and Architecture | Mandatory | Phase 0 | Requirements, language spec, architecture, IR/TAC, analysis, API, test plan (`Completed`) |
 | **Phase 2** | Lexical Analysis | Mandatory | Phase 1 | `SourceManager`, `DiagnosticEngine`, `Lexer` + unit tests for tokens/comments/errors (`Completed`) |
-| **Phase 3** | Syntax Analysis and AST | Mandatory | Phase 2 | AST nodes (`unique_ptr`), recursive-descent `Parser` + precedence/error tests |
+| **Phase 3** | Syntax Analysis and AST | Mandatory | Phase 2 | AST nodes (`unique_ptr`), recursive-descent `Parser` + precedence/error tests (`Completed`) |
 | **Phase 4** | Semantic Analysis | Mandatory | Phase 3 | Scoped `SymbolTable` (`SymbolId`), type checks (`int` vs `int*`), semantic tests |
 | **Phase 5** | Intermediate Representation | Mandatory | Phase 4 | Typed `IRProgram`, `IRInstruction` (`AddressOf`/`Copy`/`Load`/`Store`/`Assign`/`BinaryOp`), lowering tests |
 | **Phase 6** | Three-Address Code Generation | Mandatory | Phase 5 | `TACFormatter` with collision-free temps & deterministic output matching spec |

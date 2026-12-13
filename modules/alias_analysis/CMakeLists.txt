@@ -15,6 +15,9 @@ add_library(rkcc_alias_analysis STATIC
     src/diagnostics/diagnostic_engine.cpp
     src/lexer/token.cpp
     src/lexer/lexer.cpp
+    src/ast/ast.cpp
+    src/ast/ast_printer.cpp
+    src/parser/parser.cpp
 )
 
 # Keep internal headers private to the module; public API headers will live under include/ in Phase 9.
@@ -55,4 +58,6 @@ if(BUILD_TESTING)
     rkcc_add_unit_test(source_manager_test tests/source_manager_test.cpp)
     rkcc_add_unit_test(diagnostic_engine_test tests/diagnostic_engine_test.cpp)
     rkcc_add_unit_test(lexer_test tests/lexer_test.cpp)
+    rkcc_add_unit_test(ast_test tests/ast_test.cpp)
+    rkcc_add_unit_test(parser_test tests/parser_test.cpp)
 endif()
