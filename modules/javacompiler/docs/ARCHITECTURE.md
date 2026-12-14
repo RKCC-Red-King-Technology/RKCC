@@ -1,6 +1,6 @@
 # Compiler Architecture — RKCC JavaCompiler
 
-> **Status Notice:** End-to-end compiler integration (`Milestone 09B`) is completed on branch `krishna/compiler-integration`: `Lexer` -> `Parser` (with `TypeRegistry` & `IntegralTypeParser`) -> `AstSemanticAdapter` -> `SemanticAnalyzer` -> `X86AssemblyGenerator` (`x86_64-nasm-proposed`), orchestrated by `CompilerPipeline` and `CompilerCli`. All five integral primitive types (`byte`, `short`, `char`, `int`, `long`) are supported across statements, declarations, assignments, and arithmetic/unary/bitwise/shift expressions. `float`, `double`, `boolean`, `String`, arrays, and classes/methods remain pending. Refer to [PROGRESS.md](PROGRESS.md) and [COMPILER_PIPELINE.md](COMPILER_PIPELINE.md) for current details.
+> **Status Notice:** The compiler integrates `Lexer` -> `Parser` (`TypeRegistry`) -> `AstSemanticAdapter` -> `SemanticAnalyzer` -> `X86AssemblyGenerator` (`x86_64-nasm-proposed`) through `CompilerPipeline` and `CompilerCli`. The supported numeric primitives are `byte`, `short`, `char`, `int`, `long`, `float`, and `double`. Boolean declarations, assignments, literals, semantic checks, and one-byte NASM lowering are also integrated; boolean operators and control flow are still pending. `String`, arrays, and classes/methods remain pending. Refer to [PROGRESS.md](PROGRESS.md) and [COMPILER_PIPELINE.md](COMPILER_PIPELINE.md) for current details.
 
 ## 1. Overall Compiler Architecture
 
@@ -271,11 +271,11 @@ The architecture (`TypeDescriptor`, `TypeCategory`, `AbstractTypeParser`) is exp
 | Type Group | Planned Types | Initial Milestone Focus | Current Status |
 | --- | --- | --- | --- |
 | **Integral Primitives** | `byte`, `short`, `int`, `long` | **Agreed initial subset** (integer subset first) | **Implemented & integrated** (`IntegerType`, `IntegralTypeParser`, `SemanticAnalyzer`, `X86AssemblyGenerator`) |
-| **Other Primitives** | `char`, `float`, `double`, `boolean` | Post-initial milestones | **`char` implemented & integrated**; `float`, `double`, `boolean` pending |
+| **Other Primitives** | `char`, `float`, `double`, `boolean` | Post-initial milestones | **`char`, `float`, `double` integrated; boolean declarations/literals/assignments integrated**; boolean operators pending |
 | **Standard Library / Composite** | `String`, Arrays (`T[]`) | Post-primitive milestones | **Not yet implemented** (Ayush's `String` module pending) |
 | **Object-Oriented** | Reference types (classes/objects) | Long-term milestones | **Not yet implemented** |
 
-> **Note:** All five integral primitive types (`byte`, `short`, `char`, `int`, `long`) are integrated across lexer, parser (`TypeRegistry` + `IntegralTypeParser`), semantic analysis, and Linux x86-64 NASM codegen. Non-integral types (`float`, `double`, `boolean`, `String`, arrays, reference types) remain pending.
+> **Note:** All five integral primitive types (`byte`, `short`, `char`, `int`, `long`) and `float`/`double` are integrated across the compiler stages. Boolean declarations, `true`/`false`, assignments, semantic type safety, and one-byte storage are integrated; logical/comparison operators remain future work. `String`, arrays, and reference types remain pending.
 
 ---
 

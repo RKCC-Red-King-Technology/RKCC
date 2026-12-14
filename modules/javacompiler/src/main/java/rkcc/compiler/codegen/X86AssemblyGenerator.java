@@ -12,6 +12,7 @@ import rkcc.compiler.semantic.SemanticAnalysisResult;
 import rkcc.compiler.semantic.SemanticNode;
 import rkcc.compiler.semantic.TypedAst;
 import rkcc.compiler.types.FloatingPointType;
+import rkcc.compiler.types.BooleanType;
 import rkcc.compiler.types.IntegerType;
 import rkcc.compiler.types.NumericType;
 import rkcc.compiler.types.TypeCategory;
@@ -52,7 +53,8 @@ public class X86AssemblyGenerator implements AssemblyBackend {
         }
         if (typeDescriptor.category() != TypeCategory.INTEGRAL
                 && typeDescriptor.category() != TypeCategory.CHAR
-                && typeDescriptor.category() != TypeCategory.FLOATING_POINT) {
+                && typeDescriptor.category() != TypeCategory.FLOATING_POINT
+                && typeDescriptor.category() != TypeCategory.BOOLEAN) {
             throw new AssemblyException(
                     DiagnosticCode.GEN_UNSUPPORTED_OPERATION,
                     "Unsupported type for x86-64 backend: " + typeDescriptor.typeName(),
@@ -211,7 +213,16 @@ public class X86AssemblyGenerator implements AssemblyBackend {
     private void emitLibcVariablePrints(AssemblyEmitter out, MemoryAllocator memory, OutputMode mode) {
         for (Map.Entry<String, String> entry : memory.getRootVariables().entrySet()) {
             String label = entry.getValue();
-            NumericType type = memory.getTypeByLabel(label);
+            TypeDescriptor descriptor = memory.getDescriptorByLabel(label);
+            if (descriptor == BooleanType.BOOLEAN) {
+                out.emit("lea", "rdi", "[__fmt_str_i64]");
+                out.emit("lea", "rsi", "[__name_" + label + "]");
+                out.emit("movzx", "edx", "byte [" + label + "]");
+                out.emit("xor", "eax", "eax");
+                out.emit("call", "printf");
+                continue;
+            }
+            NumericType type = (NumericType) descriptor;
             if (type instanceof IntegerType intType) {
                 out.emit("lea", "rdi", "[__fmt_str_i64]");
                 out.emit("lea", "rsi", "[__name_" + label + "]");
@@ -347,7 +358,7 @@ public class X86AssemblyGenerator implements AssemblyBackend {
     private void emitVariablePrints(AssemblyEmitter out, MemoryAllocator memory) {
         for (Map.Entry<String, String> entry : memory.getRootVariables().entrySet()) {
             String label = entry.getValue();
-            IntegerType type = (IntegerType) memory.getTypeByLabel(label);
+            TypeDescriptor descriptor = memory.getDescriptorByLabel(label);
 
             out.emit("mov", "eax", "1");
             out.emit("mov", "edi", "1");
@@ -355,12 +366,17 @@ public class X86AssemblyGenerator implements AssemblyBackend {
             out.emit("mov", "edx", "__lbl_" + label + "_len");
             out.emit("syscall");
 
-            switch (type) {
-                case BYTE -> out.emit("movsx", "rax", "byte [" + label + "]");
-                case SHORT -> out.emit("movsx", "rax", "word [" + label + "]");
-                case CHAR -> out.emit("movzx", "eax", "word [" + label + "]");
-                case INT -> out.emit("movsxd", "rax", "dword [" + label + "]");
-                case LONG -> out.emit("mov", "rax", "qword [" + label + "]");
+            if (descriptor == BooleanType.BOOLEAN) {
+                out.emit("movzx", "eax", "byte [" + label + "]");
+            } else {
+                IntegerType type = (IntegerType) descriptor;
+                switch (type) {
+                    case BYTE -> out.emit("movsx", "rax", "byte [" + label + "]");
+                    case SHORT -> out.emit("movsx", "rax", "word [" + label + "]");
+                    case CHAR -> out.emit("movzx", "eax", "word [" + label + "]");
+                    case INT -> out.emit("movsxd", "rax", "dword [" + label + "]");
+                    case LONG -> out.emit("mov", "rax", "qword [" + label + "]");
+                }
             }
             out.emit("call", "__print_i64");
         }

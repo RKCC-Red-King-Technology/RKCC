@@ -57,6 +57,8 @@ public final class AstFormatter {
             appendLine(output, depth, "FloatingPointLiteral: " + fpLiteral.lexeme());
         } else if (node instanceof CharacterLiteralNode character) {
             appendLine(output, depth, "CharacterLiteral: " + character.lexeme());
+        } else if (node instanceof BooleanLiteralNode literal) {
+            appendLine(output, depth, "BooleanLiteral: " + literal.lexeme());
         } else if (node instanceof VariableReferenceNode reference) {
             appendLine(output, depth, "VariableReference: " + reference.name());
         } else {

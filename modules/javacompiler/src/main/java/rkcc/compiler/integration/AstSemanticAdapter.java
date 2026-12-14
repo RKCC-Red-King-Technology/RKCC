@@ -4,6 +4,7 @@ import java.util.List;
 import rkcc.compiler.ast.AssignmentNode;
 import rkcc.compiler.ast.AstNode;
 import rkcc.compiler.ast.BinaryExpressionNode;
+import rkcc.compiler.ast.BooleanLiteralNode;
 import rkcc.compiler.ast.CastExpressionNode;
 import rkcc.compiler.ast.CharacterLiteralNode;
 import rkcc.compiler.ast.CompilationUnit;
@@ -72,6 +73,9 @@ public final class AstSemanticAdapter implements SemanticAstAdapter {
         }
         if (expression instanceof CharacterLiteralNode charLit) {
             return SemanticNode.characterLiteral(charLit, charLit.lexeme());
+        }
+        if (expression instanceof BooleanLiteralNode boolLit) {
+            return SemanticNode.booleanLiteral(boolLit, boolLit.lexeme());
         }
         if (expression instanceof VariableReferenceNode varRef) {
             return SemanticNode.identifier(varRef, varRef.name());

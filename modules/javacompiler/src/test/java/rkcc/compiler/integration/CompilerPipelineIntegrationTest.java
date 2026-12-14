@@ -216,4 +216,60 @@ class CompilerPipelineIntegrationTest {
         assertTrue(result.assembly().isEmpty());
         assertEquals(2, result.semanticResult().orElseThrow().visibleSymbols().size());
     }
+
+    @Test
+    void compilesBooleanDeclarationsAssignmentsAndLiteralsEndToEnd() {
+        String source = """
+                boolean enabled = true;
+                boolean disabled = false;
+                boolean copied;
+                copied = enabled;
+                """;
+
+        CompilationResult result = pipeline.compile("boolean.java", source);
+
+        assertTrue(result.success(), result.formatDiagnostics(source));
+        assertEquals(rkcc.compiler.types.BooleanType.BOOLEAN,
+                result.semanticResult().orElseThrow().visibleSymbols().get("enabled").type());
+        assertTrue(result.formattedAst().orElseThrow().contains("BooleanLiteral: true"));
+
+        String assembly = result.assembly().orElseThrow();
+        assertTrue(assembly.contains("v_enabled: resb 1"));
+        assertTrue(assembly.contains("v_disabled: resb 1"));
+        assertTrue(assembly.contains("v_copied: resb 1"));
+        assertTrue(assembly.contains("mov ebx, 1"));
+        assertTrue(assembly.contains("mov byte [v_enabled], bl"));
+        assertTrue(assembly.contains("movzx ebx, byte [v_enabled]"));
+        var firstDeclaration = (rkcc.compiler.ast.VariableDeclarationNode) result.ast()
+                .orElseThrow().statements().get(0);
+        assertTrue(result.semanticResult().orElseThrow().typedAst()
+                .booleanConstantOf(firstDeclaration.initializer().orElseThrow()).orElseThrow());
+
+        String json = jsonExporter.toJson(result);
+        assertTrue(json.contains("\"resolvedType\": \"boolean\""));
+        assertTrue(json.contains("\"constantValue\": \"true\""));
+    }
+
+    @Test
+    void rejectsNumericBooleanAssignmentAndBooleanArithmetic() {
+        CompilationResult mismatch = pipeline.compile("mismatch.java", "boolean enabled = 1;");
+        assertFalse(mismatch.success());
+        assertEquals(CompilationStage.SEMANTIC_ANALYSIS, mismatch.failedStage().orElseThrow());
+        assertEquals(DiagnosticCode.TYP_TYPE_MISMATCH, mismatch.diagnostics().get(0).code());
+        assertTrue(mismatch.assembly().isEmpty());
+
+        CompilationResult arithmetic =
+                pipeline.compile("arithmetic.java", "boolean enabled = true + false;");
+        assertFalse(arithmetic.success());
+        assertEquals(CompilationStage.SEMANTIC_ANALYSIS, arithmetic.failedStage().orElseThrow());
+        assertEquals(DiagnosticCode.TYP_TYPE_MISMATCH, arithmetic.diagnostics().get(0).code());
+        assertTrue(arithmetic.assembly().isEmpty());
+
+        CompilationResult uninitialized =
+                pipeline.compile("uninitialized.java", "boolean enabled; boolean copy = enabled;");
+        assertFalse(uninitialized.success());
+        assertEquals(DiagnosticCode.SEM_UNINITIALIZED_VARIABLE,
+                uninitialized.diagnostics().get(0).code());
+        assertTrue(uninitialized.assembly().isEmpty());
+    }
 }

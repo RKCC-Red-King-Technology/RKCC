@@ -6,13 +6,15 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import rkcc.compiler.types.FloatingPointType;
+import rkcc.compiler.types.BooleanType;
 import rkcc.compiler.types.IntegerType;
 import rkcc.compiler.types.NumericType;
+import rkcc.compiler.types.TypeDescriptor;
 
 /** Allocates static .bss variable slots (scoped) and deduplicated .rodata IEEE 754 constants. */
 public class MemoryAllocator {
     private final List<Map<String, String>> scopes = new ArrayList<>();
-    private final Map<String, NumericType> labelTypes = new LinkedHashMap<>();
+    private final Map<String, TypeDescriptor> labelTypes = new LinkedHashMap<>();
     private final Map<String, String> rootVariables = new LinkedHashMap<>();
     private final Map<Integer, String> floatConstants = new LinkedHashMap<>();
     private final Map<Long, String> doubleConstants = new LinkedHashMap<>();
@@ -48,7 +50,8 @@ public class MemoryAllocator {
         return floatingPointUsed
                 || !floatConstants.isEmpty()
                 || !doubleConstants.isEmpty()
-                || labelTypes.values().stream().anyMatch(NumericType::isFloatingPoint);
+                || labelTypes.values().stream()
+                        .anyMatch(type -> type instanceof NumericType numeric && numeric.isFloatingPoint());
     }
 
     public String floatConstantLabel(int rawBits) {
@@ -66,13 +69,17 @@ public class MemoryAllocator {
     }
 
     public String declare(String name, NumericType type) {
+        return declare(name, (TypeDescriptor) type);
+    }
+
+    public String declare(String name, TypeDescriptor type) {
         if (name == null || name.isBlank()) {
             throw new AssemblyException("Variable name must not be blank");
         }
         if (type == null) {
             throw new AssemblyException("Variable type must not be null for: " + name);
         }
-        if (type.isFloatingPoint()) {
+        if (type instanceof NumericType numeric && numeric.isFloatingPoint()) {
             floatingPointUsed = true;
         }
         Map<String, String> currentScope = scopes.get(scopes.size() - 1);
@@ -104,14 +111,24 @@ public class MemoryAllocator {
     }
 
     public NumericType lookupType(String name) {
+        TypeDescriptor type = lookupDescriptor(name);
+        if (!(type instanceof NumericType numericType)) {
+            throw new AssemblyException("Variable is not numeric: " + name);
+        }
+        return numericType;
+    }
+
+    public TypeDescriptor lookupDescriptor(String name) {
         return labelTypes.get(lookupLabel(name));
     }
 
     public String operand(String name) {
         String label = lookupLabel(name);
-        NumericType type = labelTypes.get(label);
+        TypeDescriptor type = labelTypes.get(label);
         String size;
-        if (type instanceof IntegerType intType) {
+        if (type == BooleanType.BOOLEAN) {
+            size = "byte";
+        } else if (type instanceof IntegerType intType) {
             size = switch (intType) {
                 case BYTE -> "byte";
                 case SHORT, CHAR -> "word";
@@ -131,6 +148,14 @@ public class MemoryAllocator {
     }
 
     public NumericType getTypeByLabel(String label) {
+        TypeDescriptor type = labelTypes.get(label);
+        if (!(type instanceof NumericType numericType)) {
+            throw new AssemblyException("Label is not numeric: " + label);
+        }
+        return numericType;
+    }
+
+    public TypeDescriptor getDescriptorByLabel(String label) {
         return labelTypes.get(label);
     }
 
@@ -151,9 +176,13 @@ public class MemoryAllocator {
     }
 
     public void emitBss(AssemblyEmitter emitter) {
-        for (Map.Entry<String, NumericType> entry : labelTypes.entrySet()) {
+        for (Map.Entry<String, TypeDescriptor> entry : labelTypes.entrySet()) {
             String label = entry.getKey();
-            NumericType type = entry.getValue();
+            TypeDescriptor type = entry.getValue();
+            if (type == BooleanType.BOOLEAN) {
+                emitter.raw("    " + label + ": resb 1");
+                continue;
+            }
             if (type instanceof IntegerType intType) {
                 switch (intType) {
                     case BYTE -> emitter.raw("    " + label + ": resb 1");

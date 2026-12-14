@@ -7,6 +7,7 @@ import java.util.Optional;
 import rkcc.compiler.ast.AssignmentNode;
 import rkcc.compiler.ast.AstNode;
 import rkcc.compiler.ast.BinaryExpressionNode;
+import rkcc.compiler.ast.BooleanLiteralNode;
 import rkcc.compiler.ast.CastExpressionNode;
 import rkcc.compiler.ast.CharacterLiteralNode;
 import rkcc.compiler.ast.CompilationUnit;
@@ -23,6 +24,7 @@ import rkcc.compiler.semantic.SemanticAnalysisResult;
 import rkcc.compiler.semantic.Symbol;
 import rkcc.compiler.semantic.TypedAst;
 import rkcc.compiler.types.FloatingPointType;
+import rkcc.compiler.types.NumericType;
 import rkcc.compiler.types.TypeDescriptor;
 
 /**
@@ -117,10 +119,14 @@ public final class CompilerStageJsonExporter {
         Optional<Double> floatingConstant = (typedAst != null)
                 ? typedAst.floatingConstantOf(node)
                 : Optional.empty();
+        Optional<Boolean> booleanConstant = (typedAst != null)
+                ? typedAst.booleanConstantOf(node)
+                : Optional.empty();
 
         String constantJson = constant
                 .map(c -> quote(c.toString()))
                 .or(() -> floatingConstant.map(v -> quote(formatFloatingConstant(v, resolvedType.orElse(null)))))
+                .or(() -> booleanConstant.map(v -> quote(v.toString())))
                 .orElse("null");
 
         appendField(
@@ -188,6 +194,8 @@ public final class CompilerStageJsonExporter {
             appendStringField(out, depth + 1, "lexeme", fpLit.lexeme(), true);
         } else if (node instanceof CharacterLiteralNode charLit) {
             appendStringField(out, depth + 1, "lexeme", charLit.lexeme(), true);
+        } else if (node instanceof BooleanLiteralNode boolLit) {
+            appendStringField(out, depth + 1, "lexeme", boolLit.lexeme(), true);
         } else if (node instanceof VariableReferenceNode ref) {
             appendStringField(out, depth + 1, "name", ref.name(), true);
         } else {
@@ -213,8 +221,12 @@ public final class CompilerStageJsonExporter {
             appendStringField(out, 4, "name", sym.name(), false);
             appendStringField(out, 4, "type", sym.type().typeName(), false);
             appendStringField(out, 4, "category", sym.type().category().name(), false);
-            appendField(out, 4, "floatingPoint", Boolean.toString(sym.type().isFloatingPoint()), false);
-            appendField(out, 4, "bitWidth", Integer.toString(sym.type().bitWidth()), false);
+            boolean floatingPoint = sym.type() instanceof NumericType numeric && numeric.isFloatingPoint();
+            int bitWidth = sym.type() instanceof NumericType numeric
+                    ? numeric.bitWidth()
+                    : sym.type().byteSize() * Byte.SIZE;
+            appendField(out, 4, "floatingPoint", Boolean.toString(floatingPoint), false);
+            appendField(out, 4, "bitWidth", Integer.toString(bitWidth), false);
             appendField(out, 4, "signed", Boolean.toString(sym.type().isSigned()), false);
             appendField(out, 4, "scopeDepth", Integer.toString(sym.scopeDepth()), false);
             appendField(out, 4, "final", Boolean.toString(sym.isFinal()), false);

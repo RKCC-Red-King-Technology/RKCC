@@ -6,6 +6,7 @@ import java.util.Optional;
 import rkcc.compiler.ast.AssignmentNode;
 import rkcc.compiler.ast.AstNode;
 import rkcc.compiler.ast.BinaryExpressionNode;
+import rkcc.compiler.ast.BooleanLiteralNode;
 import rkcc.compiler.ast.CastExpressionNode;
 import rkcc.compiler.ast.CharacterLiteralNode;
 import rkcc.compiler.ast.CompilationUnit;
@@ -63,6 +64,7 @@ public final class Parser {
         TypeRegistry registry = new TypeRegistry();
         registry.register(new IntegralTypeParser());
         registry.register(new FloatingPointTypeParser());
+        registry.register(new BooleanTypeParser());
         return registry;
     }
 
@@ -281,6 +283,10 @@ public final class Parser {
         private record PendingCast(String targetType, SourceLocation location) {}
 
         private Expression parsePrimary() {
+            if (tokens.check(TokenType.TRUE) || tokens.check(TokenType.FALSE)) {
+                Token literal = tokens.advance();
+                return new BooleanLiteralNode(literal.lexeme(), literal.location());
+            }
             if (tokens.check(TokenType.INTEGER_LITERAL)) {
                 Token literal = tokens.advance();
                 return new IntegerLiteralNode(literal.lexeme(), literal.location());

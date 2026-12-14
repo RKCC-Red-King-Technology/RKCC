@@ -13,6 +13,7 @@ public final class TypedAst {
     private final Map<AstNode, TypeDescriptor> types;
     private final Map<AstNode, BigInteger> constants;
     private final Map<AstNode, Double> floatingConstants;
+    private final Map<AstNode, Boolean> booleanConstants;
 
     TypedAst(Map<AstNode, TypeDescriptor> source) {
         this(source, Map.of(), Map.of());
@@ -26,6 +27,14 @@ public final class TypedAst {
             Map<AstNode, TypeDescriptor> source,
             Map<AstNode, BigInteger> constantSource,
             Map<AstNode, Double> floatingConstantSource) {
+        this(source, constantSource, floatingConstantSource, Map.of());
+    }
+
+    TypedAst(
+            Map<AstNode, TypeDescriptor> source,
+            Map<AstNode, BigInteger> constantSource,
+            Map<AstNode, Double> floatingConstantSource,
+            Map<AstNode, Boolean> booleanConstantSource) {
         IdentityHashMap<AstNode, TypeDescriptor> copy = new IdentityHashMap<>();
         copy.putAll(source);
         this.types = Collections.unmodifiableMap(copy);
@@ -35,6 +44,9 @@ public final class TypedAst {
         IdentityHashMap<AstNode, Double> fpCopy = new IdentityHashMap<>();
         fpCopy.putAll(floatingConstantSource);
         this.floatingConstants = Collections.unmodifiableMap(fpCopy);
+        IdentityHashMap<AstNode, Boolean> booleanCopy = new IdentityHashMap<>();
+        booleanCopy.putAll(booleanConstantSource);
+        this.booleanConstants = Collections.unmodifiableMap(booleanCopy);
     }
 
     /**
@@ -53,6 +65,10 @@ public final class TypedAst {
      */
     public Optional<Double> floatingConstantOf(AstNode node) {
         return Optional.ofNullable(floatingConstants.get(node));
+    }
+
+    public Optional<Boolean> booleanConstantOf(AstNode node) {
+        return Optional.ofNullable(booleanConstants.get(node));
     }
 
     public Optional<TypeDescriptor> typeOf(AstNode node) {

@@ -50,11 +50,20 @@
 | Unified Compiler Pipeline & JSON stage exporter | Krishna (`rkcc.compiler.integration`) | Completed (`CompilerPipeline`, `CompilerStageJsonExporter`) |
 | Command-line interface & example suite | Krishna (`rkcc.compiler.integration`) | Completed (`CompilerCli`, `examples/`) |
 | String type module | Ayush | Pending (not yet submitted to `main` or remote branches) |
-| Boolean type module | Ankit | Pending (not yet submitted to `main` or remote branches) |
+| Boolean value subset | Jatin (cross-module integration authorized) | In progress: boolean declarations, literals, assignments, semantic checks, and code generation |
+
+### Module 2 — Java Language Support (In Progress)
+
+- Added `BooleanType` and `BooleanTypeParser` and wired them into the compiler's type registry.
+- Added `BooleanLiteralNode` for `true`/`false`; parser and AST formatter expose boolean declarations and literals.
+- Extended semantic symbols and typed-AST constants to retain boolean types without treating them as numbers.
+- Added one-byte NASM boolean slots, 0/1 stores and loads, semantic/JSON/CLI reporting, and type-mismatch checks.
+- Verification: `mvn -B -f modules/javacompiler/pom.xml clean verify` — `202` tests, `0` failures, `0` errors, `11` native-toolchain skips.
+- Remaining in this increment: boolean `!`, `&&`, `||`, comparisons, control flow, and native execution validation for boolean output.
 
 ### Open TODOs & Future Work
 
-- [ ] **Boolean type module integration (Ankit):** Implement `BooleanType` / `BooleanTypeParser` extending `AbstractTypeParser` and register with `TypeRegistry` once submitted.
+- [ ] **Boolean operators (Module 2 follow-up):** Add `!`, `&&`, `||`, and comparison expressions after validating the boolean value foundation.
 - [ ] **String type module integration (Ayush):** Implement `StringType` / `StringTypeParser` extending `AbstractTypeParser` and string literal/rodata lowering once submitted.
 - [x] **Linux x86-64 NASM + `ld` native execution of the `8` skipped tests:** Verified in GitHub Actions run [`46618906308`](https://github.com/Krishna2132/JavaCompiler/actions/runs/46618906308) on `ubuntu-latest` (`CodeGeneratorTest` `9/9`, `BackendHardeningAndSemanticsTest` `4/4`, `DifferentialTestingHarnessTest` `2/2`, `RandomizedArithmeticTest` `2/2` passed, `0` skipped). Windows-local execution remains skipped when `wsl`/`nasm` are absent.
 - [x] **Re-run GitHub Actions CI after `BUG-05` fix:** Both `Windows Maven Verification` ([142552332720](https://github.com/Krishna2132/JavaCompiler/actions/runs/46621560452/job/142552332720)) and `Linux x86-64 NASM Native Verification` ([142552332036](https://github.com/Krishna2132/JavaCompiler/actions/runs/46621560452/job/142552332036)) **passed** in run [`46621560452`](https://github.com/Krishna2132/JavaCompiler/actions/runs/46621560452) (`6dbbfce`) with zero skipped tests on Linux and native CLI sample execution passing.
@@ -85,7 +94,7 @@
 ## 5. Known Limitations & Unresolved Technical Decisions
 
 ### Known Limitations
-- Supported types are the 7 Java numeric primitives (`byte`, `short`, `char`, `int`, `long`, `float`, `double`). `boolean`, `String`, arrays, control flow, classes, and methods are not yet implemented.
+- Supported primitive types include the 7 numeric primitives (`byte`, `short`, `char`, `int`, `long`, `float`, `double`) plus boolean declarations, literals, and assignments. Boolean operators, `String`, arrays, control flow, classes, and methods are not yet implemented.
 - `Lexer` and `Parser` fail fast on the first lexical or syntax error after reporting to `DiagnosticCollector`.
 - Native Linux ELF64 assembly linking/execution cannot be verified on this Windows 11 host because `nasm`, `gcc`, and `wsl` are absent; NASM text generation and register/stack lowering are verified via unit and `javac`/JVM differential tests.
 

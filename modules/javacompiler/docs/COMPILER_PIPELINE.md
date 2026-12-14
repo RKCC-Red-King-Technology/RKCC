@@ -52,7 +52,7 @@ sequenceDiagram
     P->>PR: "parse(ListTokenStream, diagnostics)"
     loop "Until TokenType.EOF"
         PR->>R: "resolve(tokens.peek())"
-        R-->>PR: "IntegralTypeParser (if declared type)"
+        R-->>PR: "Type parser (numeric or boolean declaration)"
         PR->>S: "consume / match / advance"
     end
     PR-->>P: "CompilationUnit AST"

@@ -2,6 +2,7 @@ package rkcc.compiler.semantic;
 
 import static org.junit.jupiter.api.Assertions.*;
 import org.junit.jupiter.api.Test;
+import rkcc.compiler.types.BooleanType;
 import rkcc.compiler.types.IntegerType;
 
 class SymbolTableTest {
@@ -20,6 +21,12 @@ class SymbolTableTest {
     @Test void preventsExitingGlobalScope() {
         SymbolTable table = new SymbolTable();
         assertThrows(IllegalStateException.class, table::exitScope);
+    }
+
+    @Test void storesBooleanSymbolsWithoutNumericCoercion() {
+        SymbolTable table = new SymbolTable();
+        assertTrue(table.declare("enabled", BooleanType.BOOLEAN, null, false));
+        assertEquals(BooleanType.BOOLEAN, table.resolve("enabled").orElseThrow().type());
     }
 
     @Test void declareLocalRejectsShadowingOfEnclosingLocals() {

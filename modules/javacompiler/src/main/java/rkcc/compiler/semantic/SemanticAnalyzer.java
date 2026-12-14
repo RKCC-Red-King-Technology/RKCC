@@ -13,15 +13,17 @@ import rkcc.compiler.diagnostics.DiagnosticCollector;
 import rkcc.compiler.diagnostics.SourceLocation;
 import rkcc.compiler.types.FloatingPointLiteralParser;
 import rkcc.compiler.types.FloatingPointType;
+import rkcc.compiler.types.BooleanType;
 import rkcc.compiler.types.IntegerType;
 import rkcc.compiler.types.NumericConversion;
 import rkcc.compiler.types.NumericType;
 import rkcc.compiler.types.NumericTypePromotion;
 import rkcc.compiler.types.RangeValidator;
 import rkcc.compiler.types.TypeConverter;
+import rkcc.compiler.types.TypeDescriptor;
 
 /**
- * Semantic analyzer for the Java numeric primitive subset ({@code byte},
+ * Semantic analyzer for the Java primitive subset ({@code boolean}, {@code byte},
  * {@code short}, {@code char}, {@code int}, {@code long}, {@code float},
  * and {@code double}).
  */
@@ -45,7 +47,7 @@ public final class SemanticAnalyzer {
         State state = new State(diagnostics);
         visitStatement(root, state);
         return new SemanticAnalysisResult(
-                new TypedAst(state.types, state.constants, state.floatingConstants),
+                new TypedAst(state.types, state.constants, state.floatingConstants, state.booleanConstants),
                 state.symbols.snapshotVisible(),
                 diagnostics.getDiagnostics());
     }
@@ -69,7 +71,7 @@ public final class SemanticAnalyzer {
     }
 
     private void declare(SemanticNode node, State state) {
-        NumericType declaredType = requireType(node.typeName(), node, state);
+        TypeDescriptor declaredType = requireDeclaredType(node.typeName(), node, state);
         if (declaredType == null) return;
 
         Eval initializer = node.children().isEmpty() ? null : evaluate(node.child(0), state);
@@ -78,7 +80,8 @@ public final class SemanticAnalyzer {
         }
 
         Optional<BigInteger> finalIntConst =
-                node.isFinal() && initializer != null && initializer.constant() != null && declaredType.isIntegral()
+                node.isFinal() && initializer != null && initializer.constant() != null
+                        && declaredType instanceof NumericType numericType && numericType.isIntegral()
                         ? Optional.of(initializer.constant())
                         : Optional.empty();
         Symbol symbol = new Symbol(node.name(), declaredType, state.symbols.scopeDepth(),
@@ -94,6 +97,9 @@ public final class SemanticAnalyzer {
             if (node.isFinal() && declaredType instanceof FloatingPointType fp && initializer.hasNumericConstant()) {
                 double folded = NumericConversion.castFloatingToFloating(initializer.asDouble(), fp);
                 state.finalFloatingSymbols.put(symbol, folded);
+            } else if (node.isFinal() && declaredType == BooleanType.BOOLEAN
+                    && initializer.booleanConstant() != null) {
+                state.finalBooleanSymbols.put(symbol, initializer.booleanConstant());
             }
         }
         annotate(node, declaredType, state);
@@ -122,6 +128,8 @@ public final class SemanticAnalyzer {
                 state.finalFloatingSymbols.put(
                         symbol,
                         NumericConversion.castFloatingToFloating(value.asDouble(), fp));
+            } else if (symbol.isFinal() && symbol.isBoolean() && value.booleanConstant() != null) {
+                state.finalBooleanSymbols.put(symbol, value.booleanConstant());
             }
         }
         annotate(node, symbol.type(), state);
@@ -133,6 +141,7 @@ public final class SemanticAnalyzer {
             case INTEGER_LITERAL -> integerLiteral(node, state);
             case FLOATING_LITERAL -> floatingLiteral(node, state);
             case CHARACTER_LITERAL -> characterLiteral(node, state);
+            case BOOLEAN_LITERAL -> booleanLiteral(node);
             case BINARY_EXPRESSION -> binary(node, state);
             case UNARY_EXPRESSION -> unary(node, state);
             case CAST_EXPRESSION -> cast(node, state);
@@ -159,7 +168,8 @@ public final class SemanticAnalyzer {
         }
         BigInteger constant = symbol.isFinal() ? symbol.constantValue().orElse(null) : null;
         Double fpConstant = symbol.isFinal() ? state.finalFloatingSymbols.get(symbol) : null;
-        return new Eval(symbol.type(), constant, fpConstant);
+        Boolean boolConstant = symbol.isFinal() ? state.finalBooleanSymbols.get(symbol) : null;
+        return new Eval(symbol.type(), constant, fpConstant, boolConstant);
     }
 
     private Eval integerLiteral(SemanticNode node, State state) {
@@ -194,6 +204,10 @@ public final class SemanticAnalyzer {
         }
     }
 
+    private Eval booleanLiteral(SemanticNode node) {
+        return Eval.bool(Boolean.parseBoolean(node.literal()));
+    }
+
     private Eval unary(SemanticNode node, State state) {
         // Java permits the decimal magnitude of MIN_VALUE only as the direct
         // operand of unary minus (JLS decimal literal special case).
@@ -214,7 +228,13 @@ public final class SemanticAnalyzer {
         }
         Eval operand = evaluate(node.child(0), state);
         if (operand.type() == null) return Eval.unknown();
-        NumericType promoted = checker.unaryResultType(operand.type());
+        if (!(operand.type() instanceof NumericType operandType)) {
+            report(state, DiagnosticCode.TYP_TYPE_MISMATCH,
+                    "Unary numeric operator '" + node.operator() + "' cannot be applied to "
+                            + operand.type().typeName(), node);
+            return Eval.unknown();
+        }
+        NumericType promoted = checker.unaryResultType(operandType);
         if (!checker.supportsUnaryOperator(node.operator(), promoted)) {
             report(state, DiagnosticCode.TYP_TYPE_MISMATCH,
                     "Unary operator '" + node.operator() + "' cannot be applied to " + promoted, node);
@@ -253,13 +273,20 @@ public final class SemanticAnalyzer {
                     "Unsupported binary operator '" + op + "'", node);
             return Eval.unknown();
         }
-        if (!checker.supportsBinaryOperator(op, left.type(), right.type())) {
+        if (!(left.type() instanceof NumericType leftType)
+                || !(right.type() instanceof NumericType rightType)) {
             report(state, DiagnosticCode.TYP_TYPE_MISMATCH,
-                    "Bad operand types '" + left.type() + "' and '" + right.type()
+                    "Binary numeric operator '" + op + "' cannot be applied to "
+                            + left.type().typeName() + " and " + right.type().typeName(), node);
+            return Eval.unknown();
+        }
+        if (!checker.supportsBinaryOperator(op, leftType, rightType)) {
+            report(state, DiagnosticCode.TYP_TYPE_MISMATCH,
+                    "Bad operand types '" + leftType + "' and '" + rightType
                             + "' for binary operator '" + op + "'", node);
             return Eval.unknown();
         }
-        NumericType resultType = checker.binaryResultType(op, left.type(), right.type());
+        NumericType resultType = checker.binaryResultType(op, leftType, rightType);
         if (resultType instanceof FloatingPointType fp) {
             if (!left.hasNumericConstant() || !right.hasNumericConstant()) {
                 return Eval.floating(fp, null);
@@ -308,12 +335,18 @@ public final class SemanticAnalyzer {
     private Eval cast(SemanticNode node, State state) {
         NumericType target = requireType(node.typeName(), node, state);
         Eval operand = evaluate(node.child(0), state);
-        if (target == null || operand.type() == null) return Eval.unknown();
+        if (target == null || !(operand.type() instanceof NumericType operandType)) {
+            if (target != null && operand.type() != null) {
+                report(state, DiagnosticCode.TYP_INVALID_CONVERSION,
+                        "Cannot cast " + operand.type().typeName() + " to " + target.typeName(), node);
+            }
+            return Eval.unknown();
+        }
         if (target instanceof FloatingPointType fpTarget) {
             if (!operand.hasNumericConstant()) {
                 return Eval.floating(fpTarget, null);
             }
-            double val = operand.type().isFloatingPoint()
+            double val = operandType.isFloatingPoint()
                     ? NumericConversion.castFloatingToFloating(operand.asDouble(), fpTarget)
                     : NumericConversion.castIntegralToFloating(operand.constant(), fpTarget);
             return Eval.floating(fpTarget, val);
@@ -322,16 +355,36 @@ public final class SemanticAnalyzer {
         if (!operand.hasNumericConstant()) {
             return Eval.integral(intTarget, null);
         }
-        BigInteger value = operand.type().isFloatingPoint()
+        BigInteger value = operandType.isFloatingPoint()
                 ? NumericConversion.castFloatingToIntegral(operand.asDouble(), intTarget)
                 : converter.explicitCast(operand.constant(), intTarget);
         return Eval.integral(intTarget, value);
     }
 
-    private void checkAssignment(Eval value, NumericType target, SemanticNode at, State state) {
+    private void checkAssignment(Eval value, TypeDescriptor target, SemanticNode at, State state) {
         if (value.type() == null) return;
-        checker.checkAssignment(value.type(), target, value.constant()).ifPresent(message ->
+        if (target == BooleanType.BOOLEAN) {
+            if (value.type() != BooleanType.BOOLEAN) {
+                report(state, DiagnosticCode.TYP_TYPE_MISMATCH,
+                        "Cannot assign " + value.type().typeName() + " to boolean", at);
+            }
+            return;
+        }
+        if (!(target instanceof NumericType numericTarget)
+                || !(value.type() instanceof NumericType numericSource)) {
+            report(state, DiagnosticCode.TYP_TYPE_MISMATCH,
+                    "Cannot assign " + value.type().typeName() + " to " + target.typeName(), at);
+            return;
+        }
+        checker.checkAssignment(numericSource, numericTarget, value.constant()).ifPresent(message ->
                 report(state, DiagnosticCode.TYP_INVALID_CONVERSION, message, at));
+    }
+
+    private TypeDescriptor requireDeclaredType(String name, SemanticNode node, State state) {
+        if (BooleanType.BOOLEAN.typeName().equals(name)) {
+            return BooleanType.BOOLEAN;
+        }
+        return requireType(name, node, state);
     }
 
     private NumericType requireType(String name, SemanticNode node, State state) {
@@ -344,17 +397,21 @@ public final class SemanticAnalyzer {
         return type.get();
     }
 
-    private void annotate(SemanticNode node, NumericType type, State state) {
+    private void annotate(SemanticNode node, TypeDescriptor type, State state) {
         if (node.sourceNode() != null) state.types.put(node.sourceNode(), type);
     }
 
     private void annotate(SemanticNode node, Eval eval, State state) {
         annotate(node, eval.type(), state);
         if (node.sourceNode() != null) {
-            if (eval.constant() != null && eval.type().isIntegral()) {
+            if (eval.constant() != null && eval.type() instanceof NumericType numericType
+                    && numericType.isIntegral()) {
                 state.constants.put(node.sourceNode(), eval.constant());
-            } else if (eval.floatingConstant() != null && eval.type().isFloatingPoint()) {
+            } else if (eval.floatingConstant() != null && eval.type() instanceof NumericType numericType
+                    && numericType.isFloatingPoint()) {
                 state.floatingConstants.put(node.sourceNode(), eval.floatingConstant());
+            } else if (eval.booleanConstant() != null && eval.type() == BooleanType.BOOLEAN) {
+                state.booleanConstants.put(node.sourceNode(), eval.booleanConstant());
             }
         }
     }
@@ -403,17 +460,25 @@ public final class SemanticAnalyzer {
         return unsigned.shiftRight(distance);
     }
 
-    private record Eval(NumericType type, BigInteger constant, Double floatingConstant) {
+    private record Eval(
+            TypeDescriptor type,
+            BigInteger constant,
+            Double floatingConstant,
+            Boolean booleanConstant) {
         static Eval integral(NumericType type, BigInteger constant) {
-            return new Eval(type, constant, null);
+            return new Eval(type, constant, null, null);
         }
 
         static Eval floating(NumericType type, Double constant) {
-            return new Eval(type, null, constant);
+            return new Eval(type, null, constant, null);
+        }
+
+        static Eval bool(boolean constant) {
+            return new Eval(BooleanType.BOOLEAN, null, null, constant);
         }
 
         static Eval unknown() {
-            return new Eval(null, null, null);
+            return new Eval(null, null, null, null);
         }
 
         boolean hasNumericConstant() {
@@ -440,7 +505,9 @@ public final class SemanticAnalyzer {
         final IdentityHashMap<AstNode, rkcc.compiler.types.TypeDescriptor> types = new IdentityHashMap<>();
         final IdentityHashMap<AstNode, BigInteger> constants = new IdentityHashMap<>();
         final IdentityHashMap<AstNode, Double> floatingConstants = new IdentityHashMap<>();
+        final IdentityHashMap<AstNode, Boolean> booleanConstants = new IdentityHashMap<>();
         final IdentityHashMap<Symbol, Double> finalFloatingSymbols = new IdentityHashMap<>();
+        final IdentityHashMap<Symbol, Boolean> finalBooleanSymbols = new IdentityHashMap<>();
         /** Variables that are definitely assigned (identity of the Symbol instance). */
         final Set<Symbol> assigned = Collections.newSetFromMap(new IdentityHashMap<>());
         final DiagnosticCollector diagnostics;

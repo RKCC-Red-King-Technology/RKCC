@@ -1,6 +1,6 @@
 # Language Feature Matrix — RKCC JavaCompiler
 
-**Verified On Branch:** `krishna/floating-point`
+**Verified On Branch:** `jatin/java-language-support`
 **Status Legend:**
 - `IMPLEMENTED_AND_VERIFIED`: Implemented end-to-end and verified cleanly on current host and/or Linux CI.
 - `IMPLEMENTED_NATIVE_UNVERIFIED`: Implemented through Lexer, Parser, Semantic Analysis, JVM differential parity, and x86-64 NASM SSE/SSE2 generation; Linux ELF64 `gcc -lm` native binary execution awaits GitHub Actions Linux CI on `krishna/floating-point` (NASM/GCC/WSL absent on Windows host).
@@ -23,9 +23,9 @@
 | Shifts (`<<`, `>>`, `>>>`) | Yes | Yes | Yes | Yes (integral only; rejects float/double) | Yes | Linux CI (`main`); Windows skipped | `CodeGeneratorTest`, `FloatingPointEdgeCaseTest` | `IMPLEMENTED_AND_VERIFIED` | Masking: `and ecx, 31` (`int`), `and ecx, 63` (`long`) |
 | Variable declarations | Yes | Yes (`TypeRegistry`) | Yes (`VariableDeclarationNode`) | Yes (`SymbolTable`) | Yes (`MemoryAllocator`) | Linux CI (`main`); Windows skipped | `ParserTest`, `CompilerPipelineIntegrationTest` | `IMPLEMENTED_AND_VERIFIED` | Initialized & uninitialized forms across all 7 numeric types |
 | Assignments (`=`) | Yes | Yes | Yes (`AssignmentNode`) | Yes | Yes | Linux CI (`main`); Windows skipped | `ParserTest`, `SemanticAnalyzerTest` | `IMPLEMENTED_AND_VERIFIED` | Compound assignments (`+=`, etc.) rejected by parser |
-| `boolean` | Token keyword (`BOOLEAN`) | No | No | No | No | No | `TokenTypeTest` (token only) | `PENDING_TEAM_INTEGRATION` | Assigned to Ankit (module absent) |
+| `boolean` | Yes | Yes (`BooleanTypeParser`) | Yes (`BooleanLiteralNode`) | Yes (type-safe declarations, assignments, initialization) | Yes (one-byte 0/1 storage and loads) | Windows skipped; generated NASM not natively run here | `BooleanTypeTest`, `BooleanParserTest`, `CompilerPipelineIntegrationTest` | `IMPLEMENTED_NATIVE_UNVERIFIED` | `true`/`false`, declarations, assignments, identifier reads; `!`, `&&`, `||`, comparisons, and control flow are not yet supported |
 | `String` | Token literal (`STRING_LITERAL`) | No | No | No | No | No | `LexerTest` (token only) | `PENDING_TEAM_INTEGRATION` | Assigned to Ayush (module absent) |
 | Control flow (`if`, `while`, `for`) | Keywords tokenized | No | No | No | No | No | `TokenTypeTest` (token only) | `UNSUPPORTED` | Future grammar milestone |
 | Methods & Classes | Partial tokens | No | No | No | No | No | None | `UNSUPPORTED` | Future grammar milestone |
 
-> **Pipeline Orchestration & Tooling (`IMPLEMENTED_AND_VERIFIED`):** `Lexer`, `ListTokenStream`, `Parser` (with `TypeRegistry`, explicit casts, & depth guard `256`), `AstSemanticAdapter`, `SemanticAnalyzer`, `DiagnosticCollector`/`Formatter`, `CompilerPipeline`, `CompilerStageJsonExporter`, `NativeToolchainDetector`, `NativeExecutionService`, and `CompilerCli` are verified locally on Windows with `mvn -B clean verify`: `184` tests (`173` passed, `0` failures, `0` errors, `11` skipped native execution tests) and `87.3%` instruction / `76.6%` branch JaCoCo coverage across `94` classes.
+> **Pipeline Orchestration & Tooling (`IMPLEMENTED_AND_VERIFIED`):** `Lexer`, `ListTokenStream`, `Parser` (with `TypeRegistry`, explicit casts, boolean declarations/literals, and depth guard `256`), `AstSemanticAdapter`, `SemanticAnalyzer`, `DiagnosticCollector`/`Formatter`, `CompilerPipeline`, `CompilerStageJsonExporter`, `NativeToolchainDetector`, `NativeExecutionService`, and `CompilerCli` are verified by the current Module 2 test run; see the latest progress entry for the full verification count.

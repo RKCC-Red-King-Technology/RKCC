@@ -9,8 +9,10 @@ flowchart LR
     FTP["FloatingPointTypeParser (rkcc.compiler.parser)"] -->|"extends"| ATP
     ITP -->|"uses"| IT["IntegerType (implements NumericType)"]
     FTP -->|"uses"| FT["FloatingPointType (implements NumericType)"]
+    BTP["BooleanTypeParser"] -->|"extends"| ATP
+    BTP -->|"uses"| BT["BooleanType (implements TypeDescriptor)"]
+    TR -->|"registers"| BTP
     TR -.->|"future registration"| STR["String Type Module (Ayush - Pending)"]
-    TR -.->|"future registration"| BOOL["Boolean Type Module (Ankit - Pending)"]
 ```
 
 ---
@@ -37,8 +39,11 @@ All seven Java primitive numeric types (`byte`, `short`, `char`, `int`, `long`, 
 
 ---
 
-## 3. Unsupported / Pending Types
+## 3. Boolean Value Type
 
-- **Boolean (`boolean` — Ankit):** Not present in repository; pending integration.
+`boolean` implements `TypeDescriptor` rather than `NumericType`, occupies one byte, and is parsed through `BooleanTypeParser`. The integrated subset supports `true`/`false`, declarations, assignments, initialization checks, and 0/1 NASM storage and loads. Logical and comparison operators remain unsupported.
+
+## 4. Unsupported / Pending Types
+
 - **String (`String` — Ayush):** Not present in repository; pending integration.
 - **Arrays & General Reference Types:** Not implemented; pending future milestones.

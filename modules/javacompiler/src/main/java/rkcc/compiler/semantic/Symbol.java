@@ -4,12 +4,14 @@ import java.math.BigInteger;
 import java.util.Objects;
 import java.util.Optional;
 import rkcc.compiler.diagnostics.SourceLocation;
+import rkcc.compiler.types.BooleanType;
 import rkcc.compiler.types.NumericType;
+import rkcc.compiler.types.TypeDescriptor;
 
 /** Immutable binding for a declared variable. */
 public record Symbol(
         String name,
-        NumericType type,
+        TypeDescriptor type,
         int scopeDepth,
         SourceLocation declarationLocation,
         boolean isFinal,
@@ -28,5 +30,14 @@ public record Symbol(
     public Symbol(String name, NumericType type, int scopeDepth,
                   SourceLocation location, boolean isFinal) {
         this(name, type, scopeDepth, location, isFinal, Optional.empty());
+    }
+
+    public Symbol(String name, TypeDescriptor type, int scopeDepth,
+                  SourceLocation location, boolean isFinal) {
+        this(name, type, scopeDepth, location, isFinal, Optional.empty());
+    }
+
+    public boolean isBoolean() {
+        return type == BooleanType.BOOLEAN;
     }
 }

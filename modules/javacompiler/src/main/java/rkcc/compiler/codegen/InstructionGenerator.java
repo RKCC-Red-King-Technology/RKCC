@@ -9,6 +9,7 @@ import rkcc.compiler.semantic.SemanticNode;
 import rkcc.compiler.semantic.TypedAst;
 import rkcc.compiler.types.FloatingPointLiteralParser;
 import rkcc.compiler.types.FloatingPointType;
+import rkcc.compiler.types.BooleanType;
 import rkcc.compiler.types.IntegerPromotion;
 import rkcc.compiler.types.IntegerType;
 import rkcc.compiler.types.NumericType;
@@ -73,7 +74,7 @@ public class InstructionGenerator {
                 }
             }
             case VARIABLE_DECLARATION -> {
-                NumericType targetType = requireNumericType(node.typeName(), node);
+                TypeDescriptor targetType = requireStorageType(node.typeName(), node);
                 memory.declare(node.name(), targetType);
                 if (!node.children().isEmpty()) {
                     SemanticNode init = node.child(0);
@@ -83,7 +84,7 @@ public class InstructionGenerator {
                 }
             }
             case ASSIGNMENT -> {
-                NumericType targetType = memory.lookupType(node.name());
+                TypeDescriptor targetType = memory.lookupDescriptor(node.name());
                 SemanticNode rhsNode = node.child(0);
                 emitter.comment(node.name() + " = ...");
                 ExprResult rhs = generateExpression(rhsNode);
@@ -102,13 +103,26 @@ public class InstructionGenerator {
         xmmRegisters.assertAllFree();
     }
 
-    private void store(String varName, NumericType targetType, ExprResult rhs) {
-        ExprResult converted = convertValue(rhs, targetType);
-        if (targetType instanceof IntegerType targetInt) {
+    private void store(String varName, TypeDescriptor targetType, ExprResult rhs) {
+        if (targetType == BooleanType.BOOLEAN) {
+            if (rhs.type() != IntegerType.INT) {
+                freeResult(rhs);
+                throw new AssemblyException(
+                        DiagnosticCode.GEN_INVALID_ASSEMBLY_OPERAND,
+                        "Boolean value must be represented by an integer 0 or 1",
+                        null);
+            }
+            emitter.emit("mov", memory.operand(varName), RegisterAllocator.reg8(rhs.register()));
+            registers.free(rhs.register());
+            return;
+        }
+        NumericType numericTarget = (NumericType) targetType;
+        ExprResult converted = convertValue(rhs, numericTarget);
+        if (numericTarget instanceof IntegerType targetInt) {
             emitter.emit("mov", memory.operand(varName), RegisterAllocator.forType(converted.register(), targetInt));
             registers.free(converted.register());
         } else {
-            floating.storeVariable(memory.operand(varName), (FloatingPointType) targetType, converted.register());
+            floating.storeVariable(memory.operand(varName), (FloatingPointType) numericTarget, converted.register());
             xmmRegisters.free(converted.register());
         }
     }
@@ -117,6 +131,7 @@ public class InstructionGenerator {
         return switch (node.kind()) {
             case INTEGER_LITERAL -> emitIntegerLiteral(node);
             case CHARACTER_LITERAL -> emitCharLiteral(node);
+            case BOOLEAN_LITERAL -> emitBooleanLiteral(node);
             case FLOATING_LITERAL -> emitFloatingLiteral(node);
             case IDENTIFIER -> emitLoad(node.name());
             case UNARY_EXPRESSION -> emitUnary(node);
@@ -152,6 +167,12 @@ public class InstructionGenerator {
         return new ExprResult(reg, IntegerType.CHAR);
     }
 
+    private ExprResult emitBooleanLiteral(SemanticNode node) {
+        String reg = registers.allocate();
+        emitter.emit("mov", RegisterAllocator.reg32(reg), "true".equals(node.literal()) ? "1" : "0");
+        return new ExprResult(reg, IntegerType.INT);
+    }
+
     private ExprResult emitFloatingLiteral(SemanticNode node) {
         FloatingPointType type = (FloatingPointType) resolveType(node);
         String constLabel;
@@ -175,8 +196,14 @@ public class InstructionGenerator {
     }
 
     private ExprResult emitLoad(String name) {
-        NumericType type = memory.lookupType(name);
+        TypeDescriptor descriptor = memory.lookupDescriptor(name);
         String memOp = memory.operand(name);
+        if (descriptor == BooleanType.BOOLEAN) {
+            String reg = registers.allocate();
+            emitter.emit("movzx", RegisterAllocator.reg32(reg), memOp);
+            return new ExprResult(reg, IntegerType.INT);
+        }
+        NumericType type = (NumericType) descriptor;
         if (type instanceof IntegerType intType) {
             String reg = registers.allocate();
             switch (intType) {
@@ -398,10 +425,12 @@ public class InstructionGenerator {
             }
         }
         return switch (node.kind()) {
+            case BOOLEAN_LITERAL -> IntegerType.INT;
             case INTEGER_LITERAL -> rangeValidator.parseJavaIntegerLiteral(node.literal()).type();
             case CHARACTER_LITERAL -> IntegerType.CHAR;
             case FLOATING_LITERAL -> floatingLiteralParser.parse(node.literal()).type();
-            case IDENTIFIER -> memory.lookupType(node.name());
+            case IDENTIFIER -> memory.lookupDescriptor(node.name()) == BooleanType.BOOLEAN
+                    ? IntegerType.INT : memory.lookupType(node.name());
             case UNARY_EXPRESSION -> NumericTypePromotion.unary(resolveType(node.child(0)));
             case BINARY_EXPRESSION -> {
                 String op = node.operator();
@@ -434,6 +463,13 @@ public class InstructionGenerator {
                 DiagnosticCode.GEN_UNSUPPORTED_OPERATION,
                 "Unsupported type for x86 codegen: " + typeName,
                 locationOf(node)));
+    }
+
+    private TypeDescriptor requireStorageType(String typeName, SemanticNode node) {
+        if (BooleanType.BOOLEAN.typeName().equals(typeName)) {
+            return BooleanType.BOOLEAN;
+        }
+        return requireNumericType(typeName, node);
     }
 
     private static SourceLocation locationOf(SemanticNode node) {

@@ -18,6 +18,7 @@ import rkcc.compiler.lexer.Token;
 import rkcc.compiler.semantic.SemanticAnalysisResult;
 import rkcc.compiler.semantic.Symbol;
 import rkcc.compiler.types.FloatingPointType;
+import rkcc.compiler.types.NumericType;
 
 /**
  * Command-line interface for the integrated RKCC JavaCompiler.
@@ -284,9 +285,12 @@ public final class CompilerCli {
                 String ieeePrecision = sym.type() instanceof FloatingPointType fp
                         ? ", mantissa=" + fp.significandPrecisionBits() + "-bit"
                         : "";
+                int bitWidth = sym.type() instanceof NumericType numeric
+                        ? numeric.bitWidth()
+                        : sym.type().byteSize() * Byte.SIZE;
                 out.println("  " + sym.name()
                         + " : " + sym.type().typeName()
-                        + " (width=" + sym.type().bitWidth() + "-bit"
+                        + " (width=" + bitWidth + "-bit"
                         + ", signed=" + sym.type().isSigned()
                         + ieeePrecision
                         + ", scope=" + sym.scopeDepth()

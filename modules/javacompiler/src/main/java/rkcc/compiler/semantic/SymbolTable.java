@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import rkcc.compiler.diagnostics.SourceLocation;
-import rkcc.compiler.types.NumericType;
+import rkcc.compiler.types.TypeDescriptor;
 
 /**
  * Nested lexical scopes with outward lookup. {@link #declare(Symbol)} only
@@ -30,7 +30,7 @@ public final class SymbolTable {
 
     public int scopeDepth() { return scopes.size() - 1; }
 
-    public boolean declare(String name, NumericType type, SourceLocation location, boolean isFinal) {
+    public boolean declare(String name, TypeDescriptor type, SourceLocation location, boolean isFinal) {
         return declare(new Symbol(name, type, scopeDepth(), location, isFinal));
     }
 
