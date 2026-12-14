@@ -61,7 +61,7 @@
 - Added `!`, short-circuit `&&`/`||`, numeric relational/equality comparisons, and boolean equality with Java operator precedence and constant folding.
 - Added GP comparison and SSE/SSE2 floating comparison lowering, including unordered/NaN conditions.
 - Verification: `mvn -B -f modules/javacompiler/pom.xml clean verify` — 204 tests, 0 failures, 0 errors, 11 native-toolchain skips; focused pipeline tests also pass.
-- Remaining: `while`/`for` loops and Linux native execution validation for boolean expressions.
+- Remaining: Linux native execution validation for boolean expressions.
 
 ### Conditional Statements — `if` / `else` (In Progress)
 
@@ -69,16 +69,24 @@
 - Added boolean-condition validation, nested lexical block scopes, constant-condition handling, and conservative definite-assignment merging across branches.
 - Added NASM conditional jumps while reusing the existing scoped memory allocator.
 - Verification: `mvn -B -f modules/javacompiler/pom.xml clean verify` — 208 tests, 0 failures, 0 errors, 11 native-toolchain skips; all 13 focused pipeline tests pass.
-- Remaining: loops and native execution validation on Linux.
+- Remaining: loop support and native execution validation on Linux.
+
+### Loop Statements — `while` / `for` (In Progress)
+
+- Added `while` and three-clause `for` parsing, including optional `for` initializer, condition, and update clauses.
+- Added loop-variable scoping, boolean-condition validation, conservative post-loop definite assignment, and correct loop-back/exit NASM branches.
+- `for` initializer supports a declaration or assignment; the update clause supports assignment. `break`, `continue`, and increment/decrement statements are not included yet.
+- Verification: `mvn -B -f modules/javacompiler/pom.xml clean verify` — 210 tests, 0 failures, 0 errors, 11 native-toolchain skips; focused loop/control-flow tests pass.
+- Remaining: native Linux execution validation for loops and boolean conditions.
 
 ### Open TODOs & Future Work
 
-- [ ] **Native validation (Module 2 follow-up):** Run boolean and conditional output through Linux NASM native execution; implement loops after `if`/`else`.
+- [ ] **Native validation (Module 2 follow-up):** Run boolean, conditional, and loop output through Linux NASM native execution.
 - [ ] **String type module integration (Ayush):** Implement `StringType` / `StringTypeParser` extending `AbstractTypeParser` and string literal/rodata lowering once submitted.
 - [x] **Linux x86-64 NASM + `ld` native execution of the `8` skipped tests:** Verified in GitHub Actions run [`46618906308`](https://github.com/Krishna2132/JavaCompiler/actions/runs/46618906308) on `ubuntu-latest` (`CodeGeneratorTest` `9/9`, `BackendHardeningAndSemanticsTest` `4/4`, `DifferentialTestingHarnessTest` `2/2`, `RandomizedArithmeticTest` `2/2` passed, `0` skipped). Windows-local execution remains skipped when `wsl`/`nasm` are absent.
 - [x] **Re-run GitHub Actions CI after `BUG-05` fix:** Both `Windows Maven Verification` ([142552332720](https://github.com/Krishna2132/JavaCompiler/actions/runs/46621560452/job/142552332720)) and `Linux x86-64 NASM Native Verification` ([142552332036](https://github.com/Krishna2132/JavaCompiler/actions/runs/46621560452/job/142552332036)) **passed** in run [`46621560452`](https://github.com/Krishna2132/JavaCompiler/actions/runs/46621560452) (`6dbbfce`) with zero skipped tests on Linux and native CLI sample execution passing.
 - [x] **Floating-Point (`float`, `double`), Explicit Primitive Casts & SSE/SSE2 Backend (`krishna/floating-point`):** Implemented `NumericType`, `FloatingPointType`, `FloatingPointLiteralParser` (decimal + hex float `0x...p...`), `NumericTypePromotion`, `NumericConversion`, `FloatingPointTypeParser`, `CastExpressionNode`, `XmmRegisterAllocator`, `FloatingPointInstructionGenerator` (`movss`/`movsd`, `xorps`/`xorpd`, `fmodf`/`fmod`, JLS 5.1.3 narrowing guards), dual `ld` vs `gcc -no-pie -lm` native linking, CLI/JSON updates, and `examples/07`–`16`. Verified on Windows (`184` tests, `173` passing, `11` toolchain-skipped, `87.3%` instruction / `76.6%` branch JaCoCo coverage); Linux native execution awaits CI run on `krishna/floating-point`.
-- [ ] **Grammar & runtime expansion:** Add control flow (`if`/`while`/`for`), classes, and methods once approved.
+- [ ] **Grammar & runtime expansion:** Add `break`/`continue`, increment/decrement, classes, and methods once approved.
 
 ---
 
@@ -104,13 +112,13 @@
 ## 5. Known Limitations & Unresolved Technical Decisions
 
 ### Known Limitations
-- Supported primitive types include the 7 numeric primitives (`byte`, `short`, `char`, `int`, `long`, `float`, `double`) plus boolean values, logical operators, and comparisons. `if`/`else` is implemented; `String`, arrays, loops, classes, and methods are not yet implemented.
+- Supported primitive types include the 7 numeric primitives (`byte`, `short`, `char`, `int`, `long`, `float`, `double`) plus boolean values, logical operators, and comparisons. `if`/`else`/`while`/`for` are implemented; `String`, arrays, `break`/`continue`, classes, and methods are not yet implemented.
 - `Lexer` and `Parser` fail fast on the first lexical or syntax error after reporting to `DiagnosticCollector`.
 - Native Linux ELF64 assembly linking/execution cannot be verified on this Windows 11 host because `nasm`, `gcc`, and `wsl` are absent; NASM text generation and register/stack lowering are verified via unit and `javac`/JVM differential tests.
 
 ### Architectural Resolutions & Remaining Decisions
 1. **Target x86 Architecture & Assembly Syntax:** Riya's merged backend implements Linux x86-64 NASM syntax (`TARGET_NAME = "x86_64-nasm-proposed"`), awaiting formal supervisor sign-off.
-2. **Initial Integral-Language Subset Grammar:** Standalone declaration, assignment, expression, and conditional statements are integrated; class/`main` wrappers and loops remain future work.
+2. **Initial Integral-Language Subset Grammar:** Standalone declaration, assignment, expression, conditional, and loop statements are integrated; class/`main` wrappers remain future work.
 3. **Program Entry & Output Convention:** Generated NASM emits `_start`, prints `<var>=<value>\n` for root-scope variables via Linux `sys_write` (`__print_i64`), traps division/remainder by zero via `__div_zero` (stderr + exit code `1`), and exits with `sys_exit` (`mov rax, 60; xor rdi, rdi; syscall`).
 4. **Integer Bit-Width & Overflow Semantics:** Expressions follow Java 32-bit `int` / 64-bit `long` numeric promotion and range checks in `SemanticAnalyzer`, lowered onto x86-64 stack slots and `rax`/`rbx` registers by `X86AssemblyGenerator`.
 5. **Typed AST Representation:** `TypedAst` maps original `AstNode` identities to resolved `TypeDescriptor` values and compile-time constants via `AstSemanticAdapter` implementing `SemanticNode`.

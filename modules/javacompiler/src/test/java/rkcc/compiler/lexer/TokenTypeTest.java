@@ -61,8 +61,12 @@ class TokenTypeTest {
     void recognizesConditionalKeywords() {
         assertEquals(Optional.of(TokenType.IF), TokenType.fromKeyword("if"));
         assertEquals(Optional.of(TokenType.ELSE), TokenType.fromKeyword("else"));
+        assertEquals(Optional.of(TokenType.WHILE), TokenType.fromKeyword("while"));
+        assertEquals(Optional.of(TokenType.FOR), TokenType.fromKeyword("for"));
         assertEquals("CONTROL_KEYWORD", TokenType.IF.category().name());
         assertEquals("CONTROL_KEYWORD", TokenType.ELSE.category().name());
+        assertEquals("CONTROL_KEYWORD", TokenType.WHILE.category().name());
+        assertEquals("CONTROL_KEYWORD", TokenType.FOR.category().name());
     }
 
     @Test

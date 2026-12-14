@@ -12,6 +12,7 @@ import rkcc.compiler.ast.BlockStatementNode;
 import rkcc.compiler.ast.CastExpressionNode;
 import rkcc.compiler.ast.CharacterLiteralNode;
 import rkcc.compiler.ast.CompilationUnit;
+import rkcc.compiler.ast.ForStatementNode;
 import rkcc.compiler.ast.FloatingPointLiteralNode;
 import rkcc.compiler.ast.IntegerLiteralNode;
 import rkcc.compiler.ast.IfStatementNode;
@@ -19,6 +20,7 @@ import rkcc.compiler.ast.Statement;
 import rkcc.compiler.ast.UnaryExpressionNode;
 import rkcc.compiler.ast.VariableDeclarationNode;
 import rkcc.compiler.ast.VariableReferenceNode;
+import rkcc.compiler.ast.WhileStatementNode;
 import rkcc.compiler.diagnostics.Diagnostic;
 import rkcc.compiler.diagnostics.SourceLocation;
 import rkcc.compiler.lexer.Token;
@@ -196,6 +198,38 @@ public final class CompilerStageJsonExporter {
             } else {
                 out.append("null");
             }
+            out.append('\n');
+        } else if (node instanceof WhileStatementNode loop) {
+            indent(out, depth + 1).append("\"condition\": ");
+            appendAstNode(out, loop.condition(), typedAst, depth + 1);
+            out.append(",\n");
+            indent(out, depth + 1).append("\"body\": ");
+            appendAstNode(out, loop.body(), typedAst, depth + 1);
+            out.append('\n');
+        } else if (node instanceof ForStatementNode loop) {
+            indent(out, depth + 1).append("\"initializer\": ");
+            if (loop.initializer().isPresent()) {
+                appendAstNode(out, loop.initializer().get(), typedAst, depth + 1);
+            } else {
+                out.append("null");
+            }
+            out.append(",\n");
+            indent(out, depth + 1).append("\"condition\": ");
+            if (loop.condition().isPresent()) {
+                appendAstNode(out, loop.condition().get(), typedAst, depth + 1);
+            } else {
+                out.append("null");
+            }
+            out.append(",\n");
+            indent(out, depth + 1).append("\"update\": ");
+            if (loop.update().isPresent()) {
+                appendAstNode(out, loop.update().get(), typedAst, depth + 1);
+            } else {
+                out.append("null");
+            }
+            out.append(",\n");
+            indent(out, depth + 1).append("\"body\": ");
+            appendAstNode(out, loop.body(), typedAst, depth + 1);
             out.append('\n');
         } else if (node instanceof BinaryExpressionNode bin) {
             appendStringField(out, depth + 1, "operator", bin.operator().lexeme(), false);

@@ -8,6 +8,7 @@ import rkcc.compiler.ast.AstNode;
 import rkcc.compiler.ast.BinaryExpressionNode;
 import rkcc.compiler.ast.BooleanLiteralNode;
 import rkcc.compiler.ast.BlockStatementNode;
+import rkcc.compiler.ast.ForStatementNode;
 import rkcc.compiler.ast.CastExpressionNode;
 import rkcc.compiler.ast.CharacterLiteralNode;
 import rkcc.compiler.ast.CompilationUnit;
@@ -19,6 +20,7 @@ import rkcc.compiler.ast.Statement;
 import rkcc.compiler.ast.UnaryExpressionNode;
 import rkcc.compiler.ast.VariableDeclarationNode;
 import rkcc.compiler.ast.VariableReferenceNode;
+import rkcc.compiler.ast.WhileStatementNode;
 import rkcc.compiler.core.AbstractTypeParser;
 import rkcc.compiler.core.TypeRegistry;
 import rkcc.compiler.diagnostics.CompilerException;
@@ -122,6 +124,12 @@ public final class Parser {
             if (tokens.check(TokenType.IF)) {
                 return parseIfStatement();
             }
+            if (tokens.check(TokenType.WHILE)) {
+                return parseWhileStatement();
+            }
+            if (tokens.check(TokenType.FOR)) {
+                return parseForStatement();
+            }
             if (tokens.check(TokenType.LEFT_BRACE)) {
                 return parseBlockStatement();
             }
@@ -156,10 +164,58 @@ public final class Parser {
             if (branch instanceof VariableDeclarationNode) {
                 throw syntaxError(
                         DiagnosticCode.SYN_UNEXPECTED_TOKEN,
-                        "A local variable declaration in an if branch must be enclosed in a block",
+                        "A local variable declaration in a control-flow branch must be enclosed in a block",
                         branch.location().orElse(tokens.peek().location()));
             }
             return branch;
+        }
+
+        private WhileStatementNode parseWhileStatement() {
+            Token whileToken = tokens.advance();
+            expect(TokenType.LEFT_PAREN, "Expected '(' after 'while'");
+            Expression condition = parseExpression();
+            expect(TokenType.RIGHT_PAREN, "Expected ')' after while condition");
+            return new WhileStatementNode(condition, parseControlBranch(), whileToken.location());
+        }
+
+        private ForStatementNode parseForStatement() {
+            Token forToken = tokens.advance();
+            expect(TokenType.LEFT_PAREN, "Expected '(' after 'for'");
+
+            Optional<Statement> initializer = Optional.empty();
+            if (!tokens.check(TokenType.SEMICOLON)) {
+                Optional<AbstractTypeParser<?>> initTypeParser = typeRegistry.resolve(tokens.peek());
+                if (initTypeParser.isPresent() && initTypeParser.get().supports(tokens)) {
+                    initializer = Optional.of(parseVariableDeclaration(initTypeParser.get(), false));
+                } else if (tokens.check(TokenType.IDENTIFIER) && tokens.peek(1).is(TokenType.ASSIGN)) {
+                    initializer = Optional.of(parseAssignment(false));
+                } else {
+                    throw syntaxError(
+                            DiagnosticCode.SYN_UNEXPECTED_TOKEN,
+                            "Expected a declaration or assignment in for initializer",
+                            tokens.peek().location());
+                }
+            }
+            expect(TokenType.SEMICOLON, "Expected ';' after for initializer");
+
+            Optional<Expression> condition = tokens.check(TokenType.SEMICOLON)
+                    ? Optional.empty()
+                    : Optional.of(parseExpression());
+            expect(TokenType.SEMICOLON, "Expected ';' after for condition");
+
+            Optional<AssignmentNode> update = Optional.empty();
+            if (!tokens.check(TokenType.RIGHT_PAREN)) {
+                if (!tokens.check(TokenType.IDENTIFIER) || !tokens.peek(1).is(TokenType.ASSIGN)) {
+                    throw syntaxError(
+                            DiagnosticCode.SYN_UNEXPECTED_TOKEN,
+                            "Expected an assignment in for update",
+                            tokens.peek().location());
+                }
+                update = Optional.of(parseAssignment(false));
+            }
+            expect(TokenType.RIGHT_PAREN, "Expected ')' after for clauses");
+            return new ForStatementNode(initializer, condition, update,
+                    parseControlBranch(), forToken.location());
         }
 
         private BlockStatementNode parseBlockStatement() {
@@ -176,6 +232,11 @@ public final class Parser {
         }
 
         private VariableDeclarationNode parseVariableDeclaration(AbstractTypeParser<?> typeParser) {
+            return parseVariableDeclaration(typeParser, true);
+        }
+
+        private VariableDeclarationNode parseVariableDeclaration(
+                AbstractTypeParser<?> typeParser, boolean consumeSemicolon) {
             Token typeToken = tokens.peek();
             AstNode parsedType = typeParser.parse(tokens);
             String typeName = parsedType.typeDescriptor()
@@ -187,18 +248,27 @@ public final class Parser {
             var initializer = tokens.match(TokenType.ASSIGN)
                     ? Optional.of(parseExpression())
                     : Optional.<Expression>empty();
-            expect(
-                    TokenType.SEMICOLON,
-                    DiagnosticCode.SYN_EXPECTED_TOKEN_MISSING,
-                    "Expected ';' after variable declaration");
+            if (consumeSemicolon) {
+                expect(
+                        TokenType.SEMICOLON,
+                        DiagnosticCode.SYN_EXPECTED_TOKEN_MISSING,
+                        "Expected ';' after variable declaration");
+            }
             return new VariableDeclarationNode(typeName, name.lexeme(), initializer, typeLocation);
         }
 
         private AssignmentNode parseAssignment() {
+            return parseAssignment(true);
+        }
+
+        private AssignmentNode parseAssignment(boolean consumeSemicolon) {
             Token name = tokens.advance();
             expect(TokenType.ASSIGN, DiagnosticCode.SYN_UNEXPECTED_TOKEN, "Expected '=' after assignment target");
             Expression value = parseExpression();
-            expect(TokenType.SEMICOLON, DiagnosticCode.SYN_EXPECTED_TOKEN_MISSING, "Expected ';' after assignment");
+            if (consumeSemicolon) {
+                expect(TokenType.SEMICOLON, DiagnosticCode.SYN_EXPECTED_TOKEN_MISSING,
+                        "Expected ';' after assignment");
+            }
             return new AssignmentNode(name.lexeme(), value, name.location());
         }
 

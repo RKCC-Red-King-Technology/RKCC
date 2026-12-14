@@ -391,4 +391,76 @@ class CompilerPipelineIntegrationTest {
         assertFalse(nakedDeclaration.success());
         assertEquals(CompilationStage.SYNTAX_ANALYSIS, nakedDeclaration.failedStage().orElseThrow());
     }
+
+    @Test
+    void compilesWhileAndThreeClauseForLoopsEndToEnd() {
+        String source = """
+                int counter = 0;
+                while (counter < 2) {
+                    counter = counter + 1;
+                }
+                int sum = 0;
+                for (int index = 0; index < 3; index = index + 1) {
+                    sum = sum + index;
+                }
+                int result = sum;
+                """;
+
+        CompilationResult result = pipeline.compile("loops.java", source);
+
+        assertTrue(result.success(), result.formatDiagnostics(source));
+        assertFalse(result.semanticResult().orElseThrow().visibleSymbols().containsKey("index"));
+        assertTrue(result.semanticResult().orElseThrow().visibleSymbols().containsKey("result"));
+        String formattedAst = result.formattedAst().orElseThrow();
+        assertTrue(formattedAst.contains("WhileStatement"));
+        assertTrue(formattedAst.contains("ForStatement"));
+        String json = jsonExporter.toJson(result);
+        assertTrue(json.contains("\"nodeKind\": \"WhileStatement\""));
+        assertTrue(json.contains("\"nodeKind\": \"ForStatement\""));
+
+        String assembly = result.assembly().orElseThrow();
+        assertTrue(assembly.contains(".L_while_condition"));
+        assertTrue(assembly.contains(".L_for_condition"));
+        assertTrue(assembly.contains(".L_for_end"));
+    }
+
+    @Test
+    void validatesLoopConditionsScopesAndLoopDefiniteAssignment() {
+        CompilationResult whileCondition =
+                pipeline.compile("while-condition.java", "while (1) { }");
+        assertFalse(whileCondition.success());
+        assertEquals(DiagnosticCode.TYP_TYPE_MISMATCH, whileCondition.diagnostics().get(0).code());
+
+        CompilationResult badForCondition = pipeline.compile(
+                "bad-for-condition.java", "for (int index = 0; 1; index = index + 1) { }");
+        assertFalse(badForCondition.success());
+        assertEquals(DiagnosticCode.TYP_TYPE_MISMATCH, badForCondition.diagnostics().get(0).code());
+
+        CompilationResult forCondition = pipeline.compile(
+                "for-condition.java", "for (int index = 0; index < 1; index = index + 1) { }");
+        assertTrue(forCondition.success(), forCondition.formatDiagnostics(""));
+
+        CompilationResult uninitializedAfterLoop = pipeline.compile(
+                "loop-assignment.java",
+                "boolean condition = false; int value; "
+                        + "while (condition) { value = 1; } int copy = value;");
+        assertFalse(uninitializedAfterLoop.success());
+        assertEquals(DiagnosticCode.SEM_UNINITIALIZED_VARIABLE,
+                uninitializedAfterLoop.diagnostics().get(0).code());
+
+        CompilationResult escaped = pipeline.compile(
+                "for-scope.java", "for (int index = 0; index < 1; index = index + 1) { } int copy = index;");
+        assertFalse(escaped.success());
+        assertEquals(DiagnosticCode.SEM_UNDEFINED_VARIABLE, escaped.diagnostics().get(0).code());
+
+        CompilationResult omittedClauses = pipeline.compile(
+                "for-omitted.java", "for (;;) { }");
+        assertTrue(omittedClauses.success(), omittedClauses.formatDiagnostics(""));
+        assertTrue(omittedClauses.formattedAst().orElseThrow().contains("True"));
+
+        CompilationResult outerAssignment = pipeline.compile(
+                "for-outer-assignment.java",
+                "int index; for (index = 0; index < 1; index = index + 1) { } int copy = index;");
+        assertTrue(outerAssignment.success(), outerAssignment.formatDiagnostics(""));
+    }
 }

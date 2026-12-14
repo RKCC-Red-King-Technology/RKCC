@@ -56,6 +56,28 @@ public final class AstFormatter {
                 appendLine(output, depth + 1, "Else:");
                 appendNode(elseBranch, depth + 2, output);
             });
+        } else if (node instanceof WhileStatementNode loop) {
+            appendLine(output, depth, "WhileStatement");
+            appendLine(output, depth + 1, "Condition:");
+            appendNode(loop.condition(), depth + 2, output);
+            appendLine(output, depth + 1, "Body:");
+            appendNode(loop.body(), depth + 2, output);
+        } else if (node instanceof ForStatementNode loop) {
+            appendLine(output, depth, "ForStatement");
+            appendLine(output, depth + 1, "Initializer:");
+            loop.initializer().ifPresentOrElse(
+                    initializer -> appendNode(initializer, depth + 2, output),
+                    () -> appendLine(output, depth + 2, "Empty"));
+            appendLine(output, depth + 1, "Condition:");
+            loop.condition().ifPresentOrElse(
+                    condition -> appendNode(condition, depth + 2, output),
+                    () -> appendLine(output, depth + 2, "True"));
+            appendLine(output, depth + 1, "Update:");
+            loop.update().ifPresentOrElse(
+                    update -> appendNode(update, depth + 2, output),
+                    () -> appendLine(output, depth + 2, "Empty"));
+            appendLine(output, depth + 1, "Body:");
+            appendNode(loop.body(), depth + 2, output);
         } else if (node instanceof BinaryExpressionNode binary) {
             appendLine(output, depth, "BinaryExpression: " + binary.operator().lexeme());
             appendNode(binary.left(), depth + 1, output);

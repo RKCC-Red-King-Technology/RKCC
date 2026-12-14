@@ -74,6 +74,8 @@ public class InstructionGenerator {
                 }
             }
             case IF_STATEMENT -> generateIfStatement(node);
+            case WHILE_STATEMENT -> generateWhileStatement(node);
+            case FOR_STATEMENT -> generateForStatement(node);
             case VARIABLE_DECLARATION -> {
                 TypeDescriptor targetType = requireStorageType(node.typeName(), node);
                 memory.declare(node.name(), targetType);
@@ -122,6 +124,47 @@ public class InstructionGenerator {
             emitter.label(elseLabel);
         }
         emitter.label(endLabel);
+    }
+
+    private void generateWhileStatement(SemanticNode node) {
+        String conditionLabel = emitter.newLabel("while_condition");
+        String endLabel = emitter.newLabel("while_end");
+        emitter.label(conditionLabel);
+        ExprResult condition = generateExpression(node.child(0));
+        String conditionRegister = RegisterAllocator.reg32(condition.register());
+        emitter.emit("test", conditionRegister, conditionRegister);
+        registers.free(condition.register());
+        emitter.emit("jz", endLabel);
+        generateStatement(node.child(1));
+        emitter.emit("jmp", conditionLabel);
+        emitter.label(endLabel);
+    }
+
+    private void generateForStatement(SemanticNode node) {
+        memory.enterScope();
+        try {
+            if (node.child(0).kind() != SemanticNode.Kind.EMPTY) {
+                generateStatement(node.child(0));
+            }
+            String conditionLabel = emitter.newLabel("for_condition");
+            String endLabel = emitter.newLabel("for_end");
+            emitter.label(conditionLabel);
+            if (node.child(1).kind() != SemanticNode.Kind.EMPTY) {
+                ExprResult condition = generateExpression(node.child(1));
+                String conditionRegister = RegisterAllocator.reg32(condition.register());
+                emitter.emit("test", conditionRegister, conditionRegister);
+                registers.free(condition.register());
+                emitter.emit("jz", endLabel);
+            }
+            generateStatement(node.child(3));
+            if (node.child(2).kind() != SemanticNode.Kind.EMPTY) {
+                generateStatement(node.child(2));
+            }
+            emitter.emit("jmp", conditionLabel);
+            emitter.label(endLabel);
+        } finally {
+            memory.exitScope();
+        }
     }
 
     private void store(String varName, TypeDescriptor targetType, ExprResult rhs) {

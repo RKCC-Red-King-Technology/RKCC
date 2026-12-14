@@ -66,17 +66,74 @@ public final class SemanticAnalyzer {
             case VARIABLE_DECLARATION -> declare(node, state);
             case ASSIGNMENT -> assign(node, state);
             case IF_STATEMENT -> visitIfStatement(node, state);
+            case WHILE_STATEMENT -> visitWhileStatement(node, state);
+            case FOR_STATEMENT -> visitForStatement(node, state);
             case EXPRESSION_STATEMENT -> evaluate(node.child(0), state);
             default -> evaluate(node, state);
         }
     }
 
-    private void visitIfStatement(SemanticNode node, State state) {
+    private void visitWhileStatement(SemanticNode node, State state) {
         Eval condition = evaluate(node.child(0), state);
+        checkBooleanCondition(condition, node.child(0), "while", state);
+        Set<Symbol> assignedBefore = identitySet(state.assigned);
+        IdentityHashMap<Symbol, Double> floatingBefore =
+                new IdentityHashMap<>(state.finalFloatingSymbols);
+        IdentityHashMap<Symbol, Boolean> booleanBefore =
+                new IdentityHashMap<>(state.finalBooleanSymbols);
+
+        visitStatement(node.child(1), state);
+
+        state.assigned.clear();
+        state.assigned.addAll(assignedBefore);
+        state.finalFloatingSymbols.clear();
+        state.finalFloatingSymbols.putAll(floatingBefore);
+        state.finalBooleanSymbols.clear();
+        state.finalBooleanSymbols.putAll(booleanBefore);
+    }
+
+    private void visitForStatement(SemanticNode node, State state) {
+        state.symbols.enterScope();
+        try {
+            if (node.child(0).kind() != SemanticNode.Kind.EMPTY) {
+                visitStatement(node.child(0), state);
+            }
+            Set<Symbol> assignedAfterInit = identitySet(state.assigned);
+            IdentityHashMap<Symbol, Double> floatingAfterInit =
+                    new IdentityHashMap<>(state.finalFloatingSymbols);
+            IdentityHashMap<Symbol, Boolean> booleanAfterInit =
+                    new IdentityHashMap<>(state.finalBooleanSymbols);
+
+            if (node.child(1).kind() != SemanticNode.Kind.EMPTY) {
+                Eval condition = evaluate(node.child(1), state);
+                checkBooleanCondition(condition, node.child(1), "for", state);
+            }
+            visitStatement(node.child(3), state);
+            if (node.child(2).kind() != SemanticNode.Kind.EMPTY) {
+                visitStatement(node.child(2), state);
+            }
+
+            state.assigned.clear();
+            state.assigned.addAll(assignedAfterInit);
+            state.finalFloatingSymbols.clear();
+            state.finalFloatingSymbols.putAll(floatingAfterInit);
+            state.finalBooleanSymbols.clear();
+            state.finalBooleanSymbols.putAll(booleanAfterInit);
+        } finally {
+            state.symbols.exitScope();
+        }
+    }
+
+    private void checkBooleanCondition(Eval condition, SemanticNode at, String construct, State state) {
         if (condition.type() != null && condition.type() != BooleanType.BOOLEAN) {
             report(state, DiagnosticCode.TYP_TYPE_MISMATCH,
-                    "If condition must be boolean, found " + condition.type().typeName(), node.child(0));
+                    construct + " condition must be boolean, found " + condition.type().typeName(), at);
         }
+    }
+
+    private void visitIfStatement(SemanticNode node, State state) {
+        Eval condition = evaluate(node.child(0), state);
+        checkBooleanCondition(condition, node.child(0), "if", state);
 
         Set<Symbol> assignedBefore = identitySet(state.assigned);
         IdentityHashMap<Symbol, Double> floatingBefore =
