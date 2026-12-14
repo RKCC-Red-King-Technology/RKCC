@@ -27,6 +27,8 @@ add_library(rkcc_alias_analysis STATIC
     src/ir/ir_validator.cpp
     src/ir/ir_generator.cpp
     src/ir/ir_printer.cpp
+    src/tac/tac_naming.cpp
+    src/tac/tac_formatter.cpp
 )
 
 # Keep internal headers private to the module; public API headers will live under include/ in Phase 9.
@@ -75,4 +77,6 @@ if(BUILD_TESTING)
     rkcc_add_unit_test(ir_model_test tests/ir_model_test.cpp)
     rkcc_add_unit_test(ir_generator_test tests/ir_generator_test.cpp)
     rkcc_add_unit_test(ir_validator_test tests/ir_validator_test.cpp)
+    rkcc_add_unit_test(tac_formatter_test tests/tac_formatter_test.cpp)
+    rkcc_add_unit_test(tac_integration_test tests/tac_integration_test.cpp)
 endif()
