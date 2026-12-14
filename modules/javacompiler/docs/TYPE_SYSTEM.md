@@ -41,7 +41,7 @@ All seven Java primitive numeric types (`byte`, `short`, `char`, `int`, `long`, 
 
 ## 3. Boolean Value Type
 
-`boolean` implements `TypeDescriptor` rather than `NumericType`, occupies one byte, and is parsed through `BooleanTypeParser`. The integrated subset supports `true`/`false`, declarations, assignments, initialization checks, and 0/1 NASM storage and loads. Logical and comparison operators remain unsupported.
+`boolean` implements `TypeDescriptor` rather than `NumericType`, occupies one byte, and is parsed through `BooleanTypeParser`. The integrated subset supports `true`/`false`, declarations, assignments, initialization checks, logical `!`, `&&`, `||`, numeric relational/equality comparisons, boolean equality, and 0/1 NASM storage and loads. These operators produce canonical boolean values; numeric arithmetic with booleans is rejected.
 
 ## 4. Unsupported / Pending Types
 

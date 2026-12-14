@@ -159,7 +159,25 @@ public final class Parser {
         }
 
         private Expression parseExpression() {
-            return parseBitwiseOr();
+            return parseLogicalOr();
+        }
+
+        private Expression parseLogicalOr() {
+            Expression expression = parseLogicalAnd();
+            while (tokens.check(TokenType.LOGICAL_OR)) {
+                Token operator = tokens.advance();
+                expression = binary(expression, operator, parseLogicalAnd());
+            }
+            return expression;
+        }
+
+        private Expression parseLogicalAnd() {
+            Expression expression = parseBitwiseOr();
+            while (tokens.check(TokenType.LOGICAL_AND)) {
+                Token operator = tokens.advance();
+                expression = binary(expression, operator, parseBitwiseOr());
+            }
+            return expression;
         }
 
         private Expression parseBitwiseOr() {
@@ -181,8 +199,29 @@ public final class Parser {
         }
 
         private Expression parseBitwiseAnd() {
-            Expression expression = parseShift();
+            Expression expression = parseEquality();
             while (tokens.check(TokenType.BITWISE_AND)) {
+                Token operator = tokens.advance();
+                expression = binary(expression, operator, parseEquality());
+            }
+            return expression;
+        }
+
+        private Expression parseEquality() {
+            Expression expression = parseRelational();
+            while (tokens.check(TokenType.EQUAL_EQUAL) || tokens.check(TokenType.NOT_EQUAL)) {
+                Token operator = tokens.advance();
+                expression = binary(expression, operator, parseRelational());
+            }
+            return expression;
+        }
+
+        private Expression parseRelational() {
+            Expression expression = parseShift();
+            while (tokens.check(TokenType.LESS_THAN)
+                    || tokens.check(TokenType.GREATER_THAN)
+                    || tokens.check(TokenType.LESS_THAN_OR_EQUAL)
+                    || tokens.check(TokenType.GREATER_THAN_OR_EQUAL)) {
                 Token operator = tokens.advance();
                 expression = binary(expression, operator, parseShift());
             }
@@ -225,7 +264,8 @@ public final class Parser {
             while (true) {
                 if (tokens.check(TokenType.PLUS)
                         || tokens.check(TokenType.MINUS)
-                        || tokens.check(TokenType.BITWISE_COMPLEMENT)) {
+                        || tokens.check(TokenType.BITWISE_COMPLEMENT)
+                        || tokens.check(TokenType.LOGICAL_NOT)) {
                     Token op = tokens.advance();
                     int count = prefixes == null ? 0 : prefixes.size();
                     checkPrefixDepth(count, op.location());

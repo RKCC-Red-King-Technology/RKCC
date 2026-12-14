@@ -6,7 +6,7 @@ import rkcc.compiler.lexer.Token;
 import rkcc.compiler.lexer.TokenType;
 
 /**
- * A prefix unary arithmetic or bitwise expression.
+ * A prefix unary arithmetic, bitwise, or logical expression.
  *
  * @param operator source token for the unary operator
  * @param operand operand expression
@@ -19,7 +19,8 @@ public record UnaryExpressionNode(
 
     public UnaryExpressionNode {
         if (operator == null || !isUnaryOperator(operator.type())) {
-            throw new IllegalArgumentException("operator must be a unary plus, minus, or bitwise complement token");
+            throw new IllegalArgumentException(
+                    "operator must be unary plus, minus, bitwise complement, or logical not");
         }
         if (operand == null) {
             throw new IllegalArgumentException("operand must not be null");
@@ -42,6 +43,7 @@ public record UnaryExpressionNode(
     private static boolean isUnaryOperator(TokenType type) {
         return type == TokenType.PLUS
                 || type == TokenType.MINUS
-                || type == TokenType.BITWISE_COMPLEMENT;
+                || type == TokenType.BITWISE_COMPLEMENT
+                || type == TokenType.LOGICAL_NOT;
     }
 }

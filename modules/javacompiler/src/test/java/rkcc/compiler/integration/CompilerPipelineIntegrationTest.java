@@ -272,4 +272,56 @@ class CompilerPipelineIntegrationTest {
                 uninitialized.diagnostics().get(0).code());
         assertTrue(uninitialized.assembly().isEmpty());
     }
+
+    @Test
+    void compilesBooleanLogicAndNumericComparisonsWithJavaPrecedence() {
+        String source = """
+                boolean precedence = true || false && false;
+                boolean negated = !false;
+                boolean equality = true == !false;
+                boolean ordering = 1 + 2 * 3 >= 7;
+                boolean floating = 0.0 / 0.0 != 1.0;
+                """;
+
+        CompilationResult result = pipeline.compile("boolean-operators.java", source);
+
+        assertTrue(result.success(), result.formatDiagnostics(source));
+        var unit = result.ast().orElseThrow();
+        var typedAst = result.semanticResult().orElseThrow().typedAst();
+        for (int i = 0; i < unit.statements().size(); i++) {
+            var declaration = (VariableDeclarationNode) unit.statements().get(i);
+            assertTrue(typedAst.booleanConstantOf(declaration.initializer().orElseThrow()).orElseThrow(),
+                    declaration.name());
+        }
+
+        String assembly = result.assembly().orElseThrow();
+        assertTrue(assembly.contains("ucomisd"));
+        assertTrue(assembly.contains("jp "));
+        assertTrue(assembly.contains("jge "));
+        assertTrue(assembly.contains("je "));
+        assertTrue(assembly.contains("setne "));
+        assertTrue(assembly.contains("logical_short"));
+
+        String guardedSource = "boolean guarded = false && (1 / 0 == 0);";
+        CompilationResult guarded = pipeline.compile("short-circuit.java", guardedSource);
+        assertTrue(guarded.success(), guarded.formatDiagnostics(guardedSource));
+        String guardedAssembly = guarded.assembly().orElseThrow();
+        assertTrue(guardedAssembly.indexOf("jz .L_logical_short")
+                < guardedAssembly.indexOf("jz __div_zero"));
+    }
+
+    @Test
+    void rejectsNonBooleanLogicalOperandsAndNonNumericRelationalOperands() {
+        CompilationResult logical = pipeline.compile("bad-logical.java", "boolean value = 1 && true;");
+        assertFalse(logical.success());
+        assertEquals(CompilationStage.SEMANTIC_ANALYSIS, logical.failedStage().orElseThrow());
+        assertEquals(DiagnosticCode.TYP_TYPE_MISMATCH, logical.diagnostics().get(0).code());
+        assertTrue(logical.assembly().isEmpty());
+
+        CompilationResult relational = pipeline.compile("bad-relational.java", "boolean value = true < false;");
+        assertFalse(relational.success());
+        assertEquals(CompilationStage.SEMANTIC_ANALYSIS, relational.failedStage().orElseThrow());
+        assertEquals(DiagnosticCode.TYP_TYPE_MISMATCH, relational.diagnostics().get(0).code());
+        assertTrue(relational.assembly().isEmpty());
+    }
 }

@@ -1,6 +1,6 @@
 # Compiler Architecture — RKCC JavaCompiler
 
-> **Status Notice:** The compiler integrates `Lexer` -> `Parser` (`TypeRegistry`) -> `AstSemanticAdapter` -> `SemanticAnalyzer` -> `X86AssemblyGenerator` (`x86_64-nasm-proposed`) through `CompilerPipeline` and `CompilerCli`. The supported numeric primitives are `byte`, `short`, `char`, `int`, `long`, `float`, and `double`. Boolean declarations, assignments, literals, semantic checks, and one-byte NASM lowering are also integrated; boolean operators and control flow are still pending. `String`, arrays, and classes/methods remain pending. Refer to [PROGRESS.md](PROGRESS.md) and [COMPILER_PIPELINE.md](COMPILER_PIPELINE.md) for current details.
+> **Status Notice:** The compiler integrates `Lexer` -> `Parser` (`TypeRegistry`) -> `AstSemanticAdapter` -> `SemanticAnalyzer` -> `X86AssemblyGenerator` (`x86_64-nasm-proposed`) through `CompilerPipeline` and `CompilerCli`. The supported numeric primitives are `byte`, `short`, `char`, `int`, `long`, `float`, and `double`. Boolean declarations, assignments, literals, logical operators, numeric/boolean equality comparisons, semantic checks, and one-byte NASM lowering are also integrated; control flow remains pending. `String`, arrays, and classes/methods remain pending. Refer to [PROGRESS.md](PROGRESS.md) and [COMPILER_PIPELINE.md](COMPILER_PIPELINE.md) for current details.
 
 ## 1. Overall Compiler Architecture
 
@@ -271,7 +271,7 @@ The architecture (`TypeDescriptor`, `TypeCategory`, `AbstractTypeParser`) is exp
 | Type Group | Planned Types | Initial Milestone Focus | Current Status |
 | --- | --- | --- | --- |
 | **Integral Primitives** | `byte`, `short`, `int`, `long` | **Agreed initial subset** (integer subset first) | **Implemented & integrated** (`IntegerType`, `IntegralTypeParser`, `SemanticAnalyzer`, `X86AssemblyGenerator`) |
-| **Other Primitives** | `char`, `float`, `double`, `boolean` | Post-initial milestones | **`char`, `float`, `double` integrated; boolean declarations/literals/assignments integrated**; boolean operators pending |
+| **Other Primitives** | `char`, `float`, `double`, `boolean` | Post-initial milestones | **`char`, `float`, `double`, and boolean values/operators integrated** |
 | **Standard Library / Composite** | `String`, Arrays (`T[]`) | Post-primitive milestones | **Not yet implemented** (Ayush's `String` module pending) |
 | **Object-Oriented** | Reference types (classes/objects) | Long-term milestones | **Not yet implemented** |
 

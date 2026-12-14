@@ -221,6 +221,11 @@ public class InstructionGenerator {
     }
 
     private ExprResult emitUnary(SemanticNode node) {
+        if ("!".equals(node.operator())) {
+            ExprResult operand = generateExpression(node.child(0));
+            emitter.emit("xor", RegisterAllocator.reg32(operand.register()), "1");
+            return new ExprResult(operand.register(), IntegerType.INT);
+        }
         // Java allows -2147483648 and -9223372036854775808L only directly under unary minus.
         if ("-".equals(node.operator()) && node.child(0).kind() == SemanticNode.Kind.INTEGER_LITERAL) {
             String raw = node.child(0).literal();
@@ -272,6 +277,13 @@ public class InstructionGenerator {
     }
 
     private ExprResult emitBinary(SemanticNode node) {
+        String op = node.operator();
+        if ("&&".equals(op) || "||".equals(op)) {
+            return emitLogical(node, op);
+        }
+        if (isComparisonOperator(op)) {
+            return emitComparison(node, op);
+        }
         SemanticNode leftNode = node.child(0);
         SemanticNode rightNode = node.child(1);
         ExprResult left = generateExpression(leftNode);
@@ -304,7 +316,6 @@ public class InstructionGenerator {
             right = generateExpression(rightNode);
         }
 
-        String op = node.operator();
         if ("<<".equals(op) || ">>".equals(op) || ">>>".equals(op)) {
             if (left.type().isFloatingPoint() || right.type().isFloatingPoint()) {
                 freeResult(right);
@@ -360,6 +371,115 @@ public class InstructionGenerator {
         }
         registers.free(rightReg);
         return new ExprResult(leftReg, promoted);
+    }
+
+    private ExprResult emitLogical(SemanticNode node, String op) {
+        ExprResult left = generateExpression(node.child(0));
+        String resultReg = left.register();
+        String shortCircuitLabel = emitter.newLabel("logical_short");
+        String doneLabel = emitter.newLabel("logical_done");
+        emitter.emit("test", RegisterAllocator.reg32(resultReg), RegisterAllocator.reg32(resultReg));
+        emitter.emit("j" + ("&&".equals(op) ? "z" : "nz"), shortCircuitLabel);
+
+        ExprResult right = generateExpression(node.child(1));
+        emitter.emit("test", RegisterAllocator.reg32(right.register()), RegisterAllocator.reg32(right.register()));
+        emitter.emit("setne", RegisterAllocator.reg8(resultReg));
+        emitter.emit("movzx", RegisterAllocator.reg32(resultReg), RegisterAllocator.reg8(resultReg));
+        registers.free(right.register());
+        emitter.emit("jmp", doneLabel);
+
+        emitter.label(shortCircuitLabel);
+        emitter.emit("mov", RegisterAllocator.reg32(resultReg), "&&".equals(op) ? "0" : "1");
+        emitter.label(doneLabel);
+        return new ExprResult(resultReg, IntegerType.INT);
+    }
+
+    private ExprResult emitComparison(SemanticNode node, String op) {
+        ExprResult left = generateExpression(node.child(0));
+        ExprResult right = generateExpression(node.child(1));
+        NumericType promoted = NumericTypePromotion.binary(left.type(), right.type());
+        String resultReg;
+        if (promoted instanceof FloatingPointType fpType) {
+            left = convertValue(left, fpType);
+            right = convertValue(right, fpType);
+            resultReg = registers.allocate();
+            emitter.emit(fpType == FloatingPointType.FLOAT ? "ucomiss" : "ucomisd",
+                    left.register(), right.register());
+            xmmRegisters.free(right.register());
+            xmmRegisters.free(left.register());
+        } else {
+            left = convertValue(left, promoted);
+            right = convertValue(right, promoted);
+            resultReg = left.register();
+            emitter.emit("cmp", RegisterAllocator.forType(resultReg, (IntegerType) promoted),
+                    RegisterAllocator.forType(right.register(), (IntegerType) promoted));
+            registers.free(right.register());
+        }
+
+        String trueLabel = emitter.newLabel("compare_true");
+        String falseLabel = emitter.newLabel("compare_false");
+        String doneLabel = emitter.newLabel("compare_done");
+        emitComparisonBranches(op, promoted instanceof FloatingPointType, trueLabel, falseLabel);
+        emitter.emit("jmp", falseLabel);
+        emitter.label(trueLabel);
+        emitter.emit("mov", RegisterAllocator.reg32(resultReg), "1");
+        emitter.emit("jmp", doneLabel);
+        emitter.label(falseLabel);
+        emitter.emit("mov", RegisterAllocator.reg32(resultReg), "0");
+        emitter.label(doneLabel);
+        return new ExprResult(resultReg, IntegerType.INT);
+    }
+
+    private void emitComparisonBranches(
+            String op, boolean floatingPoint, String trueLabel, String falseLabel) {
+        if (floatingPoint) {
+            switch (op) {
+                case "==" -> {
+                    emitter.emit("jp", falseLabel);
+                    emitter.emit("je", trueLabel);
+                }
+                case "!=" -> {
+                    emitter.emit("jp", trueLabel);
+                    emitter.emit("jne", trueLabel);
+                }
+                case "<" -> {
+                    emitter.emit("jp", falseLabel);
+                    emitter.emit("jb", trueLabel);
+                }
+                case "<=" -> {
+                    emitter.emit("jp", falseLabel);
+                    emitter.emit("jbe", trueLabel);
+                }
+                case ">" -> emitter.emit("ja", trueLabel);
+                case ">=" -> {
+                    emitter.emit("jp", falseLabel);
+                    emitter.emit("jae", trueLabel);
+                }
+                default -> throw new AssemblyException(
+                        DiagnosticCode.GEN_UNSUPPORTED_OPERATION,
+                        "Unsupported comparison operator: " + op,
+                        null);
+            }
+            return;
+        }
+        String jump = switch (op) {
+            case "==" -> "je";
+            case "!=" -> "jne";
+            case "<" -> "jl";
+            case "<=" -> "jle";
+            case ">" -> "jg";
+            case ">=" -> "jge";
+            default -> throw new AssemblyException(
+                    DiagnosticCode.GEN_UNSUPPORTED_OPERATION,
+                    "Unsupported comparison operator: " + op,
+                    null);
+        };
+        emitter.emit(jump, trueLabel);
+    }
+
+    private static boolean isComparisonOperator(String op) {
+        return "==".equals(op) || "!=".equals(op) || "<".equals(op)
+                || "<=".equals(op) || ">".equals(op) || ">=".equals(op);
     }
 
     private ExprResult emitCast(SemanticNode node) {

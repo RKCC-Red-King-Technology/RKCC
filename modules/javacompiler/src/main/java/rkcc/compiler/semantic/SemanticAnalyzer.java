@@ -229,6 +229,9 @@ public final class SemanticAnalyzer {
         Eval operand = evaluate(node.child(0), state);
         if (operand.type() == null) return Eval.unknown();
         if (!(operand.type() instanceof NumericType operandType)) {
+            if ("!".equals(node.operator()) && operand.type() == BooleanType.BOOLEAN) {
+                return Eval.bool(operand.booleanConstant() == null ? null : !operand.booleanConstant());
+            }
             report(state, DiagnosticCode.TYP_TYPE_MISMATCH,
                     "Unary numeric operator '" + node.operator() + "' cannot be applied to "
                             + operand.type().typeName(), node);
@@ -268,6 +271,62 @@ public final class SemanticAnalyzer {
         Eval right = evaluate(node.child(1), state);
         if (left.type() == null || right.type() == null) return Eval.unknown();
         String op = node.operator();
+        if ("&&".equals(op) || "||".equals(op)) {
+            if (left.type() != BooleanType.BOOLEAN || right.type() != BooleanType.BOOLEAN) {
+                report(state, DiagnosticCode.TYP_TYPE_MISMATCH,
+                        "Logical operator '" + op + "' requires boolean operands, found "
+                                + left.type().typeName() + " and " + right.type().typeName(), node);
+                return Eval.unknown();
+            }
+            Boolean leftConstant = left.booleanConstant();
+            Boolean rightConstant = right.booleanConstant();
+            if ("&&".equals(op)) {
+                if (Boolean.FALSE.equals(leftConstant) || Boolean.FALSE.equals(rightConstant)) {
+                    return Eval.bool(false);
+                }
+                return Eval.bool(Boolean.TRUE.equals(leftConstant) && rightConstant != null
+                        ? rightConstant : null);
+            }
+            if (Boolean.TRUE.equals(leftConstant) || Boolean.TRUE.equals(rightConstant)) {
+                return Eval.bool(true);
+            }
+            return Eval.bool(Boolean.FALSE.equals(leftConstant) && rightConstant != null
+                    ? rightConstant : null);
+        }
+        if (isComparisonOperator(op)) {
+            if (left.type() == BooleanType.BOOLEAN || right.type() == BooleanType.BOOLEAN) {
+                if ((left.type() != BooleanType.BOOLEAN || right.type() != BooleanType.BOOLEAN)
+                        || (!"==".equals(op) && !"!=".equals(op))) {
+                    report(state, DiagnosticCode.TYP_TYPE_MISMATCH,
+                            "Comparison operator '" + op + "' cannot be applied to "
+                                    + left.type().typeName() + " and " + right.type().typeName(), node);
+                    return Eval.unknown();
+                }
+                Boolean leftConstant = left.booleanConstant();
+                Boolean rightConstant = right.booleanConstant();
+                if (leftConstant == null || rightConstant == null) return Eval.bool(null);
+                boolean equal = leftConstant.equals(rightConstant);
+                return Eval.bool("==".equals(op) == equal);
+            }
+            if (!(left.type() instanceof NumericType leftType)
+                    || !(right.type() instanceof NumericType rightType)) {
+                report(state, DiagnosticCode.TYP_TYPE_MISMATCH,
+                        "Comparison operator '" + op + "' requires numeric operands, found "
+                                + left.type().typeName() + " and " + right.type().typeName(), node);
+                return Eval.unknown();
+            }
+            NumericType promoted = checker.binaryResultType(op, leftType, rightType);
+            if (!left.hasNumericConstant() || !right.hasNumericConstant()) return Eval.bool(null);
+            boolean result;
+            if (promoted == FloatingPointType.FLOAT) {
+                result = compare(op, left.asFloat(), right.asFloat());
+            } else if (promoted == FloatingPointType.DOUBLE) {
+                result = compare(op, left.asDouble(), right.asDouble());
+            } else {
+                result = compare(op, left.constant().compareTo(right.constant()));
+            }
+            return Eval.bool(result);
+        }
         if (!checker.isBinaryOperator(op)) {
             report(state, DiagnosticCode.TYP_TYPE_MISMATCH,
                     "Unsupported binary operator '" + op + "'", node);
@@ -439,6 +498,47 @@ public final class SemanticAnalyzer {
         };
     }
 
+    private static boolean isComparisonOperator(String op) {
+        return "==".equals(op) || "!=".equals(op) || "<".equals(op)
+                || "<=".equals(op) || ">".equals(op) || ">=".equals(op);
+    }
+
+    private static boolean compare(String op, float left, float right) {
+        return switch (op) {
+            case "==" -> left == right;
+            case "!=" -> left != right;
+            case "<" -> left < right;
+            case "<=" -> left <= right;
+            case ">" -> left > right;
+            case ">=" -> left >= right;
+            default -> throw new IllegalStateException("Unexpected comparison operator " + op);
+        };
+    }
+
+    private static boolean compare(String op, double left, double right) {
+        return switch (op) {
+            case "==" -> left == right;
+            case "!=" -> left != right;
+            case "<" -> left < right;
+            case "<=" -> left <= right;
+            case ">" -> left > right;
+            case ">=" -> left >= right;
+            default -> throw new IllegalStateException("Unexpected comparison operator " + op);
+        };
+    }
+
+    private static boolean compare(String op, int comparison) {
+        return switch (op) {
+            case "==" -> comparison == 0;
+            case "!=" -> comparison != 0;
+            case "<" -> comparison < 0;
+            case "<=" -> comparison <= 0;
+            case ">" -> comparison > 0;
+            case ">=" -> comparison >= 0;
+            default -> throw new IllegalStateException("Unexpected comparison operator " + op);
+        };
+    }
+
     private void report(State state, DiagnosticCode code, String message, SemanticNode node) {
         state.diagnostics.reportError(code, message == null ? code.defaultDescription() : message, location(node));
     }
@@ -473,7 +573,7 @@ public final class SemanticAnalyzer {
             return new Eval(type, null, constant, null);
         }
 
-        static Eval bool(boolean constant) {
+        static Eval bool(Boolean constant) {
             return new Eval(BooleanType.BOOLEAN, null, null, constant);
         }
 

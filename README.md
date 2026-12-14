@@ -16,13 +16,13 @@ This is a project, for a Compiler Collection Framework and a Code Editor specifi
 
 - **Source Provenance:** Incrementally updated with full preserved Git history via `git subtree pull --prefix=modules/javacompiler` from [`Krishna2132/JavaCompiler`](https://github.com/Krishna2132/JavaCompiler) (Integration PR `#4` -> Floating-Point PR `#5`, verified `main` commit `abf2487`).
 - **Compiler Architecture:** `Java Source -> Lexer -> ListTokenStream -> Parser (TypeRegistry / IntegralTypeParser / FloatingPointTypeParser) -> AstSemanticAdapter -> SemanticAnalyzer (TypedAst) -> X86AssemblyGenerator -> Linux x86-64 NASM ELF64 (sys_write/ld for integer-only; SSE/SSE2 + libc/libm for float/double)`.
-- **Supported Language Subset:** `byte`, `short`, `char` (unsigned 16-bit), `int`, `long`, IEEE 754 `float` (binary32), `double` (binary64), and boolean declarations/literals/assignments. Includes numeric unary/binary operations, explicit numeric casts, floating literals, integral bitwise/shifts, numeric semantics, and runtime division-by-zero handling. Boolean logical/comparison operators and control flow are still pending.
+- **Supported Language Subset:** `byte`, `short`, `char` (unsigned 16-bit), `int`, `long`, IEEE 754 `float` (binary32), `double` (binary64), and boolean declarations/literals/assignments, logical `!`, `&&`, `||`, numeric relational/equality comparisons, and boolean equality. Includes numeric unary/binary operations, explicit numeric casts, floating literals, integral bitwise/shifts, numeric semantics, and runtime division-by-zero handling. Control flow remains pending.
 - **Team Contributions:**
   - **Krishna:** Compiler core contracts (`AbstractTypeParser`, `TypeRegistry`), lexer (including hex floats), token stream, diagnostics, `NumericType`/`FloatingPointType` system, `FloatingPointTypeParser`, explicit casts, SSE/SSE2 backend (`XmmRegisterAllocator`, `FloatingPointInstructionGenerator`), `CompilerPipeline`, `CompilerStageJsonExporter`, `CompilerCli`, native toolchain/execution framework, and differential/randomized test harnesses.
   - **Jatin:** Parser and concrete AST nodes (`rkcc.compiler.parser`, `rkcc.compiler.ast`).
   - **Janesh:** Integer type system (`IntegerType`, promotions, range validation) and `SemanticAnalyzer` / `SymbolTable` (`rkcc.compiler.types`, `rkcc.compiler.semantic`).
   - **Riya:** Linux x86-64 NASM assembly generator (`rkcc.compiler.codegen`).
-  - **Pending Integrations:** Ayush's `String` type module remains pending; boolean pipeline foundation is integrated, with logical and comparison operators still to come.
+  - **Pending Integrations:** Ayush's `String` type module remains pending; boolean values, logical operations, and comparisons are integrated through the compiler pipeline.
 
 ### Build, Test & CLI Instructions
 
@@ -44,4 +44,4 @@ java -cp modules/javacompiler/target/classes rkcc.compiler.integration.CompilerC
 ### Current Limitations & Future Roadmap
 
 - Native Linux ELF64 assembly/linking/execution requires `nasm`, GNU `ld` (`binutils`), and `gcc` (`libm` for floating-point `fmod`/`fmodf`/`printf`); on Windows hosts without WSL/NASM/GCC, the 11 native execution tests skip cleanly via `NativeTestPreconditions`.
-- Unsupported features: `String`, boolean logical/comparison operators, arrays, control flow (`if`/`while`/`for`), methods, classes, MLIR/LLVM backends, and direct Neovim/RKCC Studio UI wiring (planned future milestones).
+- Unsupported features: `String`, arrays, control flow (`if`/`while`/`for`), methods, classes, MLIR/LLVM backends, and direct Neovim/RKCC Studio UI wiring (planned future milestones).
