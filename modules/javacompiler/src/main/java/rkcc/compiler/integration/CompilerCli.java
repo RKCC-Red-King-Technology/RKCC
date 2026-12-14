@@ -15,6 +15,7 @@ import rkcc.compiler.codegen.X86AssemblyGenerator;
 import rkcc.compiler.diagnostics.Diagnostic;
 import rkcc.compiler.diagnostics.DiagnosticFormatter;
 import rkcc.compiler.lexer.Token;
+import rkcc.compiler.semantic.OptimizationLevel;
 import rkcc.compiler.semantic.SemanticAnalysisResult;
 import rkcc.compiler.semantic.Symbol;
 import rkcc.compiler.types.FloatingPointType;
@@ -123,7 +124,8 @@ public final class CompilerCli {
                 sourceName,
                 sourceCode,
                 true,
-                X86AssemblyGenerator.TARGET_NAME);
+                X86AssemblyGenerator.TARGET_NAME,
+                options.optimizationLevel);
         CompilationResult result = pipeline.compile(request);
 
         if (options.json) {
@@ -312,6 +314,8 @@ public final class CompilerCli {
         stream.println("  --semantic            Print semantic symbol table and types");
         stream.println("  --json                Output structured JSON stage snapshot");
         stream.println("  --target              Print x86 backend target details");
+        stream.println("  -O0                   Disable optimizations (default)");
+        stream.println("  -O1, --optimize       Enable IR folding, immediate lowering, and peephole optimizations");
         stream.println("  --run                 Assemble, link, and run native ELF64 binary (opt-in)");
         stream.println("  --verbose, -v         Print verbose compilation summary");
         stream.println("  --help, -h            Show this help message");
@@ -332,6 +336,8 @@ public final class CompilerCli {
                 case "--json" -> opts.json = true;
                 case "--verbose", "-v" -> opts.verbose = true;
                 case "--target" -> opts.targetInfo = true;
+                case "-O0" -> opts.optimizationLevel = OptimizationLevel.NONE;
+                case "-O1", "--optimize" -> opts.optimizationLevel = OptimizationLevel.STANDARD;
                 case "--run" -> opts.runNative = true;
                 case "--input", "-i" -> opts.inputFile = requireValue(args, ++i, arg);
                 case "--output", "-o" -> opts.outputFile = requireValue(args, ++i, arg);
@@ -358,6 +364,7 @@ public final class CompilerCli {
         private boolean json;
         private boolean verbose;
         private boolean targetInfo;
+        private OptimizationLevel optimizationLevel = OptimizationLevel.NONE;
         private boolean runNative;
         private boolean help;
     }

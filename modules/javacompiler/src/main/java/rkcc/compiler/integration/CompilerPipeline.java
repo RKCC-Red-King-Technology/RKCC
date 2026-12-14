@@ -19,9 +19,11 @@ import rkcc.compiler.lexer.Token;
 import rkcc.compiler.parser.FloatingPointTypeParser;
 import rkcc.compiler.parser.IntegralTypeParser;
 import rkcc.compiler.parser.Parser;
+import rkcc.compiler.semantic.OptimizationLevel;
 import rkcc.compiler.semantic.SemanticAnalysisResult;
 import rkcc.compiler.semantic.SemanticAnalyzer;
 import rkcc.compiler.semantic.SemanticAstAdapter;
+import rkcc.compiler.semantic.SemanticAstOptimizer;
 import rkcc.compiler.semantic.SemanticNode;
 
 /**
@@ -43,6 +45,7 @@ public final class CompilerPipeline {
     private final Parser parser;
     private final SemanticAstAdapter semanticAdapter;
     private final SemanticAnalyzer semanticAnalyzer;
+    private final SemanticAstOptimizer astOptimizer;
     private final X86AssemblyGenerator assemblyGenerator;
     private final AstFormatter astFormatter;
 
@@ -100,6 +103,7 @@ public final class CompilerPipeline {
         this.parser = Objects.requireNonNull(parser, "parser must not be null");
         this.semanticAdapter = Objects.requireNonNull(semanticAdapter, "semanticAdapter must not be null");
         this.semanticAnalyzer = Objects.requireNonNull(semanticAnalyzer, "semanticAnalyzer must not be null");
+        this.astOptimizer = new SemanticAstOptimizer();
         this.assemblyGenerator = Objects.requireNonNull(assemblyGenerator, "assemblyGenerator must not be null");
         this.astFormatter = new AstFormatter();
     }
@@ -233,9 +237,25 @@ public final class CompilerPipeline {
                     diagnostics);
         }
 
-        // Stage 4: x86 assembly generation
+        // Stage 4: Optional IR optimization + x86 assembly generation
         try {
-            String assembly = assemblyGenerator.generate(semanticNode, semanticResult);
+            OptimizationLevel optLevel = request.optimizationLevel();
+            String assembly;
+            if (optLevel.isEnabled()) {
+                SemanticAstOptimizer.OptimizedProgram optimized =
+                        astOptimizer.optimize(semanticNode, semanticResult.typedAst());
+                SemanticAnalysisResult optimizedAnalysis = new SemanticAnalysisResult(
+                        optimized.typedAst(),
+                        semanticResult.visibleSymbols(),
+                        semanticResult.diagnostics());
+                assembly = assemblyGenerator.generate(
+                        optimized.program(),
+                        optimizedAnalysis,
+                        X86AssemblyGenerator.OutputMode.DEFAULT,
+                        optLevel);
+            } else {
+                assembly = assemblyGenerator.generate(semanticNode, semanticResult);
+            }
             return new CompilationResult(
                     true,
                     request.sourceName(),

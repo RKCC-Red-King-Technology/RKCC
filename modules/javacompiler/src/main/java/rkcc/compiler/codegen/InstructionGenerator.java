@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Optional;
 import rkcc.compiler.diagnostics.DiagnosticCode;
 import rkcc.compiler.diagnostics.SourceLocation;
+import rkcc.compiler.semantic.OptimizationLevel;
 import rkcc.compiler.semantic.SemanticNode;
 import rkcc.compiler.semantic.TypedAst;
 import rkcc.compiler.types.FloatingPointLiteralParser;
@@ -30,13 +31,14 @@ public class InstructionGenerator {
     private final ArithmeticInstructionGenerator arithmetic;
     private final BitwiseInstructionGenerator bitwise;
     private final FloatingPointInstructionGenerator floating;
+    private final OptimizationLevel optimizationLevel;
 
     public InstructionGenerator(
             AssemblyEmitter emitter,
             RegisterAllocator registers,
             MemoryAllocator memory,
             TypedAst typedAst) {
-        this(emitter, registers, new XmmRegisterAllocator(), memory, typedAst);
+        this(emitter, registers, new XmmRegisterAllocator(), memory, typedAst, OptimizationLevel.NONE);
     }
 
     public InstructionGenerator(
@@ -45,11 +47,22 @@ public class InstructionGenerator {
             XmmRegisterAllocator xmmRegisters,
             MemoryAllocator memory,
             TypedAst typedAst) {
+        this(emitter, registers, xmmRegisters, memory, typedAst, OptimizationLevel.NONE);
+    }
+
+    public InstructionGenerator(
+            AssemblyEmitter emitter,
+            RegisterAllocator registers,
+            XmmRegisterAllocator xmmRegisters,
+            MemoryAllocator memory,
+            TypedAst typedAst,
+            OptimizationLevel optimizationLevel) {
         this.emitter = emitter;
         this.registers = registers;
         this.xmmRegisters = xmmRegisters;
         this.memory = memory;
         this.typedAst = typedAst;
+        this.optimizationLevel = optimizationLevel == null ? OptimizationLevel.NONE : optimizationLevel;
         this.arithmetic = new ArithmeticInstructionGenerator(emitter);
         this.bitwise = new BitwiseInstructionGenerator(emitter);
         this.floating = new FloatingPointInstructionGenerator(emitter, memory);
@@ -247,6 +260,15 @@ public class InstructionGenerator {
     private ExprResult emitBinary(SemanticNode node) {
         SemanticNode leftNode = node.child(0);
         SemanticNode rightNode = node.child(1);
+        String op = node.operator();
+
+        if (optimizationLevel.isEnabled()) {
+            ExprResult optimized = tryEmitBinaryWithConstantRhs(op, leftNode, rightNode, node);
+            if (optimized != null) {
+                return optimized;
+            }
+        }
+
         ExprResult left = generateExpression(leftNode);
         ExprResult right;
 
@@ -277,7 +299,6 @@ public class InstructionGenerator {
             right = generateExpression(rightNode);
         }
 
-        String op = node.operator();
         if ("<<".equals(op) || ">>".equals(op) || ">>>".equals(op)) {
             if (left.type().isFloatingPoint() || right.type().isFloatingPoint()) {
                 freeResult(right);
@@ -349,12 +370,14 @@ public class InstructionGenerator {
             String reg = source.register();
             switch (toInt) {
                 case LONG -> {
-                    if (fromInt != IntegerType.LONG) {
+                    if (fromInt == IntegerType.CHAR && optimizationLevel.isEnabled()) {
+                        // char is unsigned 16-bit loaded via movzx reg32, so upper 48 bits are already zero.
+                    } else if (fromInt != IntegerType.LONG) {
                         emitter.emit("movsxd", RegisterAllocator.reg64(reg), RegisterAllocator.reg32(reg));
                     }
                 }
                 case INT -> {
-                    if (fromInt == IntegerType.LONG) {
+                    if (fromInt == IntegerType.LONG && !optimizationLevel.isEnabled()) {
                         emitter.emit("mov", RegisterAllocator.reg32(reg), RegisterAllocator.reg32(reg));
                     }
                 }
@@ -413,6 +436,154 @@ public class InstructionGenerator {
             case CAST_EXPRESSION, VARIABLE_DECLARATION -> requireNumericType(node.typeName(), node);
             default -> throw new AssemblyException("Cannot resolve type for node: " + node.kind());
         };
+    }
+
+    private ExprResult tryEmitBinaryWithConstantRhs(
+            String op, SemanticNode leftNode, SemanticNode rightNode, SemanticNode binaryNode) {
+        Optional<BigInteger> rightConstOpt = tryExtractIntegralConstant(rightNode);
+        if (rightConstOpt.isEmpty()) {
+            return null;
+        }
+        NumericType leftType = resolveType(leftNode);
+        NumericType rightType = resolveType(rightNode);
+        if (!leftType.isIntegral() || !rightType.isIntegral()) {
+            return null;
+        }
+        BigInteger rightConst = rightConstOpt.get();
+
+        if ("<<".equals(op) || ">>".equals(op) || ">>>".equals(op)) {
+            ExprResult left = generateExpression(leftNode);
+            IntegerType shiftType = IntegerPromotion.shift((IntegerType) left.type());
+            left = convertValue(left, shiftType);
+            boolean isLong = shiftType == IntegerType.LONG;
+            int dist = rightConst.intValue() & (isLong ? 63 : 31);
+            if (dist != 0) {
+                String mnemonic = switch (op) {
+                    case "<<" -> "shl";
+                    case ">>" -> "sar";
+                    case ">>>" -> "shr";
+                    default -> throw new IllegalStateException("Unexpected shift: " + op);
+                };
+                String targetReg = isLong
+                        ? RegisterAllocator.reg64(left.register())
+                        : RegisterAllocator.reg32(left.register());
+                emitter.emit(mnemonic, targetReg, Integer.toString(dist));
+            }
+            return left;
+        }
+
+        NumericType promoted = NumericTypePromotion.binary(leftType, rightType);
+        boolean isLong = promoted == IntegerType.LONG;
+        long immVal = isLong ? rightConst.longValue() : rightConst.intValue();
+
+        if ("/".equals(op) || "%".equals(op)) {
+            if (immVal == 0) {
+                return null;
+            }
+            ExprResult left = generateExpression(leftNode);
+            left = convertValue(left, promoted);
+            boolean isRem = "%".equals(op);
+            if (immVal == 1) {
+                if (isRem) {
+                    emitter.emit("xor", RegisterAllocator.reg32(left.register()),
+                            RegisterAllocator.reg32(left.register()));
+                }
+                return left;
+            }
+            if (immVal == -1) {
+                if (isRem) {
+                    emitter.emit("xor", RegisterAllocator.reg32(left.register()),
+                            RegisterAllocator.reg32(left.register()));
+                } else {
+                    String regOp = isLong
+                            ? RegisterAllocator.reg64(left.register())
+                            : RegisterAllocator.reg32(left.register());
+                    emitter.emit("neg", regOp);
+                }
+                return left;
+            }
+            if (isLong) {
+                emitter.emit("mov", "rcx", "0x" + Long.toHexString(immVal));
+                emitter.emit("mov", "rax", RegisterAllocator.reg64(left.register()));
+                emitter.emit("cqo");
+                emitter.emit("idiv", "rcx");
+                emitter.emit("mov", RegisterAllocator.reg64(left.register()), isRem ? "rdx" : "rax");
+            } else {
+                emitter.emit("mov", "ecx", Long.toString(immVal));
+                emitter.emit("mov", "eax", RegisterAllocator.reg32(left.register()));
+                emitter.emit("cdq");
+                emitter.emit("idiv", "ecx");
+                emitter.emit("mov", RegisterAllocator.reg32(left.register()), isRem ? "edx" : "eax");
+            }
+            return left;
+        }
+
+        if (immVal < Integer.MIN_VALUE || immVal > Integer.MAX_VALUE) {
+            return null;
+        }
+        ExprResult left = generateExpression(leftNode);
+        left = convertValue(left, promoted);
+        String leftOp = isLong ? RegisterAllocator.reg64(left.register()) : RegisterAllocator.reg32(left.register());
+        String immStr = Long.toString(immVal);
+
+        switch (op) {
+            case "+" -> {
+                if (immVal != 0) emitter.emit("add", leftOp, immStr);
+            }
+            case "-" -> {
+                if (immVal != 0) emitter.emit("sub", leftOp, immStr);
+            }
+            case "*" -> {
+                if (immVal == 0) {
+                    emitter.emit("xor", RegisterAllocator.reg32(left.register()),
+                            RegisterAllocator.reg32(left.register()));
+                } else if (immVal == -1) {
+                    emitter.emit("neg", leftOp);
+                } else if (immVal != 1) {
+                    emitter.emit("imul", leftOp + ", " + leftOp, immStr);
+                }
+            }
+            case "&" -> {
+                if (immVal == 0) {
+                    emitter.emit("xor", RegisterAllocator.reg32(left.register()),
+                            RegisterAllocator.reg32(left.register()));
+                } else if (immVal != -1) {
+                    emitter.emit("and", leftOp, immStr);
+                }
+            }
+            case "|" -> {
+                if (immVal == -1) {
+                    emitter.emit("mov", leftOp, "-1");
+                } else if (immVal != 0) {
+                    emitter.emit("or", leftOp, immStr);
+                }
+            }
+            case "^" -> {
+                if (immVal != 0) emitter.emit("xor", leftOp, immStr);
+            }
+            default -> {
+                freeResult(left);
+                throw new AssemblyException(
+                        DiagnosticCode.GEN_UNSUPPORTED_OPERATION,
+                        "Unsupported binary operator: " + op,
+                        locationOf(binaryNode));
+            }
+        }
+        return left;
+    }
+
+    private Optional<BigInteger> tryExtractIntegralConstant(SemanticNode node) {
+        Optional<BigInteger> fromTyped = constantFromTypedAst(node);
+        if (fromTyped.isPresent()) {
+            return fromTyped;
+        }
+        if (node.kind() == SemanticNode.Kind.INTEGER_LITERAL) {
+            return Optional.of(rangeValidator.parseJavaIntegerLiteral(node.literal()).value());
+        }
+        if (node.kind() == SemanticNode.Kind.CHARACTER_LITERAL) {
+            return Optional.of(BigInteger.valueOf(rangeValidator.parseJavaCharacterLiteral(node.literal())));
+        }
+        return Optional.empty();
     }
 
     private Optional<BigInteger> constantFromTypedAst(SemanticNode node) {

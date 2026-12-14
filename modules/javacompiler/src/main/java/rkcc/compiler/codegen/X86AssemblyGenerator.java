@@ -8,6 +8,7 @@ import rkcc.compiler.ast.AstNode;
 import rkcc.compiler.core.AssemblyBackend;
 import rkcc.compiler.core.AssemblyGenerationContext;
 import rkcc.compiler.diagnostics.DiagnosticCode;
+import rkcc.compiler.semantic.OptimizationLevel;
 import rkcc.compiler.semantic.SemanticAnalysisResult;
 import rkcc.compiler.semantic.SemanticNode;
 import rkcc.compiler.semantic.TypedAst;
@@ -77,6 +78,14 @@ public class X86AssemblyGenerator implements AssemblyBackend {
     }
 
     public String generate(SemanticNode program, SemanticAnalysisResult analysis, OutputMode outputMode) {
+        return generate(program, analysis, outputMode, OptimizationLevel.NONE);
+    }
+
+    public String generate(
+            SemanticNode program,
+            SemanticAnalysisResult analysis,
+            OutputMode outputMode,
+            OptimizationLevel optimizationLevel) {
         if (program == null) {
             throw new AssemblyException("Program AST must not be null");
         }
@@ -84,6 +93,7 @@ public class X86AssemblyGenerator implements AssemblyBackend {
             throw new AssemblyException("Cannot generate assembly when semantic analysis failed");
         }
         OutputMode mode = outputMode == null ? OutputMode.DEFAULT : outputMode;
+        OptimizationLevel optLevel = optimizationLevel == null ? OptimizationLevel.NONE : optimizationLevel;
 
         TypedAst typedAst = analysis == null ? null : analysis.typedAst();
         AssemblyEmitter body = new AssemblyEmitter();
@@ -92,8 +102,11 @@ public class X86AssemblyGenerator implements AssemblyBackend {
         XmmRegisterAllocator xmmRegisters = new XmmRegisterAllocator();
 
         InstructionGenerator generator =
-                new InstructionGenerator(body, registers, xmmRegisters, memory, typedAst);
+                new InstructionGenerator(body, registers, xmmRegisters, memory, typedAst, optLevel);
         generator.generateStatement(program);
+        if (optLevel.isEnabled()) {
+            body = new PeepholeOptimizer().optimize(body);
+        }
 
         boolean useLibcRuntime = memory.hasFloatingPoint() || mode == OutputMode.RAW_BITS;
         AssemblyEmitter out = new AssemblyEmitter();
