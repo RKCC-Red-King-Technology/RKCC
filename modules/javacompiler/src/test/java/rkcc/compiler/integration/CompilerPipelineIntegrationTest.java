@@ -324,4 +324,71 @@ class CompilerPipelineIntegrationTest {
         assertEquals(DiagnosticCode.TYP_TYPE_MISMATCH, relational.diagnostics().get(0).code());
         assertTrue(relational.assembly().isEmpty());
     }
+
+    @Test
+    void compilesIfElseWithScopedBlocksAndDefiniteAssignmentMerge() {
+        String source = """
+                int selected;
+                boolean condition = 2 < 3;
+                if (condition) {
+                    selected = 10;
+                } else {
+                    selected = 20;
+                }
+                int result = selected;
+                """;
+
+        CompilationResult result = pipeline.compile("if-else.java", source);
+
+        assertTrue(result.success(), result.formatDiagnostics(source));
+        assertTrue(result.formattedAst().orElseThrow().contains("IfStatement"));
+        assertTrue(result.formattedAst().orElseThrow().contains("Block"));
+        assertTrue(result.semanticResult().orElseThrow().visibleSymbols().containsKey("result"));
+        String json = jsonExporter.toJson(result);
+        assertTrue(json.contains("\"nodeKind\": \"IfStatement\""));
+        assertTrue(json.contains("\"thenBranch\":"));
+        assertTrue(json.contains("\"elseBranch\":"));
+        String assembly = result.assembly().orElseThrow();
+        assertTrue(assembly.contains("jz .L_if_else"));
+        assertTrue(assembly.contains("jmp .L_if_end"));
+        assertTrue(assembly.contains("v_selected: resd 1"));
+    }
+
+    @Test
+    void validatesIfConditionsAndBranchDefiniteAssignment() {
+        CompilationResult branchAssigned = pipeline.compile(
+                "branch-assigned.java",
+                "int value; boolean condition = true; "
+                        + "if (condition) { value = 1; } else { value = 2; } int copy = value;");
+        assertTrue(branchAssigned.success(), branchAssigned.formatDiagnostics(""));
+
+        CompilationResult constantBranch = pipeline.compile(
+                "constant-branch.java", "int value; if (true) { value = 1; } int copy = value;");
+        assertTrue(constantBranch.success(), constantBranch.formatDiagnostics(""));
+
+        CompilationResult maybeUnassigned = pipeline.compile(
+                "maybe-unassigned.java",
+                "boolean condition = true; int value; "
+                        + "if (condition) { value = 1; } int copy = value;");
+        assertFalse(maybeUnassigned.success());
+        assertEquals(DiagnosticCode.SEM_UNINITIALIZED_VARIABLE,
+                maybeUnassigned.diagnostics().get(0).code());
+
+        CompilationResult badCondition = pipeline.compile("bad-condition.java", "if (1) { int value = 1; }");
+        assertFalse(badCondition.success());
+        assertEquals(DiagnosticCode.TYP_TYPE_MISMATCH, badCondition.diagnostics().get(0).code());
+    }
+
+    @Test
+    void rejectsBlockLocalEscapingItsScopeAndDeclarationWithoutBranchBlock() {
+        CompilationResult escaped = pipeline.compile(
+                "escaped.java", "if (true) { int scoped = 1; } int copy = scoped;");
+        assertFalse(escaped.success());
+        assertEquals(DiagnosticCode.SEM_UNDEFINED_VARIABLE, escaped.diagnostics().get(0).code());
+
+        CompilationResult nakedDeclaration = pipeline.compile(
+                "naked-declaration.java", "if (true) int scoped = 1;");
+        assertFalse(nakedDeclaration.success());
+        assertEquals(CompilationStage.SYNTAX_ANALYSIS, nakedDeclaration.failedStage().orElseThrow());
+    }
 }

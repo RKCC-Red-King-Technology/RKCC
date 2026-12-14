@@ -65,8 +65,99 @@ public final class SemanticAnalyzer {
             }
             case VARIABLE_DECLARATION -> declare(node, state);
             case ASSIGNMENT -> assign(node, state);
+            case IF_STATEMENT -> visitIfStatement(node, state);
             case EXPRESSION_STATEMENT -> evaluate(node.child(0), state);
             default -> evaluate(node, state);
+        }
+    }
+
+    private void visitIfStatement(SemanticNode node, State state) {
+        Eval condition = evaluate(node.child(0), state);
+        if (condition.type() != null && condition.type() != BooleanType.BOOLEAN) {
+            report(state, DiagnosticCode.TYP_TYPE_MISMATCH,
+                    "If condition must be boolean, found " + condition.type().typeName(), node.child(0));
+        }
+
+        Set<Symbol> assignedBefore = identitySet(state.assigned);
+        IdentityHashMap<Symbol, Double> floatingBefore =
+                new IdentityHashMap<>(state.finalFloatingSymbols);
+        IdentityHashMap<Symbol, Boolean> booleanBefore =
+                new IdentityHashMap<>(state.finalBooleanSymbols);
+
+        visitStatement(node.child(1), state);
+        Set<Symbol> assignedThen = identitySet(state.assigned);
+        IdentityHashMap<Symbol, Double> floatingThen =
+                new IdentityHashMap<>(state.finalFloatingSymbols);
+        IdentityHashMap<Symbol, Boolean> booleanThen =
+                new IdentityHashMap<>(state.finalBooleanSymbols);
+
+        state.assigned.clear();
+        state.assigned.addAll(assignedBefore);
+        state.finalFloatingSymbols.clear();
+        state.finalFloatingSymbols.putAll(floatingBefore);
+        state.finalBooleanSymbols.clear();
+        state.finalBooleanSymbols.putAll(booleanBefore);
+
+        if (node.children().size() == 3) {
+            visitStatement(node.child(2), state);
+        }
+        Set<Symbol> assignedElse = identitySet(state.assigned);
+        IdentityHashMap<Symbol, Double> floatingElse =
+                new IdentityHashMap<>(state.finalFloatingSymbols);
+        IdentityHashMap<Symbol, Boolean> booleanElse =
+                new IdentityHashMap<>(state.finalBooleanSymbols);
+
+        Boolean knownCondition = condition.type() == BooleanType.BOOLEAN
+                ? condition.booleanConstant()
+                : null;
+        state.assigned.clear();
+        if (Boolean.TRUE.equals(knownCondition)) {
+            state.assigned.addAll(assignedThen);
+        } else if (Boolean.FALSE.equals(knownCondition)) {
+            state.assigned.addAll(assignedElse);
+        } else {
+            assignedThen.retainAll(assignedElse);
+            state.assigned.addAll(assignedThen);
+        }
+        mergeBranchConstants(
+                state.finalFloatingSymbols, floatingBefore, floatingThen, floatingElse, knownCondition);
+        mergeBranchConstants(
+                state.finalBooleanSymbols, booleanBefore, booleanThen, booleanElse, knownCondition);
+    }
+
+    private static Set<Symbol> identitySet(Set<Symbol> source) {
+        Set<Symbol> copy = Collections.newSetFromMap(new IdentityHashMap<>());
+        copy.addAll(source);
+        return copy;
+    }
+
+    private static <T> void mergeBranchConstants(
+            IdentityHashMap<Symbol, T> destination,
+            IdentityHashMap<Symbol, T> before,
+            IdentityHashMap<Symbol, T> thenBranch,
+            IdentityHashMap<Symbol, T> elseBranch,
+            Boolean knownCondition) {
+        destination.clear();
+        if (Boolean.TRUE.equals(knownCondition)) {
+            destination.putAll(thenBranch);
+        } else if (Boolean.FALSE.equals(knownCondition)) {
+            destination.putAll(elseBranch);
+        } else {
+            destination.putAll(before);
+            for (Map.Entry<Symbol, T> entry : thenBranch.entrySet()) {
+                if (elseBranch.containsKey(entry.getKey())
+                        && java.util.Objects.equals(entry.getValue(), elseBranch.get(entry.getKey()))) {
+                    destination.put(entry.getKey(), entry.getValue());
+                } else {
+                    destination.remove(entry.getKey());
+                }
+            }
+            for (Symbol symbol : before.keySet()) {
+                if (!thenBranch.containsKey(symbol) || !elseBranch.containsKey(symbol)
+                        || !java.util.Objects.equals(thenBranch.get(symbol), elseBranch.get(symbol))) {
+                    destination.remove(symbol);
+                }
+            }
         }
     }
 

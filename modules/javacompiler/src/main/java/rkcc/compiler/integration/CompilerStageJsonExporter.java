@@ -8,11 +8,13 @@ import rkcc.compiler.ast.AssignmentNode;
 import rkcc.compiler.ast.AstNode;
 import rkcc.compiler.ast.BinaryExpressionNode;
 import rkcc.compiler.ast.BooleanLiteralNode;
+import rkcc.compiler.ast.BlockStatementNode;
 import rkcc.compiler.ast.CastExpressionNode;
 import rkcc.compiler.ast.CharacterLiteralNode;
 import rkcc.compiler.ast.CompilationUnit;
 import rkcc.compiler.ast.FloatingPointLiteralNode;
 import rkcc.compiler.ast.IntegerLiteralNode;
+import rkcc.compiler.ast.IfStatementNode;
 import rkcc.compiler.ast.Statement;
 import rkcc.compiler.ast.UnaryExpressionNode;
 import rkcc.compiler.ast.VariableDeclarationNode;
@@ -169,6 +171,31 @@ public final class CompilerStageJsonExporter {
             appendStringField(out, depth + 1, "target", assign.variableName(), false);
             indent(out, depth + 1).append("\"value\": ");
             appendAstNode(out, assign.value(), typedAst, depth + 1);
+            out.append('\n');
+        } else if (node instanceof BlockStatementNode block) {
+            indent(out, depth + 1).append("\"statements\": [\n");
+            for (int i = 0; i < block.statements().size(); i++) {
+                indent(out, depth + 2);
+                appendAstNode(out, block.statements().get(i), typedAst, depth + 2);
+                if (i + 1 < block.statements().size()) {
+                    out.append(',');
+                }
+                out.append('\n');
+            }
+            indent(out, depth + 1).append("]\n");
+        } else if (node instanceof IfStatementNode conditional) {
+            indent(out, depth + 1).append("\"condition\": ");
+            appendAstNode(out, conditional.condition(), typedAst, depth + 1);
+            out.append(",\n");
+            indent(out, depth + 1).append("\"thenBranch\": ");
+            appendAstNode(out, conditional.thenBranch(), typedAst, depth + 1);
+            out.append(",\n");
+            indent(out, depth + 1).append("\"elseBranch\": ");
+            if (conditional.elseBranch().isPresent()) {
+                appendAstNode(out, conditional.elseBranch().get(), typedAst, depth + 1);
+            } else {
+                out.append("null");
+            }
             out.append('\n');
         } else if (node instanceof BinaryExpressionNode bin) {
             appendStringField(out, depth + 1, "operator", bin.operator().lexeme(), false);

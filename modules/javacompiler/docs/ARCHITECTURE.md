@@ -1,6 +1,6 @@
 # Compiler Architecture — RKCC JavaCompiler
 
-> **Status Notice:** The compiler integrates `Lexer` -> `Parser` (`TypeRegistry`) -> `AstSemanticAdapter` -> `SemanticAnalyzer` -> `X86AssemblyGenerator` (`x86_64-nasm-proposed`) through `CompilerPipeline` and `CompilerCli`. The supported numeric primitives are `byte`, `short`, `char`, `int`, `long`, `float`, and `double`. Boolean declarations, assignments, literals, logical operators, numeric/boolean equality comparisons, semantic checks, and one-byte NASM lowering are also integrated; control flow remains pending. `String`, arrays, and classes/methods remain pending. Refer to [PROGRESS.md](PROGRESS.md) and [COMPILER_PIPELINE.md](COMPILER_PIPELINE.md) for current details.
+> **Status Notice:** The compiler integrates `Lexer` -> `Parser` (`TypeRegistry`) -> `AstSemanticAdapter` -> `SemanticAnalyzer` -> `X86AssemblyGenerator` (`x86_64-nasm-proposed`) through `CompilerPipeline` and `CompilerCli`. The supported numeric primitives are `byte`, `short`, `char`, `int`, `long`, `float`, and `double`. Boolean expressions and `if`/`else` blocks with semantic checks and NASM lowering are integrated. `while`/`for` loops, `String`, arrays, and classes/methods remain pending. Refer to [PROGRESS.md](PROGRESS.md) and [COMPILER_PIPELINE.md](COMPILER_PIPELINE.md) for current details.
 
 ## 1. Overall Compiler Architecture
 

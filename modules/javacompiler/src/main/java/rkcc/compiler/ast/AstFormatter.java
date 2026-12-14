@@ -41,6 +41,21 @@ public final class AstFormatter {
             appendLine(output, depth + 1, "Target: " + assignment.variableName());
             appendLine(output, depth + 1, "Value:");
             appendNode(assignment.value(), depth + 2, output);
+        } else if (node instanceof BlockStatementNode block) {
+            appendLine(output, depth, "Block");
+            for (Statement statement : block.statements()) {
+                appendNode(statement, depth + 1, output);
+            }
+        } else if (node instanceof IfStatementNode conditional) {
+            appendLine(output, depth, "IfStatement");
+            appendLine(output, depth + 1, "Condition:");
+            appendNode(conditional.condition(), depth + 2, output);
+            appendLine(output, depth + 1, "Then:");
+            appendNode(conditional.thenBranch(), depth + 2, output);
+            conditional.elseBranch().ifPresent(elseBranch -> {
+                appendLine(output, depth + 1, "Else:");
+                appendNode(elseBranch, depth + 2, output);
+            });
         } else if (node instanceof BinaryExpressionNode binary) {
             appendLine(output, depth, "BinaryExpression: " + binary.operator().lexeme());
             appendNode(binary.left(), depth + 1, output);

@@ -73,6 +73,7 @@ public class InstructionGenerator {
                     memory.exitScope();
                 }
             }
+            case IF_STATEMENT -> generateIfStatement(node);
             case VARIABLE_DECLARATION -> {
                 TypeDescriptor targetType = requireStorageType(node.typeName(), node);
                 memory.declare(node.name(), targetType);
@@ -101,6 +102,26 @@ public class InstructionGenerator {
         }
         registers.assertAllFree();
         xmmRegisters.assertAllFree();
+    }
+
+    private void generateIfStatement(SemanticNode node) {
+        ExprResult condition = generateExpression(node.child(0));
+        String conditionRegister = RegisterAllocator.reg32(condition.register());
+        emitter.emit("test", conditionRegister, conditionRegister);
+        registers.free(condition.register());
+
+        String elseLabel = emitter.newLabel("if_else");
+        String endLabel = emitter.newLabel("if_end");
+        emitter.emit("jz", elseLabel);
+        generateStatement(node.child(1));
+        if (node.children().size() == 3) {
+            emitter.emit("jmp", endLabel);
+            emitter.label(elseLabel);
+            generateStatement(node.child(2));
+        } else {
+            emitter.label(elseLabel);
+        }
+        emitter.label(endLabel);
     }
 
     private void store(String varName, TypeDescriptor targetType, ExprResult rhs) {

@@ -5,12 +5,14 @@ import rkcc.compiler.ast.AssignmentNode;
 import rkcc.compiler.ast.AstNode;
 import rkcc.compiler.ast.BinaryExpressionNode;
 import rkcc.compiler.ast.BooleanLiteralNode;
+import rkcc.compiler.ast.BlockStatementNode;
 import rkcc.compiler.ast.CastExpressionNode;
 import rkcc.compiler.ast.CharacterLiteralNode;
 import rkcc.compiler.ast.CompilationUnit;
 import rkcc.compiler.ast.Expression;
 import rkcc.compiler.ast.FloatingPointLiteralNode;
 import rkcc.compiler.ast.IntegerLiteralNode;
+import rkcc.compiler.ast.IfStatementNode;
 import rkcc.compiler.ast.Statement;
 import rkcc.compiler.ast.UnaryExpressionNode;
 import rkcc.compiler.ast.VariableDeclarationNode;
@@ -54,6 +56,20 @@ public final class AstSemanticAdapter implements SemanticAstAdapter {
     }
 
     private SemanticNode adaptStatement(Statement statement) {
+        if (statement instanceof BlockStatementNode block) {
+            List<SemanticNode> children = block.statements().stream()
+                    .map(this::adaptStatement)
+                    .toList();
+            return SemanticNode.block(block, children);
+        }
+        if (statement instanceof IfStatementNode conditional) {
+            SemanticNode condition = adaptExpression(conditional.condition());
+            SemanticNode thenBranch = adaptStatement(conditional.thenBranch());
+            SemanticNode elseBranch = conditional.elseBranch()
+                    .map(this::adaptStatement)
+                    .orElse(null);
+            return SemanticNode.ifStatement(conditional, condition, thenBranch, elseBranch);
+        }
         if (statement instanceof VariableDeclarationNode decl) {
             SemanticNode initializer = decl.initializer().map(this::adaptExpression).orElse(null);
             return SemanticNode.declaration(decl, decl.name(), decl.typeName(), false, initializer);

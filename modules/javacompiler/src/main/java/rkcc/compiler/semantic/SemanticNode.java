@@ -23,7 +23,7 @@ public record SemanticNode(
         List<SemanticNode> children) {
 
     public enum Kind {
-        PROGRAM, BLOCK, VARIABLE_DECLARATION, ASSIGNMENT, EXPRESSION_STATEMENT,
+        PROGRAM, BLOCK, IF_STATEMENT, VARIABLE_DECLARATION, ASSIGNMENT, EXPRESSION_STATEMENT,
         IDENTIFIER, INTEGER_LITERAL, FLOATING_LITERAL, CHARACTER_LITERAL, BOOLEAN_LITERAL, BINARY_EXPRESSION,
         UNARY_EXPRESSION, CAST_EXPRESSION
     }
@@ -35,6 +35,18 @@ public record SemanticNode(
 
     public static SemanticNode node(AstNode source, Kind kind, SemanticNode... children) {
         return new SemanticNode(source, kind, null, null, null, null, false, List.of(children));
+    }
+
+    public static SemanticNode block(AstNode source, List<SemanticNode> statements) {
+        return new SemanticNode(source, Kind.BLOCK, null, null, null, null, false, statements);
+    }
+
+    public static SemanticNode ifStatement(
+            AstNode source, SemanticNode condition, SemanticNode thenBranch, SemanticNode elseBranch) {
+        return new SemanticNode(source, Kind.IF_STATEMENT, null, null, null, null, false,
+                elseBranch == null
+                        ? List.of(condition, thenBranch)
+                        : List.of(condition, thenBranch, elseBranch));
     }
 
     public static SemanticNode declaration(AstNode source, String name, String typeName,

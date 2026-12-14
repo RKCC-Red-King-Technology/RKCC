@@ -7,12 +7,14 @@ import rkcc.compiler.ast.AssignmentNode;
 import rkcc.compiler.ast.AstNode;
 import rkcc.compiler.ast.BinaryExpressionNode;
 import rkcc.compiler.ast.BooleanLiteralNode;
+import rkcc.compiler.ast.BlockStatementNode;
 import rkcc.compiler.ast.CastExpressionNode;
 import rkcc.compiler.ast.CharacterLiteralNode;
 import rkcc.compiler.ast.CompilationUnit;
 import rkcc.compiler.ast.Expression;
 import rkcc.compiler.ast.FloatingPointLiteralNode;
 import rkcc.compiler.ast.IntegerLiteralNode;
+import rkcc.compiler.ast.IfStatementNode;
 import rkcc.compiler.ast.Statement;
 import rkcc.compiler.ast.UnaryExpressionNode;
 import rkcc.compiler.ast.VariableDeclarationNode;
@@ -117,6 +119,12 @@ public final class Parser {
         }
 
         private Statement parseStatement() {
+            if (tokens.check(TokenType.IF)) {
+                return parseIfStatement();
+            }
+            if (tokens.check(TokenType.LEFT_BRACE)) {
+                return parseBlockStatement();
+            }
             Optional<AbstractTypeParser<?>> typeParser = typeRegistry.resolve(tokens.peek());
             if (typeParser.isPresent() && typeParser.get().supports(tokens)) {
                 return parseVariableDeclaration(typeParser.get());
@@ -129,6 +137,42 @@ public final class Parser {
                     "Expected a supported type declaration or an assignment, but found "
                             + describe(tokens.peek()),
                     tokens.peek().location());
+        }
+
+        private IfStatementNode parseIfStatement() {
+            Token ifToken = tokens.advance();
+            expect(TokenType.LEFT_PAREN, "Expected '(' after 'if'");
+            Expression condition = parseExpression();
+            expect(TokenType.RIGHT_PAREN, "Expected ')' after if condition");
+            Statement thenBranch = parseControlBranch();
+            Optional<Statement> elseBranch = tokens.match(TokenType.ELSE)
+                    ? Optional.of(parseControlBranch())
+                    : Optional.empty();
+            return new IfStatementNode(condition, thenBranch, elseBranch, ifToken.location());
+        }
+
+        private Statement parseControlBranch() {
+            Statement branch = parseStatement();
+            if (branch instanceof VariableDeclarationNode) {
+                throw syntaxError(
+                        DiagnosticCode.SYN_UNEXPECTED_TOKEN,
+                        "A local variable declaration in an if branch must be enclosed in a block",
+                        branch.location().orElse(tokens.peek().location()));
+            }
+            return branch;
+        }
+
+        private BlockStatementNode parseBlockStatement() {
+            Token openBrace = expect(TokenType.LEFT_BRACE, "Expected '{' to begin block");
+            List<Statement> statements = new ArrayList<>();
+            while (!tokens.check(TokenType.RIGHT_BRACE) && !tokens.isAtEnd()) {
+                statements.add(parseStatement());
+            }
+            expect(
+                    TokenType.RIGHT_BRACE,
+                    DiagnosticCode.SYN_EXPECTED_TOKEN_MISSING,
+                    "Expected '}' to close block");
+            return new BlockStatementNode(statements, openBrace.location());
         }
 
         private VariableDeclarationNode parseVariableDeclaration(AbstractTypeParser<?> typeParser) {

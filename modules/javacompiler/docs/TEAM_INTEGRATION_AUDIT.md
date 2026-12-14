@@ -41,6 +41,7 @@ Ayush's `String` type module and Ankit's `Boolean` type module are **not present
   1. `Parser` hardcodes `TokenType.INT` (`"int"`) despite `VariableDeclarationNode` accepting arbitrary `String typeName`; does not yet resolve integral type keywords (`byte`, `short`, `char`, `int`, `long`) through `TypeRegistry` / `AbstractTypeParser`.
   2. `Parser` and `ast` do not yet include `CharacterLiteralNode` for `TokenType.CHARACTER_LITERAL` (needed to expose Janesh & Riya's existing `char` support).
   3. Block statements (`{ ... }`), `final` modifiers, explicit casts, control flow (`if`, `while`, `for`), methods, and classes are not implemented in `Parser`.
+- **Subsequent status:** Character literals, explicit casts, block statements, and `if`/`else` were integrated after this audit; loops, `final` modifiers, methods, and classes remain pending.
 - **Existing Tests:** `ParserTest` (10), `ParserOutputTest` (2) — 12/12 passing.
 
 ### C. Janesh — Semantic Analysis & Integer Type System

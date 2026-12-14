@@ -61,11 +61,19 @@
 - Added `!`, short-circuit `&&`/`||`, numeric relational/equality comparisons, and boolean equality with Java operator precedence and constant folding.
 - Added GP comparison and SSE/SSE2 floating comparison lowering, including unordered/NaN conditions.
 - Verification: `mvn -B -f modules/javacompiler/pom.xml clean verify` — 204 tests, 0 failures, 0 errors, 11 native-toolchain skips; focused pipeline tests also pass.
-- Remaining: control flow and Linux native execution validation for boolean expressions.
+- Remaining: `while`/`for` loops and Linux native execution validation for boolean expressions.
+
+### Conditional Statements — `if` / `else` (In Progress)
+
+- Added `if`/`else` tokens, recursive statement parsing, block AST nodes, and AST/JSON formatting.
+- Added boolean-condition validation, nested lexical block scopes, constant-condition handling, and conservative definite-assignment merging across branches.
+- Added NASM conditional jumps while reusing the existing scoped memory allocator.
+- Verification: `mvn -B -f modules/javacompiler/pom.xml clean verify` — 208 tests, 0 failures, 0 errors, 11 native-toolchain skips; all 13 focused pipeline tests pass.
+- Remaining: loops and native execution validation on Linux.
 
 ### Open TODOs & Future Work
 
-- [ ] **Boolean native validation (Module 2 follow-up):** Run logical and comparison output through Linux NASM native execution; continue with control flow after this expression milestone.
+- [ ] **Native validation (Module 2 follow-up):** Run boolean and conditional output through Linux NASM native execution; implement loops after `if`/`else`.
 - [ ] **String type module integration (Ayush):** Implement `StringType` / `StringTypeParser` extending `AbstractTypeParser` and string literal/rodata lowering once submitted.
 - [x] **Linux x86-64 NASM + `ld` native execution of the `8` skipped tests:** Verified in GitHub Actions run [`46618906308`](https://github.com/Krishna2132/JavaCompiler/actions/runs/46618906308) on `ubuntu-latest` (`CodeGeneratorTest` `9/9`, `BackendHardeningAndSemanticsTest` `4/4`, `DifferentialTestingHarnessTest` `2/2`, `RandomizedArithmeticTest` `2/2` passed, `0` skipped). Windows-local execution remains skipped when `wsl`/`nasm` are absent.
 - [x] **Re-run GitHub Actions CI after `BUG-05` fix:** Both `Windows Maven Verification` ([142552332720](https://github.com/Krishna2132/JavaCompiler/actions/runs/46621560452/job/142552332720)) and `Linux x86-64 NASM Native Verification` ([142552332036](https://github.com/Krishna2132/JavaCompiler/actions/runs/46621560452/job/142552332036)) **passed** in run [`46621560452`](https://github.com/Krishna2132/JavaCompiler/actions/runs/46621560452) (`6dbbfce`) with zero skipped tests on Linux and native CLI sample execution passing.
@@ -96,13 +104,13 @@
 ## 5. Known Limitations & Unresolved Technical Decisions
 
 ### Known Limitations
-- Supported primitive types include the 7 numeric primitives (`byte`, `short`, `char`, `int`, `long`, `float`, `double`) plus boolean values, logical operators, and comparisons. `String`, arrays, control flow, classes, and methods are not yet implemented.
+- Supported primitive types include the 7 numeric primitives (`byte`, `short`, `char`, `int`, `long`, `float`, `double`) plus boolean values, logical operators, and comparisons. `if`/`else` is implemented; `String`, arrays, loops, classes, and methods are not yet implemented.
 - `Lexer` and `Parser` fail fast on the first lexical or syntax error after reporting to `DiagnosticCollector`.
 - Native Linux ELF64 assembly linking/execution cannot be verified on this Windows 11 host because `nasm`, `gcc`, and `wsl` are absent; NASM text generation and register/stack lowering are verified via unit and `javac`/JVM differential tests.
 
 ### Architectural Resolutions & Remaining Decisions
 1. **Target x86 Architecture & Assembly Syntax:** Riya's merged backend implements Linux x86-64 NASM syntax (`TARGET_NAME = "x86_64-nasm-proposed"`), awaiting formal supervisor sign-off.
-2. **Initial Integral-Language Subset Grammar:** Standalone declaration, assignment, and expression statements across `byte`, `short`, `char`, `int`, `long` are integrated; class/`main` wrappers and control flow remain future work.
+2. **Initial Integral-Language Subset Grammar:** Standalone declaration, assignment, expression, and conditional statements are integrated; class/`main` wrappers and loops remain future work.
 3. **Program Entry & Output Convention:** Generated NASM emits `_start`, prints `<var>=<value>\n` for root-scope variables via Linux `sys_write` (`__print_i64`), traps division/remainder by zero via `__div_zero` (stderr + exit code `1`), and exits with `sys_exit` (`mov rax, 60; xor rdi, rdi; syscall`).
 4. **Integer Bit-Width & Overflow Semantics:** Expressions follow Java 32-bit `int` / 64-bit `long` numeric promotion and range checks in `SemanticAnalyzer`, lowered onto x86-64 stack slots and `rax`/`rbx` registers by `X86AssemblyGenerator`.
 5. **Typed AST Representation:** `TypedAst` maps original `AstNode` identities to resolved `TypeDescriptor` values and compile-time constants via `AstSemanticAdapter` implementing `SemanticNode`.

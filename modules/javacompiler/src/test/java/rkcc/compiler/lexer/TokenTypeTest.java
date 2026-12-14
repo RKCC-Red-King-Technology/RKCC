@@ -58,6 +58,14 @@ class TokenTypeTest {
     }
 
     @Test
+    void recognizesConditionalKeywords() {
+        assertEquals(Optional.of(TokenType.IF), TokenType.fromKeyword("if"));
+        assertEquals(Optional.of(TokenType.ELSE), TokenType.fromKeyword("else"));
+        assertEquals("CONTROL_KEYWORD", TokenType.IF.category().name());
+        assertEquals("CONTROL_KEYWORD", TokenType.ELSE.category().name());
+    }
+
+    @Test
     void coversArithmeticAssignmentBitwiseComparisonLogicalAndPunctuationTokens() {
         assertTrue(TokenType.PLUS.isArithmeticOperator());
         assertTrue(TokenType.MINUS.isArithmeticOperator());
