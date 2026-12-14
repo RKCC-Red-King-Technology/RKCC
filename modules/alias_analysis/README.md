@@ -12,10 +12,10 @@
 
 ## Current Development Status
 
-**Phase 6 — Deterministic Three-Address Code Generation (Completed)**
+**Phase 7 — Control Flow Graph Construction and Validation (Completed)**
 
-- **Implemented:** Phase 0–5 frontend & IR pipeline plus Phase 6 `TACNamingResolver`, `TACFormatter`, and `TACFormattingResult` (`14/14` CTest suites passing).
-- **Not Yet Implemented:** CFG, memory model, points-to analysis, alias analysis engine, and `include/alias_analysis.h`.
+- **Implemented:** Phase 0–6 frontend, IR, and TAC pipeline plus Phase 7 `ControlFlowGraph`, `CFGBuilder`, `CFGValidator`, `CFGPrinter`, and Graphviz DOT output (`18/18` CTest suites passing).
+- **Not Yet Implemented:** Abstract memory model, points-to analysis, alias analysis engine, and `include/alias_analysis.h`.
 
 ## Architecture & Design Documentation
 
@@ -27,6 +27,7 @@
 - [Semantic Analysis & Symbol Table](docs/semantic_analysis.md) — Semantic types, `SymbolId`, scoping, type checking, and diagnostics
 - [Intermediate Representation Implementation](docs/intermediate_representation.md) — Typed non-SSA IR, operands, lowering, scope events, and validator
 - [Three-Address Code Generation](docs/three_address_code.md) — Deterministic TAC formatter, collision-free naming, and line metadata mapping
+- [Control Flow Graph Construction](docs/control_flow_graph.md) — Basic blocks, directed edges, BFS reachability, CFG validator invariants, and DOT export
 - [IR & Three-Address Code Specification](docs/ir_and_tac_specification.md) — Structured IR opcodes, temporary naming, and TAC formatting rules
 - [Memory, Points-to & Alias Analysis Design](docs/analysis_design.md) — Abstract memory model, transfer functions, soundness rules, and alias decision table
 - [Public API & Diagnostics Design](docs/api_design.md) — `#include "alias_analysis.h"` design, structured results, and diagnostics model
