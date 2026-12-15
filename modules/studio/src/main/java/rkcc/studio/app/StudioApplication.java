@@ -8,6 +8,7 @@ import javafx.stage.StageStyle;
 import rkcc.studio.services.ServiceRegistry;
 import rkcc.studio.settings.StudioSettings;
 import rkcc.studio.ui.MainShell;
+import javafx.scene.input.KeyCombination;   
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -34,6 +35,8 @@ public final class StudioApplication extends Application {
 
         stage.initStyle(StageStyle.DECORATED);
         stage.setTitle(StudioMetadata.APP_NAME);
+        stage.setFullScreenExitHint("Press F11 to exit full screen");
+        stage.setFullScreenExitKeyCombination(KeyCombination.NO_MATCH); // stop ESC from exiting; F11 and the button handle it
         stage.setMinWidth(settings.minimumWidth());
         stage.setMinHeight(settings.minimumHeight());
 

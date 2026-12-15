@@ -10,6 +10,7 @@ import javafx.scene.layout.Region;
 import org.kordamp.ikonli.codicons.Codicons;
 import org.kordamp.ikonli.javafx.FontIcon;
 import rkcc.studio.ui.components.StudioLogo;
+import javafx.css.PseudoClass;
 
 /**
  * Top application bar integrating branding, the full Studio menu bar, active workspace badge,
@@ -19,13 +20,20 @@ public final class WorkspaceHeader extends HBox {
 
     private final HBox workspacePill = new HBox(6);
     private final Label workspaceNameLabel = new Label();
+    private static final String NO_FILE_NAME = "No file open";
+
+    private final HBox activeFileBox = new HBox(4);
+    private final Label activeFileLabel = new Label(NO_FILE_NAME);
+    private final Label dirtyIndicator = new Label("*");
+    private final Button exitFullScreenBtn = new Button("Exit Full Screen");
 
     public WorkspaceHeader(
         StudioMenuBar menuBar,
         Runnable onCommandPalette,
         Runnable onToggleSidebar,
         Runnable onToggleDock,
-        Runnable onCloseWorkspace
+        Runnable onCloseWorkspace,
+        Runnable onExitFullScreen
     ) {
         getStyleClass().add("workspace-header");
         setAlignment(Pos.CENTER_LEFT);
@@ -69,14 +77,29 @@ public final class WorkspaceHeader extends HBox {
         workspacePill.getChildren().addAll(folderIcon, workspaceNameLabel, closeWorkspaceButton);
         setWorkspaceName(null);
 
+        activeFileLabel.getStyleClass().add("header-active-file");
+        dirtyIndicator.getStyleClass().add("header-dirty-indicator");
+        dirtyIndicator.setTooltip(new Tooltip("Unsaved changes"));
+        activeFileBox.setAlignment(Pos.CENTER_LEFT);
+        activeFileBox.getChildren().addAll(activeFileLabel, dirtyIndicator);
+        setDirty(false);
+
+        exitFullScreenBtn.setGraphic(new FontIcon(Codicons.SCREEN_NORMAL));
+        exitFullScreenBtn.getStyleClass().add("exit-fullscreen-button");
+        exitFullScreenBtn.setTooltip(new Tooltip("Exit Full Screen (F11)"));
+        exitFullScreenBtn.setOnAction(e -> onExitFullScreen.run());
+        setFullScreen(false);
+
         getChildren().addAll(
             smallLogo,
             menuBar,
             spacer,
+            activeFileBox,
             workspacePill,
             paletteBtn,
             sidebarBtn,
-            dockBtn
+            dockBtn,
+            exitFullScreenBtn
         );
     }
 
@@ -85,5 +108,21 @@ public final class WorkspaceHeader extends HBox {
         workspaceNameLabel.setText(visible ? name : "");
         workspacePill.setVisible(visible);
         workspacePill.setManaged(visible);
+    }
+
+    public void setActiveFile(String fileName) {
+        boolean hasFile = fileName != null && !fileName.isBlank();
+        activeFileLabel.setText(hasFile ? fileName : NO_FILE_NAME);
+        activeFileLabel.pseudoClassStateChanged(PseudoClass.getPseudoClass("empty"), !hasFile);
+    }
+
+    public void setDirty(boolean dirty) {
+        dirtyIndicator.setVisible(dirty);
+        dirtyIndicator.setManaged(dirty);
+    }
+
+    public void setFullScreen(boolean fullScreen) {
+        exitFullScreenBtn.setVisible(fullScreen);
+        exitFullScreenBtn.setManaged(fullScreen);
     }
 }

@@ -248,7 +248,8 @@ public final class MainShell extends StackPane {
             this::openCommandPalette,
             this::toggleSidebar,
             this::toggleDeveloperDock,
-            this::closeActiveFolder
+            this::closeActiveFolder,
+            () -> stage.setFullScreen(false)
         );
         this.commandPalette = new CommandPaletteOverlay(
             services.commandRegistry(),
@@ -277,6 +278,11 @@ public final class MainShell extends StackPane {
         );
         this.fileWatcherService = createFileWatcher();
 
+        stage.fullScreenProperty().addListener((obs, wasFull, isFull) -> {
+            header.setFullScreen(isFull);
+            syncShellState();
+        });
+
         editorExplorerSplit.setOrientation(Orientation.HORIZONTAL);
         editorExplorerSplit.getStyleClass().add("studio-split-pane");
         editorExplorerSplit.getItems().add(editorWorkspace);
@@ -302,6 +308,18 @@ public final class MainShell extends StackPane {
         mainLayout.setBottom(statusBar);
 
         getChildren().addAll(mainLayout, commandPalette, quickFileSearchOverlay, languagePickerOverlay, snippetPickerOverlay);
+
+                
+        // sceneProperty().addListener((obs, oldScene, newScene) -> {
+        //     if (newScene != null) {
+        //         newScene.addEventFilter(javafx.scene.input.KeyEvent.KEY_PRESSED, e -> {
+        //             if (e.getCode() == javafx.scene.input.KeyCode.F11) {
+        //                 stage.setFullScreen(!stage.isFullScreen());
+        //                 e.consume();
+        //             }
+        //         });
+        //     }
+        // });
 
         configureExternalDropTarget();
         services.workspaceManager().addWorkspaceListener(this::onWorkspaceModelChanged);
@@ -1429,6 +1447,8 @@ public final class MainShell extends StackPane {
         if (activeSurface.isPresent()) {
             RichTextEditorSurface surface = activeSurface.get();
             DocumentModel doc = surface.document();
+            header.setActiveFile(doc.displayName());
+            header.setDirty(doc.isDirty());
             breadcrumbBar.update(workspace, doc);
             statusBar.updateDocumentMetrics(
                 doc,
@@ -1438,11 +1458,14 @@ public final class MainShell extends StackPane {
                 surface.selectedCharacterCount(),
                 services.preferences().indentationSummary()
             );
-            String dirtyPrefix = doc.isDirty() ? "* " : "";
-            stage.setTitle(dirtyPrefix + doc.displayName() + " — " + StudioMetadata.APP_NAME);
+            String dirtySuffix = doc.isDirty() ? " *" : "";
+stage.setTitle(doc.displayName() + dirtySuffix + " — " + StudioMetadata.APP_NAME);
         } else {
+            header.setActiveFile(null);
+            header.setDirty(false);
             breadcrumbBar.clear();
             statusBar.clearDocumentMetrics();
+            
             String context = editorWorkspace.activeSpecialView()
                 .map(kind -> switch (kind) {
                     case WELCOME -> "Welcome";
