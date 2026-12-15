@@ -33,6 +33,12 @@ add_library(rkcc_alias_analysis STATIC
     src/cfg/cfg_validator.cpp
     src/cfg/cfg_builder.cpp
     src/cfg/cfg_printer.cpp
+    src/memory/abstract_memory_model.cpp
+    src/memory/memory_model_builder.cpp
+    src/points_to/points_to_state.cpp
+    src/points_to/points_to_analysis.cpp
+    src/points_to/points_to_validator.cpp
+    src/points_to/points_to_printer.cpp
 )
 
 # Keep internal headers private to the module; public API headers will live under include/ in Phase 9.
@@ -87,4 +93,9 @@ if(BUILD_TESTING)
     rkcc_add_unit_test(cfg_builder_test tests/cfg_builder_test.cpp)
     rkcc_add_unit_test(cfg_validator_test tests/cfg_validator_test.cpp)
     rkcc_add_unit_test(cfg_integration_test tests/cfg_integration_test.cpp)
+    rkcc_add_unit_test(memory_model_test tests/memory_model_test.cpp)
+    rkcc_add_unit_test(points_to_state_test tests/points_to_state_test.cpp)
+    rkcc_add_unit_test(points_to_analysis_test tests/points_to_analysis_test.cpp)
+    rkcc_add_unit_test(points_to_validator_test tests/points_to_validator_test.cpp)
+    rkcc_add_unit_test(points_to_integration_test tests/points_to_integration_test.cpp)
 endif()

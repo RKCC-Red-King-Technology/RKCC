@@ -12,10 +12,10 @@
 
 ## Current Development Status
 
-**Phase 7 — Control Flow Graph Construction and Validation (Completed)**
+**Phase 8 — Abstract Memory Model and Straight-Line Points-to Analysis (Completed)**
 
-- **Implemented:** Phase 0–6 frontend, IR, and TAC pipeline plus Phase 7 `ControlFlowGraph`, `CFGBuilder`, `CFGValidator`, `CFGPrinter`, and Graphviz DOT output (`18/18` CTest suites passing).
-- **Not Yet Implemented:** Abstract memory model, points-to analysis, alias analysis engine, and `include/alias_analysis.h`.
+- **Implemented:** Phase 0–7 pipeline plus Phase 8 `AbstractMemoryModel`, `MemoryModelBuilder`, `PointsToSet`, `PointerState`, `PointsToState`, `PointsToAnalysis`, `PointsToValidator`, and `PointsToPrinter` (`23/23` CTest suites passing).
+- **Not Yet Implemented:** Alias classification (`MustAlias`, `MayAlias`, `NoAlias`), Andersen/Steensgaard/flow-sensitive joins, and `include/alias_analysis.h`.
 
 ## Architecture & Design Documentation
 
@@ -28,6 +28,8 @@
 - [Intermediate Representation Implementation](docs/intermediate_representation.md) — Typed non-SSA IR, operands, lowering, scope events, and validator
 - [Three-Address Code Generation](docs/three_address_code.md) — Deterministic TAC formatter, collision-free naming, and line metadata mapping
 - [Control Flow Graph Construction](docs/control_flow_graph.md) — Basic blocks, directed edges, BFS reachability, CFG validator invariants, and DOT export
+- [Abstract Memory Model](docs/abstract_memory_model.md) — `MemoryLocationId`, `AbstractObject`, symbol/scope mapping, and deterministic builder
+- [Points-to Analysis Implementation](docs/points_to_analysis.md) — `PointsToSet`, conservative `PointerState`, straight-line transfers, snapshots, and validation
 - [IR & Three-Address Code Specification](docs/ir_and_tac_specification.md) — Structured IR opcodes, temporary naming, and TAC formatting rules
 - [Memory, Points-to & Alias Analysis Design](docs/analysis_design.md) — Abstract memory model, transfer functions, soundness rules, and alias decision table
 - [Public API & Diagnostics Design](docs/api_design.md) — `#include "alias_analysis.h"` design, structured results, and diagnostics model

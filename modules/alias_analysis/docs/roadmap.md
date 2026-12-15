@@ -8,8 +8,9 @@
 - **Phase 4 (Semantic Analysis, Symbol Table, and Type System):** Completed (`d832a42`).
 - **Phase 5 (Intermediate Representation):** Completed (`e8bffa8`).
 - **Phase 6 (Three-Address Code Generation):** Completed (`17353ac`).
-- **Phase 7 (Control Flow Graph):** Completed (`ControlFlowGraph`, `CFGBuilder`, `CFGValidator`, `CFGPrinter` + CTest suite).
-- **Phases 8–21:** Not Started.
+- **Phase 7 (Control Flow Graph):** Completed (`5bbecdc`).
+- **Phase 8 (Memory and Points-to Model):** Completed (`AbstractMemoryModel`, `PointsToAnalysis`, `PointsToValidator`, `PointsToPrinter` + CTest suite).
+- **Phases 9–21:** Not Started.
 
 ## 2. Core Deliverable Milestone
 **Phase 9** delivers the first complete, mentor-ready milestone: an external C++ program including `"alias_analysis.h"` analyzes real Tier-1 C/C++ programs, emits deterministic TAC, computes straight-line points-to sets, classifies `MustAlias` / `MayAlias` / `NoAlias`, and passes all acceptance cases (`TC-E2E-001` through `TC-NEG-005`).
@@ -28,7 +29,7 @@
 | **Phase 5** | Intermediate Representation | Mandatory | Phase 4 | Typed `IRProgram`, `IRInstruction` (`AddressOf`/`Copy`/`Load`/`Store`/`Assign`/`BinaryOp`), lowering tests (`Completed`) |
 | **Phase 6** | Three-Address Code Generation | Mandatory | Phase 5 | `TACFormatter` with collision-free temps & deterministic output matching spec (`Completed`) |
 | **Phase 7** | Control Flow Graph | Mandatory | Phase 5 | `BasicBlock`, `ControlFlowGraph`, `CFGBuilder`, `CFGValidator`, `CFGPrinter` + CFG tests (`Completed`) |
-| **Phase 8** | Memory and Points-to Model | Mandatory | Phase 7 | `AbstractMemoryModel` + sequential straight-line `PointsToAnalysis` + transfer tests |
+| **Phase 8** | Memory and Points-to Model | Mandatory | Phase 7 | `AbstractMemoryModel` + sequential straight-line `PointsToAnalysis` + transfer tests (`Completed`) |
 | **Phase 9** | Core Alias Analysis | Mandatory | Phase 6, 8 | `AliasAnalysis`, `include/alias_analysis.h`, `rkcc_alias_analysis` lib, full E2E acceptance suite |
 | **Phase 10** | Andersen's Pointer Analysis | Optional | Phase 8 | Flow-insensitive inclusion-based solver + precision comparison tests |
 | **Phase 11** | Steensgaard's Pointer Analysis | Optional | Phase 8 | Union-find unification solver + tests |
