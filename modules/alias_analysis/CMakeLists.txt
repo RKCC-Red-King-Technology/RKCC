@@ -39,13 +39,23 @@ add_library(rkcc_alias_analysis STATIC
     src/points_to/points_to_analysis.cpp
     src/points_to/points_to_validator.cpp
     src/points_to/points_to_printer.cpp
+    src/alias/alias_engine.cpp
+    src/alias/alias_validator.cpp
+    src/alias/alias_printer.cpp
+    src/api/analysis_result.cpp
+    src/api/analyzer.cpp
 )
 
-# Keep internal headers private to the module; public API headers will live under include/ in Phase 9.
+add_library(rkcc::alias_analysis ALIAS rkcc_alias_analysis)
+
 target_include_directories(rkcc_alias_analysis
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
     PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
+
+target_compile_features(rkcc_alias_analysis PUBLIC cxx_std_17)
 
 if(MSVC)
     target_compile_options(rkcc_alias_analysis PRIVATE /W4)
@@ -98,4 +108,29 @@ if(BUILD_TESTING)
     rkcc_add_unit_test(points_to_analysis_test tests/points_to_analysis_test.cpp)
     rkcc_add_unit_test(points_to_validator_test tests/points_to_validator_test.cpp)
     rkcc_add_unit_test(points_to_integration_test tests/points_to_integration_test.cpp)
+    rkcc_add_unit_test(alias_classification_test tests/alias_classification_test.cpp)
+    rkcc_add_unit_test(alias_query_test tests/alias_query_test.cpp)
+    rkcc_add_unit_test(alias_integration_test tests/alias_integration_test.cpp)
+    rkcc_add_unit_test(public_api_test tests/public_api_test.cpp)
+
+    # External consumer test compiles strictly against PUBLIC include/ only (no src/ access).
+    add_executable(external_consumer_test
+        tests/external_consumer_test.cpp
+        tests/external_consumer_second_tu.cpp
+    )
+    target_link_libraries(external_consumer_test PRIVATE rkcc_alias_analysis)
+    if(MSVC)
+        target_compile_options(external_consumer_test PRIVATE /W4)
+    else()
+        target_compile_options(external_consumer_test PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME external_consumer_test COMMAND external_consumer_test)
+
+    add_executable(alias_analysis_demo examples/alias_analysis_demo.cpp)
+    target_link_libraries(alias_analysis_demo PRIVATE rkcc_alias_analysis)
+    if(MSVC)
+        target_compile_options(alias_analysis_demo PRIVATE /W4)
+    else()
+        target_compile_options(alias_analysis_demo PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
 endif()

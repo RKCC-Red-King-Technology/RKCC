@@ -9,8 +9,9 @@
 - **Phase 5 (Intermediate Representation):** Completed (`e8bffa8`).
 - **Phase 6 (Three-Address Code Generation):** Completed (`17353ac`).
 - **Phase 7 (Control Flow Graph):** Completed (`5bbecdc`).
-- **Phase 8 (Memory and Points-to Model):** Completed (`AbstractMemoryModel`, `PointsToAnalysis`, `PointsToValidator`, `PointsToPrinter` + CTest suite).
-- **Phases 9–21:** Not Started.
+- **Phase 8 (Memory and Points-to Model):** Completed (`e9b51bb`).
+- **Phase 9 (Core Alias Analysis & Public Header — Core Milestone):** Completed (`AliasAnalysis`, `include/alias_analysis.h`, `Analyzer`, `AnalysisResult`, `rkcc_alias_analysis` + consumer verification).
+- **Phases 10–21:** Not Started.
 
 ## 2. Core Deliverable Milestone
 **Phase 9** delivers the first complete, mentor-ready milestone: an external C++ program including `"alias_analysis.h"` analyzes real Tier-1 C/C++ programs, emits deterministic TAC, computes straight-line points-to sets, classifies `MustAlias` / `MayAlias` / `NoAlias`, and passes all acceptance cases (`TC-E2E-001` through `TC-NEG-005`).
@@ -30,7 +31,7 @@
 | **Phase 6** | Three-Address Code Generation | Mandatory | Phase 5 | `TACFormatter` with collision-free temps & deterministic output matching spec (`Completed`) |
 | **Phase 7** | Control Flow Graph | Mandatory | Phase 5 | `BasicBlock`, `ControlFlowGraph`, `CFGBuilder`, `CFGValidator`, `CFGPrinter` + CFG tests (`Completed`) |
 | **Phase 8** | Memory and Points-to Model | Mandatory | Phase 7 | `AbstractMemoryModel` + sequential straight-line `PointsToAnalysis` + transfer tests (`Completed`) |
-| **Phase 9** | Core Alias Analysis | Mandatory | Phase 6, 8 | `AliasAnalysis`, `include/alias_analysis.h`, `rkcc_alias_analysis` lib, full E2E acceptance suite |
+| **Phase 9** | Core Alias Analysis | Mandatory | Phase 6, 8 | `AliasAnalysis`, `include/alias_analysis.h`, `rkcc_alias_analysis` lib, full E2E acceptance suite (`Completed`) |
 | **Phase 10** | Andersen's Pointer Analysis | Optional | Phase 8 | Flow-insensitive inclusion-based solver + precision comparison tests |
 | **Phase 11** | Steensgaard's Pointer Analysis | Optional | Phase 8 | Union-find unification solver + tests |
 | **Phase 12** | Flow-Sensitive Alias Analysis | Optional | Phase 7, 8 | Tier-2 `if`/`else`/`while`/`for` grammar, CFG edges, worklist fixed-point join solver |

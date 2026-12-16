@@ -79,10 +79,10 @@ For each reachable basic block from CFG `Entry` to `Exit`:
 Let $N$ = reachable instructions, $P$ = tracked pointers, $M$ = abstract objects, $K$ = max points-to set size, $B$ = CFG blocks, $E$ = CFG edges, $S$ = scope events:
 - **Memory model construction:** $O(M \log M)$
 - **Per-instruction `AddressOf` / `Copy`:** $O(\log P + K)$
-- **Scope-exit lifetime update:** $O(M_{\text{scope}} \cdot P \cdot \log K)$
-- **Snapshot copy at instruction boundary:** $O(P \cdot K)$
-- **Total straight-line analysis time:** $O(B + E + S + N \cdot (P \cdot K + \log P))$ (or with snapshot construction across $N$ instructions, $O(N \cdot P \cdot K)$ dominant term)
-- **Total snapshot storage:** $O(N \cdot P \cdot K)$ because full `before`/`after` `PointsToState` maps are value-copied per instruction.
+- **Scope-exit lifetime update:** $O(M_{\text{scope}} \cdot (P \cdot \log K + \log M))$ across surviving active pointers
+- **Snapshot copy at instruction boundary:** $O(P \cdot (K + 1) + M)$ because both `pointerStates_` and `locationLiveness_` maps are value-copied per `before`/`after` snapshot
+- **Total straight-line analysis time:** $O(M \log M + B + E + S + N \cdot (P \cdot (K + 1) + M))$ plus scope-expiration scans
+- **Total snapshot storage:** $O(N \cdot (P \cdot (K + 1) + M))$ across $N$ reachable instruction snapshots, alongside base `AbstractMemoryModel` storage
 
 ---
 

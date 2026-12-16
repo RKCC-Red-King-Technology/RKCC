@@ -12,10 +12,10 @@
 
 ## Current Development Status
 
-**Phase 8 — Abstract Memory Model and Straight-Line Points-to Analysis (Completed)**
+**Phase 9 — Core Alias Analysis Engine and Reusable Public API (Core Milestone Completed)**
 
-- **Implemented:** Phase 0–7 pipeline plus Phase 8 `AbstractMemoryModel`, `MemoryModelBuilder`, `PointsToSet`, `PointerState`, `PointsToState`, `PointsToAnalysis`, `PointsToValidator`, and `PointsToPrinter` (`23/23` CTest suites passing).
-- **Not Yet Implemented:** Alias classification (`MustAlias`, `MayAlias`, `NoAlias`), Andersen/Steensgaard/flow-sensitive joins, and `include/alias_analysis.h`.
+- **Implemented:** Full Tier-1 pipeline from C/C++ source strings/files through Lexer, Parser, Semantic Analysis, typed IR, deterministic TAC generation, CFG construction/validation, Abstract Memory Model, straight-line Points-to Analysis, conservative `MustAlias`/`MayAlias`/`NoAlias` classification (`AliasAnalysis`), and reusable public `#include "alias_analysis.h"` + `rkcc_alias_analysis` (`rkcc::alias_analysis`) library (`28/28` CTest suites passing + external consumer demo).
+- **Not Yet Implemented:** Andersen's/Steensgaard's algorithms, general CFG branching/loop joins, multi-level pointers (`int**`), `nullptr`, structs/arrays, heap allocation, and interprocedural calls (Phases 10+).
 
 ## Architecture & Design Documentation
 
@@ -30,6 +30,8 @@
 - [Control Flow Graph Construction](docs/control_flow_graph.md) — Basic blocks, directed edges, BFS reachability, CFG validator invariants, and DOT export
 - [Abstract Memory Model](docs/abstract_memory_model.md) — `MemoryLocationId`, `AbstractObject`, symbol/scope mapping, and deterministic builder
 - [Points-to Analysis Implementation](docs/points_to_analysis.md) — `PointsToSet`, conservative `PointerState`, straight-line transfers, snapshots, and validation
+- [Core Alias Analysis](docs/alias_analysis.md) — `MustAlias` / `MayAlias` / `NoAlias` decision rules, soundness invariants, and complexity
+- [Public API & Integration Guide](docs/public_api_usage.md) — `#include "alias_analysis.h"`, `Analyzer`, `AnalysisResult`, and external CMake linking
 - [IR & Three-Address Code Specification](docs/ir_and_tac_specification.md) — Structured IR opcodes, temporary naming, and TAC formatting rules
 - [Memory, Points-to & Alias Analysis Design](docs/analysis_design.md) — Abstract memory model, transfer functions, soundness rules, and alias decision table
 - [Public API & Diagnostics Design](docs/api_design.md) — `#include "alias_analysis.h"` design, structured results, and diagnostics model
