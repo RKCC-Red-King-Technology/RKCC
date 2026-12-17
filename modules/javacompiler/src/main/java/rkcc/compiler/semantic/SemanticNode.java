@@ -23,8 +23,8 @@ public record SemanticNode(
         List<SemanticNode> children) {
 
     public enum Kind {
-        PROGRAM, BLOCK, IF_STATEMENT, WHILE_STATEMENT, FOR_STATEMENT, EMPTY,
-        VARIABLE_DECLARATION, ASSIGNMENT, EXPRESSION_STATEMENT,
+        PROGRAM, BLOCK, IF_STATEMENT, WHILE_STATEMENT, FOR_STATEMENT, BREAK_STATEMENT, CONTINUE_STATEMENT, EMPTY,
+        VARIABLE_DECLARATION, ASSIGNMENT, EXPRESSION_STATEMENT, UPDATE_EXPRESSION,
         IDENTIFIER, INTEGER_LITERAL, FLOATING_LITERAL, CHARACTER_LITERAL, BOOLEAN_LITERAL, BINARY_EXPRESSION,
         UNARY_EXPRESSION, CAST_EXPRESSION
     }
@@ -61,6 +61,14 @@ public record SemanticNode(
             SemanticNode update,
             SemanticNode body) {
         return node(source, Kind.FOR_STATEMENT, initializer, condition, update, body);
+    }
+
+    public static SemanticNode breakStatement(AstNode source) {
+        return node(source, Kind.BREAK_STATEMENT);
+    }
+
+    public static SemanticNode continueStatement(AstNode source) {
+        return node(source, Kind.CONTINUE_STATEMENT);
     }
 
     public static SemanticNode empty() {
@@ -111,6 +119,11 @@ public record SemanticNode(
     public static SemanticNode assignment(AstNode source, String name, SemanticNode value) {
         return new SemanticNode(source, Kind.ASSIGNMENT, name, null, "=", null,
                 false, List.of(value));
+    }
+
+    public static SemanticNode update(AstNode source, String name, String operator, boolean prefix) {
+        return new SemanticNode(source, Kind.UPDATE_EXPRESSION, name, null, operator,
+                Boolean.toString(prefix), false, List.of());
     }
 
     public SemanticNode child(int index) {

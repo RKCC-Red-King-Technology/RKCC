@@ -41,6 +41,13 @@ public final class AstFormatter {
             appendLine(output, depth + 1, "Target: " + assignment.variableName());
             appendLine(output, depth + 1, "Value:");
             appendNode(assignment.value(), depth + 2, output);
+        } else if (node instanceof BreakStatementNode) {
+            appendLine(output, depth, "BreakStatement");
+        } else if (node instanceof ContinueStatementNode) {
+            appendLine(output, depth, "ContinueStatement");
+        } else if (node instanceof ExpressionStatementNode expressionStatement) {
+            appendLine(output, depth, "ExpressionStatement");
+            appendNode(expressionStatement.expression(), depth + 1, output);
         } else if (node instanceof BlockStatementNode block) {
             appendLine(output, depth, "Block");
             for (Statement statement : block.statements()) {
@@ -85,6 +92,10 @@ public final class AstFormatter {
         } else if (node instanceof UnaryExpressionNode unary) {
             appendLine(output, depth, "UnaryExpression: " + unary.operator().lexeme());
             appendNode(unary.operand(), depth + 1, output);
+        } else if (node instanceof UpdateExpressionNode update) {
+            appendLine(output, depth, "UpdateExpression: " + update.operator().lexeme()
+                    + " (" + (update.prefix() ? "prefix" : "postfix") + ")");
+            appendLine(output, depth + 1, "Variable: " + update.variableName());
         } else if (node instanceof CastExpressionNode cast) {
             appendLine(output, depth, "CastExpression: (" + cast.targetType() + ")");
             appendNode(cast.operand(), depth + 1, output);

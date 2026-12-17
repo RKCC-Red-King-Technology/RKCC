@@ -36,6 +36,8 @@ public enum TokenType {
     ELSE("else", Category.CONTROL_KEYWORD),
     WHILE("while", Category.CONTROL_KEYWORD),
     FOR("for", Category.CONTROL_KEYWORD),
+    BREAK("break", Category.CONTROL_KEYWORD),
+    CONTINUE("continue", Category.CONTROL_KEYWORD),
 
     // Arithmetic operators
     PLUS("+", Category.ARITHMETIC_OPERATOR),
@@ -114,7 +116,9 @@ public enum TokenType {
             Map.entry("if", IF),
             Map.entry("else", ELSE),
             Map.entry("while", WHILE),
-            Map.entry("for", FOR)
+            Map.entry("for", FOR),
+            Map.entry("break", BREAK),
+            Map.entry("continue", CONTINUE)
     );
 
     private final String fixedLexeme;

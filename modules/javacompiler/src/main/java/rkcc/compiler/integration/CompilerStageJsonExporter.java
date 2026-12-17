@@ -9,6 +9,7 @@ import rkcc.compiler.ast.AstNode;
 import rkcc.compiler.ast.BinaryExpressionNode;
 import rkcc.compiler.ast.BooleanLiteralNode;
 import rkcc.compiler.ast.BlockStatementNode;
+import rkcc.compiler.ast.BreakStatementNode;
 import rkcc.compiler.ast.CastExpressionNode;
 import rkcc.compiler.ast.CharacterLiteralNode;
 import rkcc.compiler.ast.CompilationUnit;
@@ -16,8 +17,11 @@ import rkcc.compiler.ast.ForStatementNode;
 import rkcc.compiler.ast.FloatingPointLiteralNode;
 import rkcc.compiler.ast.IntegerLiteralNode;
 import rkcc.compiler.ast.IfStatementNode;
+import rkcc.compiler.ast.ContinueStatementNode;
+import rkcc.compiler.ast.ExpressionStatementNode;
 import rkcc.compiler.ast.Statement;
 import rkcc.compiler.ast.UnaryExpressionNode;
+import rkcc.compiler.ast.UpdateExpressionNode;
 import rkcc.compiler.ast.VariableDeclarationNode;
 import rkcc.compiler.ast.VariableReferenceNode;
 import rkcc.compiler.ast.WhileStatementNode;
@@ -174,6 +178,14 @@ public final class CompilerStageJsonExporter {
             indent(out, depth + 1).append("\"value\": ");
             appendAstNode(out, assign.value(), typedAst, depth + 1);
             out.append('\n');
+        } else if (node instanceof BreakStatementNode) {
+            appendField(out, depth + 1, "kind", "\"break\"", true);
+        } else if (node instanceof ContinueStatementNode) {
+            appendField(out, depth + 1, "kind", "\"continue\"", true);
+        } else if (node instanceof ExpressionStatementNode expressionStatement) {
+            indent(out, depth + 1).append("\"expression\": ");
+            appendAstNode(out, expressionStatement.expression(), typedAst, depth + 1);
+            out.append('\n');
         } else if (node instanceof BlockStatementNode block) {
             indent(out, depth + 1).append("\"statements\": [\n");
             for (int i = 0; i < block.statements().size(); i++) {
@@ -244,6 +256,10 @@ public final class CompilerStageJsonExporter {
             indent(out, depth + 1).append("\"operand\": ");
             appendAstNode(out, un.operand(), typedAst, depth + 1);
             out.append('\n');
+        } else if (node instanceof UpdateExpressionNode update) {
+            appendStringField(out, depth + 1, "operator", update.operator().lexeme(), false);
+            appendStringField(out, depth + 1, "variable", update.variableName(), false);
+            appendField(out, depth + 1, "prefix", Boolean.toString(update.prefix()), true);
         } else if (node instanceof CastExpressionNode cast) {
             appendStringField(out, depth + 1, "targetType", cast.targetType(), false);
             indent(out, depth + 1).append("\"operand\": ");

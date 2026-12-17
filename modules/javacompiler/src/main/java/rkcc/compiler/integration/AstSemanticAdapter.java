@@ -16,6 +16,10 @@ import rkcc.compiler.ast.IntegerLiteralNode;
 import rkcc.compiler.ast.IfStatementNode;
 import rkcc.compiler.ast.Statement;
 import rkcc.compiler.ast.UnaryExpressionNode;
+import rkcc.compiler.ast.UpdateExpressionNode;
+import rkcc.compiler.ast.BreakStatementNode;
+import rkcc.compiler.ast.ContinueStatementNode;
+import rkcc.compiler.ast.ExpressionStatementNode;
 import rkcc.compiler.ast.VariableDeclarationNode;
 import rkcc.compiler.ast.VariableReferenceNode;
 import rkcc.compiler.ast.WhileStatementNode;
@@ -96,6 +100,18 @@ public final class AstSemanticAdapter implements SemanticAstAdapter {
         if (statement instanceof AssignmentNode assign) {
             return SemanticNode.assignment(assign, assign.variableName(), adaptExpression(assign.value()));
         }
+        if (statement instanceof BreakStatementNode breakStatement) {
+            return SemanticNode.breakStatement(breakStatement);
+        }
+        if (statement instanceof ContinueStatementNode continueStatement) {
+            return SemanticNode.continueStatement(continueStatement);
+        }
+        if (statement instanceof ExpressionStatementNode expressionStatement) {
+            return SemanticNode.node(
+                    expressionStatement,
+                    SemanticNode.Kind.EXPRESSION_STATEMENT,
+                    adaptExpression(expressionStatement.expression()));
+        }
         throw new IllegalArgumentException("Unsupported AST statement node: " + statement.getClass().getName());
     }
 
@@ -117,6 +133,13 @@ public final class AstSemanticAdapter implements SemanticAstAdapter {
         }
         if (expression instanceof UnaryExpressionNode unary) {
             return SemanticNode.unary(unary, unary.operator().lexeme(), adaptExpression(unary.operand()));
+        }
+        if (expression instanceof UpdateExpressionNode update) {
+            return SemanticNode.update(
+                    update,
+                    update.variableName(),
+                    update.operator().lexeme(),
+                    update.prefix());
         }
         if (expression instanceof CastExpressionNode cast) {
             return SemanticNode.cast(cast, cast.targetType(), adaptExpression(cast.operand()));
