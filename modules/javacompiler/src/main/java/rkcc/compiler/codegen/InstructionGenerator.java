@@ -3,6 +3,8 @@ package rkcc.compiler.codegen;
 import java.math.BigInteger;
 import java.util.List;
 import java.util.Optional;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import rkcc.compiler.diagnostics.DiagnosticCode;
 import rkcc.compiler.diagnostics.SourceLocation;
 import rkcc.compiler.semantic.SemanticNode;
@@ -20,6 +22,7 @@ import rkcc.compiler.types.TypeDescriptor;
 /** Lowers SemanticNode statements and expressions into x86-64 NASM instructions (GP + SSE/SSE2). */
 public class InstructionGenerator {
     private record ExprResult(String register, NumericType type) { }
+    private record LoopLabels(String continueLabel, String breakLabel) { }
 
     private final AssemblyEmitter emitter;
     private final RegisterAllocator registers;
@@ -31,6 +34,7 @@ public class InstructionGenerator {
     private final ArithmeticInstructionGenerator arithmetic;
     private final BitwiseInstructionGenerator bitwise;
     private final FloatingPointInstructionGenerator floating;
+    private final Deque<LoopLabels> loopLabels = new ArrayDeque<>();
 
     public InstructionGenerator(
             AssemblyEmitter emitter,
@@ -76,6 +80,26 @@ public class InstructionGenerator {
             case IF_STATEMENT -> generateIfStatement(node);
             case WHILE_STATEMENT -> generateWhileStatement(node);
             case FOR_STATEMENT -> generateForStatement(node);
+            case BREAK_STATEMENT -> {
+                LoopLabels labels = loopLabels.peek();
+                if (labels == null) {
+                    throw new AssemblyException(
+                            DiagnosticCode.SEM_CONTROL_FLOW,
+                            "break statement is only valid inside a loop",
+                            locationOf(node));
+                }
+                emitter.emit("jmp", labels.breakLabel());
+            }
+            case CONTINUE_STATEMENT -> {
+                LoopLabels labels = loopLabels.peek();
+                if (labels == null) {
+                    throw new AssemblyException(
+                            DiagnosticCode.SEM_CONTROL_FLOW,
+                            "continue statement is only valid inside a loop",
+                            locationOf(node));
+                }
+                emitter.emit("jmp", labels.continueLabel());
+            }
             case VARIABLE_DECLARATION -> {
                 TypeDescriptor targetType = requireStorageType(node.typeName(), node);
                 memory.declare(node.name(), targetType);
@@ -135,7 +159,12 @@ public class InstructionGenerator {
         emitter.emit("test", conditionRegister, conditionRegister);
         registers.free(condition.register());
         emitter.emit("jz", endLabel);
-        generateStatement(node.child(1));
+        loopLabels.push(new LoopLabels(conditionLabel, endLabel));
+        try {
+            generateStatement(node.child(1));
+        } finally {
+            loopLabels.pop();
+        }
         emitter.emit("jmp", conditionLabel);
         emitter.label(endLabel);
     }
@@ -147,6 +176,7 @@ public class InstructionGenerator {
                 generateStatement(node.child(0));
             }
             String conditionLabel = emitter.newLabel("for_condition");
+            String updateLabel = emitter.newLabel("for_update");
             String endLabel = emitter.newLabel("for_end");
             emitter.label(conditionLabel);
             if (node.child(1).kind() != SemanticNode.Kind.EMPTY) {
@@ -156,7 +186,13 @@ public class InstructionGenerator {
                 registers.free(condition.register());
                 emitter.emit("jz", endLabel);
             }
-            generateStatement(node.child(3));
+            loopLabels.push(new LoopLabels(updateLabel, endLabel));
+            try {
+                generateStatement(node.child(3));
+            } finally {
+                loopLabels.pop();
+            }
+            emitter.label(updateLabel);
             if (node.child(2).kind() != SemanticNode.Kind.EMPTY) {
                 generateStatement(node.child(2));
             }
@@ -201,6 +237,7 @@ public class InstructionGenerator {
             case UNARY_EXPRESSION -> emitUnary(node);
             case BINARY_EXPRESSION -> emitBinary(node);
             case CAST_EXPRESSION -> emitCast(node);
+            case UPDATE_EXPRESSION -> emitUpdate(node);
             default -> throw new AssemblyException(
                     DiagnosticCode.GEN_UNSUPPORTED_OPERATION,
                     "Unsupported expression kind: " + node.kind(),
@@ -282,6 +319,38 @@ public class InstructionGenerator {
         String xmm = xmmRegisters.allocate();
         floating.loadVariable(xmm, fpType, memOp);
         return new ExprResult(xmm, fpType);
+    }
+
+    private ExprResult emitUpdate(SemanticNode node) {
+        TypeDescriptor targetType = memory.lookupDescriptor(node.name());
+        if (!(targetType instanceof IntegerType intType)) {
+            throw new AssemblyException(
+                    DiagnosticCode.TYP_TYPE_MISMATCH,
+                    "Increment/decrement is supported only for integral variables",
+                    locationOf(node));
+        }
+        ExprResult oldValue = emitLoad(node.name());
+        boolean isLong = intType == IntegerType.LONG;
+        boolean postfix = "false".equals(node.literal());
+        String oldRegister = oldValue.register();
+
+        if (postfix) {
+            String copy = registers.allocate();
+            emitter.emit("mov", isLong ? RegisterAllocator.reg64(copy) : RegisterAllocator.reg32(copy),
+                    isLong ? RegisterAllocator.reg64(oldRegister) : RegisterAllocator.reg32(oldRegister));
+            emitter.emit("++".equals(node.operator()) ? "inc" : "dec",
+                    isLong ? RegisterAllocator.reg64(oldRegister) : RegisterAllocator.reg32(oldRegister));
+            store(node.name(), targetType, new ExprResult(oldRegister, intType));
+            return new ExprResult(copy, intType);
+        }
+
+        String copy = registers.allocate();
+        emitter.emit("++".equals(node.operator()) ? "inc" : "dec",
+                isLong ? RegisterAllocator.reg64(oldRegister) : RegisterAllocator.reg32(oldRegister));
+        emitter.emit("mov", isLong ? RegisterAllocator.reg64(copy) : RegisterAllocator.reg32(copy),
+                isLong ? RegisterAllocator.reg64(oldRegister) : RegisterAllocator.reg32(oldRegister));
+        store(node.name(), targetType, new ExprResult(oldRegister, intType));
+        return new ExprResult(copy, intType);
     }
 
     private ExprResult emitUnary(SemanticNode node) {

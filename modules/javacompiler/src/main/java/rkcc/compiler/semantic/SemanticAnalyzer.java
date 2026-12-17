@@ -68,6 +68,18 @@ public final class SemanticAnalyzer {
             case IF_STATEMENT -> visitIfStatement(node, state);
             case WHILE_STATEMENT -> visitWhileStatement(node, state);
             case FOR_STATEMENT -> visitForStatement(node, state);
+            case BREAK_STATEMENT -> {
+                if (state.loopDepth == 0) {
+                    report(state, DiagnosticCode.SEM_CONTROL_FLOW,
+                            "break statement is only valid inside a loop", node);
+                }
+            }
+            case CONTINUE_STATEMENT -> {
+                if (state.loopDepth == 0) {
+                    report(state, DiagnosticCode.SEM_CONTROL_FLOW,
+                            "continue statement is only valid inside a loop", node);
+                }
+            }
             case EXPRESSION_STATEMENT -> evaluate(node.child(0), state);
             default -> evaluate(node, state);
         }
@@ -82,7 +94,12 @@ public final class SemanticAnalyzer {
         IdentityHashMap<Symbol, Boolean> booleanBefore =
                 new IdentityHashMap<>(state.finalBooleanSymbols);
 
-        visitStatement(node.child(1), state);
+        state.loopDepth++;
+        try {
+            visitStatement(node.child(1), state);
+        } finally {
+            state.loopDepth--;
+        }
 
         state.assigned.clear();
         state.assigned.addAll(assignedBefore);
@@ -108,7 +125,12 @@ public final class SemanticAnalyzer {
                 Eval condition = evaluate(node.child(1), state);
                 checkBooleanCondition(condition, node.child(1), "for", state);
             }
-            visitStatement(node.child(3), state);
+            state.loopDepth++;
+            try {
+                visitStatement(node.child(3), state);
+            } finally {
+                state.loopDepth--;
+            }
             if (node.child(2).kind() != SemanticNode.Kind.EMPTY) {
                 visitStatement(node.child(2), state);
             }
@@ -292,6 +314,7 @@ public final class SemanticAnalyzer {
             case BOOLEAN_LITERAL -> booleanLiteral(node);
             case BINARY_EXPRESSION -> binary(node, state);
             case UNARY_EXPRESSION -> unary(node, state);
+            case UPDATE_EXPRESSION -> update(node, state);
             case CAST_EXPRESSION -> cast(node, state);
             default -> {
                 report(state, DiagnosticCode.TYP_TYPE_MISMATCH,
@@ -354,6 +377,35 @@ public final class SemanticAnalyzer {
 
     private Eval booleanLiteral(SemanticNode node) {
         return Eval.bool(Boolean.parseBoolean(node.literal()));
+    }
+
+    private Eval update(SemanticNode node, State state) {
+        Symbol symbol = state.symbols.resolve(node.name()).orElse(null);
+        if (symbol == null) {
+            report(state, DiagnosticCode.SEM_UNDEFINED_VARIABLE,
+                    "Variable '" + node.name() + "' is not declared", node);
+            return Eval.unknown();
+        }
+        if (!state.assigned.contains(symbol)) {
+            report(state, DiagnosticCode.SEM_UNINITIALIZED_VARIABLE,
+                    "Variable '" + node.name() + "' might not have been initialized", node);
+        }
+        if (symbol.isFinal()) {
+            report(state, DiagnosticCode.SEM_FINAL_REASSIGNMENT,
+                    "Cannot assign a value to final variable '" + node.name() + "'", node);
+        }
+        if (!(symbol.type() instanceof IntegerType)) {
+            report(state, DiagnosticCode.TYP_TYPE_MISMATCH,
+                    "Increment/decrement operator requires an integral variable, found "
+                            + symbol.type().typeName(), node);
+            return Eval.unknown();
+        }
+        state.assigned.add(symbol);
+        state.finalFloatingSymbols.remove(symbol);
+        state.finalBooleanSymbols.remove(symbol);
+        return symbol.type() instanceof FloatingPointType
+                ? Eval.floating((FloatingPointType) symbol.type(), null)
+                : Eval.integral((IntegerType) symbol.type(), null);
     }
 
     private Eval unary(SemanticNode node, State state) {
@@ -758,6 +810,7 @@ public final class SemanticAnalyzer {
         final IdentityHashMap<Symbol, Boolean> finalBooleanSymbols = new IdentityHashMap<>();
         /** Variables that are definitely assigned (identity of the Symbol instance). */
         final Set<Symbol> assigned = Collections.newSetFromMap(new IdentityHashMap<>());
+        int loopDepth;
         final DiagnosticCollector diagnostics;
         State(DiagnosticCollector diagnostics) { this.diagnostics = diagnostics; }
     }

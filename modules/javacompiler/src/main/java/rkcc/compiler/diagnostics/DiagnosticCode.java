@@ -38,6 +38,7 @@ public enum DiagnosticCode {
     SEM_UNINITIALIZED_VARIABLE("SEM007", CompilerPhase.SEMANTIC_ANALYSIS, "Variable might not have been initialized"),
     SEM_FINAL_REASSIGNMENT("SEM008", CompilerPhase.SEMANTIC_ANALYSIS, "Cannot assign a value to final variable"),
     SEM_CONSTANT_DIVISION_BY_ZERO("SEM009", CompilerPhase.TYPE_CHECKING, "Division by zero in constant expression"),
+    SEM_CONTROL_FLOW("SEM010", CompilerPhase.SEMANTIC_ANALYSIS, "Invalid loop control statement"),
 
     // Code generation and internal errors (GEN001 - GEN003, INT001)
     GEN_UNSUPPORTED_OPERATION("GEN001", CompilerPhase.CODE_GENERATION, "Unsupported operation"),
