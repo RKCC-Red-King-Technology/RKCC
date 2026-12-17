@@ -6,6 +6,7 @@ import rkcc.compiler.diagnostics.Diagnostic;
 import rkcc.compiler.diagnostics.DiagnosticCode;
 import rkcc.compiler.diagnostics.DiagnosticSeverity;
 import rkcc.compiler.diagnostics.SourceLocation;
+import rkcc.compiler.diagnostics.SourceSpan;
 
 /**
  * Unchecked exception thrown by {@link Lexer} when lexical scanning encounters
@@ -55,7 +56,7 @@ public class LexicalException extends CompilerException {
             SourceLocation location,
             String offendingLexeme,
             Throwable cause) {
-        super(buildDiagnostic(code, message, location), cause);
+        super(buildDiagnostic(code, message, location, offendingLexeme), cause);
         this.location = location;
         this.offendingLexeme = offendingLexeme == null ? "" : offendingLexeme;
     }
@@ -77,7 +78,8 @@ public class LexicalException extends CompilerException {
     private static Diagnostic buildDiagnostic(
             DiagnosticCode code,
             String message,
-            SourceLocation location) {
+            SourceLocation location,
+            String offendingLexeme) {
         if (code == null) {
             throw new IllegalArgumentException("code must not be null");
         }
@@ -87,11 +89,19 @@ public class LexicalException extends CompilerException {
         if (location == null) {
             throw new IllegalArgumentException("location must not be null");
         }
+        String detail = offendingLexeme == null || offendingLexeme.isEmpty()
+                ? null
+                : "Remove or replace the offending text '" + offendingLexeme + "'.";
+        SourceSpan span = location == null || offendingLexeme == null || offendingLexeme.isEmpty()
+                ? null
+                : SourceSpan.of(location, offendingLexeme.length());
         return new Diagnostic(
                 code,
                 DiagnosticSeverity.ERROR,
                 CompilerPhase.LEXICAL_ANALYSIS,
                 message.trim(),
-                location);
+                java.util.Optional.ofNullable(location),
+                java.util.Optional.ofNullable(detail),
+                java.util.Optional.ofNullable(span));
     }
 }

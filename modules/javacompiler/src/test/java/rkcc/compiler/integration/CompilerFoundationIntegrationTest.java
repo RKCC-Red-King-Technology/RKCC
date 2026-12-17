@@ -83,7 +83,8 @@ class CompilerFoundationIntegrationTest {
         assertEquals(Optional.of(new SourceLocation(1, 16, 15)), recorded.location());
         assertEquals(
                 "ERROR [LEX001] (Lexical Analysis) at line 1, column 16\n"
-                        + "Unexpected character '@'\n\n"
+                        + "Unexpected character '@'\n"
+                        + "Detail: Remove or replace the offending text '@'.\n\n"
                         + "int value = 10 @ 20;\n"
                         + "               ^",
                 formatter.format(recorded, FoundationTestFixtures.INVALID_LEXICAL_SOURCE));

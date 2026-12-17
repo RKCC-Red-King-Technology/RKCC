@@ -32,6 +32,7 @@ import rkcc.compiler.diagnostics.Diagnostic;
 import rkcc.compiler.diagnostics.DiagnosticCode;
 import rkcc.compiler.diagnostics.DiagnosticCollector;
 import rkcc.compiler.diagnostics.SourceLocation;
+import rkcc.compiler.diagnostics.SourceSpan;
 import rkcc.compiler.lexer.Token;
 import rkcc.compiler.lexer.TokenStream;
 import rkcc.compiler.lexer.TokenType;
@@ -592,7 +593,12 @@ public final class Parser {
                 DiagnosticCode code,
                 String message,
                 SourceLocation location) {
-            CompilerException exception = new CompilerException(Diagnostic.error(code, message, location));
+            CompilerException exception = new CompilerException(Diagnostic.error(
+                    code,
+                    message,
+                    location,
+                    null,
+                    location == null ? null : SourceSpan.point(location)));
             diagnostics.report(exception.getDiagnostic());
             return exception;
         }
@@ -603,7 +609,12 @@ public final class Parser {
                 SourceLocation location,
                 String details) {
             CompilerException exception = new CompilerException(
-                    Diagnostic.error(code, message, location, details));
+                    Diagnostic.error(
+                            code,
+                            message,
+                            location,
+                            details,
+                            location == null ? null : SourceSpan.point(location)));
             diagnostics.report(exception.getDiagnostic());
             return exception;
         }

@@ -306,6 +306,26 @@ public final class CompilerCli {
                 + " (Linux x86-64 ELF64, NASM syntax, integer syscalls / SSE2 + libc for float & double)");
     }
 
+    /**
+     * Formats one diagnostic in the familiar {@code file:line:column: severity [code] message} form.
+     */
+    public static String formatDiagnosticLine(String sourceName, Diagnostic diagnostic) {
+        if (sourceName == null || sourceName.isBlank()) {
+            throw new IllegalArgumentException("sourceName must not be blank");
+        }
+        if (diagnostic == null) {
+            throw new IllegalArgumentException("diagnostic must not be null");
+        }
+        StringBuilder out = new StringBuilder(sourceName);
+        diagnostic.location().ifPresent(location ->
+                out.append(':').append(location.line()).append(':').append(location.column()));
+        out.append(": ")
+                .append(diagnostic.severity().name().toLowerCase())
+                .append(" [").append(diagnostic.code().code()).append("] ")
+                .append(diagnostic.message());
+        return out.toString();
+    }
+
     private static void printUsage(PrintStream stream) {
         stream.println("Usage: rkcc-javac --input <source.java> [options]");
         stream.println("Options:");

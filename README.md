@@ -16,7 +16,7 @@ This is a project, for a Compiler Collection Framework and a Code Editor specifi
 
 - **Source Provenance:** Incrementally updated with full preserved Git history via `git subtree pull --prefix=modules/javacompiler` from [`Krishna2132/JavaCompiler`](https://github.com/Krishna2132/JavaCompiler) (Integration PR `#4` -> Floating-Point PR `#5`, verified `main` commit `abf2487`).
 - **Compiler Architecture:** `Java Source -> Lexer -> ListTokenStream -> Parser (TypeRegistry / IntegralTypeParser / FloatingPointTypeParser) -> AstSemanticAdapter -> SemanticAnalyzer (TypedAst) -> X86AssemblyGenerator -> Linux x86-64 NASM ELF64 (sys_write/ld for integer-only; SSE/SSE2 + libc/libm for float/double)`.
-- **Supported Language Subset:** `byte`, `short`, `char` (unsigned 16-bit), `int`, `long`, IEEE 754 `float` (binary32), `double` (binary64), boolean declarations/literals/assignments and operators, numeric relational/equality comparisons, and `if`/`else`/`while`/`for` statements. Loop updates currently support assignments; `break`/`continue` and increment/decrement statements remain pending.
+- **Supported Language Subset:** `byte`, `short`, `char` (unsigned 16-bit), `int`, `long`, IEEE 754 `float` (binary32), `double` (binary64), boolean declarations/literals/assignments and operators, numeric relational/equality comparisons, `if`/`else`/`while`/`for`, `break`/`continue`, and integral prefix/postfix increment/decrement.
 - **Team Contributions:**
   - **Krishna:** Compiler core contracts (`AbstractTypeParser`, `TypeRegistry`), lexer (including hex floats), token stream, diagnostics, `NumericType`/`FloatingPointType` system, `FloatingPointTypeParser`, explicit casts, SSE/SSE2 backend (`XmmRegisterAllocator`, `FloatingPointInstructionGenerator`), `CompilerPipeline`, `CompilerStageJsonExporter`, `CompilerCli`, native toolchain/execution framework, and differential/randomized test harnesses.
   - **Jatin:** Parser and concrete AST nodes (`rkcc.compiler.parser`, `rkcc.compiler.ast`).
@@ -44,4 +44,4 @@ java -cp modules/javacompiler/target/classes rkcc.compiler.integration.CompilerC
 ### Current Limitations & Future Roadmap
 
 - Native Linux ELF64 assembly/linking/execution requires `nasm`, GNU `ld` (`binutils`), and `gcc` (`libm` for floating-point `fmod`/`fmodf`/`printf`); on Windows hosts without WSL/NASM/GCC, the 11 native execution tests skip cleanly via `NativeTestPreconditions`.
-- Unsupported features: `String`, arrays, `break`/`continue`, increment/decrement statements, methods, classes, MLIR/LLVM backends, and direct Neovim/RKCC Studio UI wiring (planned future milestones).
+- Unsupported features: `String`, arrays, methods, classes, MLIR/LLVM backends, and direct Studio/Neovim platform wiring (planned future work). Module 3 diagnostics provide source locations, spans, details, JSON ranges, caret snippets, and IDE-style CLI formatting.

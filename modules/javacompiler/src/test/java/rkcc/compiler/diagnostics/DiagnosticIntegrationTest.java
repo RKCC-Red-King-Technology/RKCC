@@ -38,7 +38,8 @@ class DiagnosticIntegrationTest {
         Diagnostic diagnostic = collector.getErrors().get(0);
         assertEquals(
                 "ERROR [LEX001] (Lexical Analysis) at line 1, column 12\n"
-                        + "Unexpected character '@'\n\n"
+                        + "Unexpected character '@'\n"
+                        + "Detail: Remove or replace the offending text '@'.\n\n"
                         + "int a = 10 @ 20;\n"
                         + "           ^",
                 formatter.format(diagnostic, source));

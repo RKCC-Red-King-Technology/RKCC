@@ -11,6 +11,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import rkcc.compiler.diagnostics.Diagnostic;
+import rkcc.compiler.diagnostics.DiagnosticCode;
+import rkcc.compiler.diagnostics.SourceLocation;
 
 /**
  * Automated tests for {@link CompilerCli} verifying stage flags, output file
@@ -19,6 +22,17 @@ import org.junit.jupiter.api.io.TempDir;
 class CompilerCliTest {
 
     private final CompilerCli cli = new CompilerCli();
+
+    @Test
+    void formatsDiagnosticsInIdeStyleLineFormat() {
+        Diagnostic diagnostic = Diagnostic.error(
+                DiagnosticCode.SEM_UNDEFINED_VARIABLE,
+                "Variable 'missing' is not declared",
+                new SourceLocation(4, 13, 42));
+        assertEquals(
+                "Broken.java:4:13: error [SEM001] Variable 'missing' is not declared",
+                CompilerCli.formatDiagnosticLine("Broken.java", diagnostic));
+    }
 
     @Test
     void compilesValidFileWritesAssemblyAndDisplaysRequestedStages(@TempDir Path tempDir) throws Exception {

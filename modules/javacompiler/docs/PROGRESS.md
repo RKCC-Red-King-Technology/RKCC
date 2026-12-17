@@ -80,11 +80,21 @@
 - Break/continue outside loops and non-integral updates are rejected semantically.
 - Remaining: native Linux execution validation for the completed Module 2 loop/control-flow subset.
 
+### Module 3 — Compiler Diagnostics (Completed)
+
+- Standardized structured diagnostics across lexer, parser, semantic analysis, and code generation.
+- Added exact 1-based line/column/offset locations and inclusive source spans.
+- Added actionable diagnostic details and stable IDE-style `file:line:column: severity [code] message` formatting.
+- JSON exports now include `details` and `span.start`/`span.end` alongside existing locations.
+- Undefined variables and duplicate declarations include correction guidance.
+- Parser and lexical diagnostics preserve source snippets and caret formatting.
+- Verification: focused diagnostics suite passes; full module verification is required for final completion.
+
 ### Open TODOs & Future Work
 
-- [ ] **Compiler Diagnostics Module 3:** Source spans and structured IDE exports are added; continue with lexical/syntax recovery, unified diagnostic filtering, and Studio diagnostics navigation.
+- [ ] **String type module integration (Ayush):** Implement `StringType` / `StringTypeParser` and string literal lowering once submitted.
+- [ ] **Studio diagnostics navigation:** Connect the exported IDE-style line format and JSON spans/details to RKCC Studio problem navigation.
 - [ ] **Native validation (Module 2 follow-up):** Run boolean, conditional, and loop output through Linux NASM native execution.
-- [ ] **String type module integration (Ayush):** Implement `StringType` / `StringTypeParser` extending `AbstractTypeParser` and string literal/rodata lowering once submitted.
 - [x] **Linux x86-64 NASM + `ld` native execution of the `8` skipped tests:** Verified in GitHub Actions run [`46618906308`](https://github.com/Krishna2132/JavaCompiler/actions/runs/46618906308) on `ubuntu-latest` (`CodeGeneratorTest` `9/9`, `BackendHardeningAndSemanticsTest` `4/4`, `DifferentialTestingHarnessTest` `2/2`, `RandomizedArithmeticTest` `2/2` passed, `0` skipped). Windows-local execution remains skipped when `wsl`/`nasm` are absent.
 - [x] **Re-run GitHub Actions CI after `BUG-05` fix:** Both `Windows Maven Verification` ([142552332720](https://github.com/Krishna2132/JavaCompiler/actions/runs/46621560452/job/142552332720)) and `Linux x86-64 NASM Native Verification` ([142552332036](https://github.com/Krishna2132/JavaCompiler/actions/runs/46621560452/job/142552332036)) **passed** in run [`46621560452`](https://github.com/Krishna2132/JavaCompiler/actions/runs/46621560452) (`6dbbfce`) with zero skipped tests on Linux and native CLI sample execution passing.
 - [x] **Floating-Point (`float`, `double`), Explicit Primitive Casts & SSE/SSE2 Backend (`krishna/floating-point`):** Implemented `NumericType`, `FloatingPointType`, `FloatingPointLiteralParser` (decimal + hex float `0x...p...`), `NumericTypePromotion`, `NumericConversion`, `FloatingPointTypeParser`, `CastExpressionNode`, `XmmRegisterAllocator`, `FloatingPointInstructionGenerator` (`movss`/`movsd`, `xorps`/`xorpd`, `fmodf`/`fmod`, JLS 5.1.3 narrowing guards), dual `ld` vs `gcc -no-pie -lm` native linking, CLI/JSON updates, and `examples/07`–`16`. Verified on Windows (`184` tests, `173` passing, `11` toolchain-skipped, `87.3%` instruction / `76.6%` branch JaCoCo coverage); Linux native execution awaits CI run on `krishna/floating-point`.
