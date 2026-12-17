@@ -19,7 +19,8 @@ public record Diagnostic(
         CompilerPhase phase,
         String message,
         Optional<SourceLocation> location,
-        Optional<String> details) {
+        Optional<String> details,
+        Optional<SourceSpan> span) {
 
     public Diagnostic {
         if (code == null) {
@@ -40,8 +41,21 @@ public record Diagnostic(
         if (details == null) {
             throw new IllegalArgumentException("details Optional must not be null");
         }
+        if (span == null) {
+            throw new IllegalArgumentException("span Optional must not be null");
+        }
         message = message.trim();
         details = details.map(String::trim).filter(s -> !s.isEmpty());
+    }
+
+    public Diagnostic(
+            DiagnosticCode code,
+            DiagnosticSeverity severity,
+            CompilerPhase phase,
+            String message,
+            Optional<SourceLocation> location,
+            Optional<String> details) {
+        this(code, severity, phase, message, location, details, Optional.empty());
     }
 
     /**
@@ -53,7 +67,7 @@ public record Diagnostic(
             CompilerPhase phase,
             String message,
             SourceLocation location) {
-        this(code, severity, phase, message, Optional.ofNullable(location), Optional.empty());
+        this(code, severity, phase, message, Optional.ofNullable(location), Optional.empty(), Optional.empty());
     }
 
     /**
@@ -66,7 +80,8 @@ public record Diagnostic(
             String message,
             SourceLocation location,
             String details) {
-        this(code, severity, phase, message, Optional.ofNullable(location), Optional.ofNullable(details));
+        this(code, severity, phase, message, Optional.ofNullable(location),
+                Optional.ofNullable(details), Optional.empty());
     }
 
     /**
@@ -89,6 +104,37 @@ public record Diagnostic(
             SourceLocation location,
             String details) {
         return new Diagnostic(code, DiagnosticSeverity.ERROR, phase, message, location, details);
+    }
+
+    public static Diagnostic error(
+            DiagnosticCode code,
+            String message,
+            SourceLocation location,
+            String details) {
+        return new Diagnostic(
+                code,
+                DiagnosticSeverity.ERROR,
+                code.defaultPhase(),
+                message,
+                Optional.ofNullable(location),
+                Optional.ofNullable(details),
+                Optional.empty());
+    }
+
+    public static Diagnostic error(
+            DiagnosticCode code,
+            String message,
+            SourceLocation location,
+            String details,
+            SourceSpan span) {
+        return new Diagnostic(
+                code,
+                DiagnosticSeverity.ERROR,
+                code.defaultPhase(),
+                message,
+                Optional.ofNullable(location),
+                Optional.ofNullable(details),
+                Optional.ofNullable(span));
     }
 
     /**

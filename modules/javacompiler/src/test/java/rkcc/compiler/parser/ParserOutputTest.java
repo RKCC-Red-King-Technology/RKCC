@@ -61,7 +61,8 @@ class ParserOutputTest {
         assertEquals(
                 "ERROR [SYN004] (Syntax Analysis) at line 1, column 13\n"
                         + "Expected an integer literal, variable name, unary operator, or '('; "
-                        + "found SEMICOLON ';' at 1:13\n\n"
+                        + "found SEMICOLON ';' at 1:13\n"
+                        + "Detail: Replace the unexpected token with a valid expression, or remove it if it is extra.\n\n"
                         + "int a = 10 +;\n"
                         + "            ^",
                 new DiagnosticFormatter().format(diagnostics.getDiagnostics().get(0), source));

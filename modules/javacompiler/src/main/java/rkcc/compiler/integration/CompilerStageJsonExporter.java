@@ -27,6 +27,7 @@ import rkcc.compiler.ast.VariableReferenceNode;
 import rkcc.compiler.ast.WhileStatementNode;
 import rkcc.compiler.diagnostics.Diagnostic;
 import rkcc.compiler.diagnostics.SourceLocation;
+import rkcc.compiler.diagnostics.SourceSpan;
 import rkcc.compiler.lexer.Token;
 import rkcc.compiler.semantic.SemanticAnalysisResult;
 import rkcc.compiler.semantic.Symbol;
@@ -337,7 +338,9 @@ public final class CompilerStageJsonExporter {
             appendStringField(out, 3, "severity", d.severity().name(), false);
             appendStringField(out, 3, "phase", d.phase().name(), false);
             appendStringField(out, 3, "message", d.message(), false);
-            appendOptionalLocationField(out, 3, d.location(), true);
+            appendOptionalLocationField(out, 3, d.location(), false);
+            appendOptionalDetailsField(out, 3, d.details(), false);
+            appendOptionalSpanField(out, 3, d.span(), true);
             indent(out, 2).append('}');
             if (i + 1 < diagnostics.size()) {
                 out.append(',');
@@ -373,6 +376,47 @@ public final class CompilerStageJsonExporter {
         } else {
             appendField(out, depth, "location", "null", last);
         }
+    }
+
+    private static void appendOptionalDetailsField(
+            StringBuilder out,
+            int depth,
+            Optional<String> details,
+            boolean last) {
+        appendField(
+                out,
+                depth,
+                "details",
+                details.map(CompilerStageJsonExporter::quote).orElse("null"),
+                last);
+    }
+
+    private static void appendOptionalSpanField(
+            StringBuilder out,
+            int depth,
+            Optional<SourceSpan> span,
+            boolean last) {
+        if (span.isEmpty()) {
+            appendField(out, depth, "span", "null", last);
+            return;
+        }
+        SourceSpan value = span.get();
+        indent(out, depth).append("\"span\": {\"start\": ")
+                .append(locationJson(value.start()))
+                .append(", \"end\": ")
+                .append(locationJson(value.end()))
+                .append('}');
+        if (!last) {
+            out.append(',');
+        }
+        out.append('\n');
+    }
+
+    private static String locationJson(SourceLocation location) {
+        return "{\"line\": " + location.line()
+                + ", \"column\": " + location.column()
+                + ", \"offset\": " + location.offset()
+                + '}';
     }
 
     private static void appendStringField(

@@ -11,6 +11,7 @@ import rkcc.compiler.diagnostics.Diagnostic;
 import rkcc.compiler.diagnostics.DiagnosticCode;
 import rkcc.compiler.diagnostics.DiagnosticCollector;
 import rkcc.compiler.diagnostics.SourceLocation;
+import rkcc.compiler.diagnostics.SourceSpan;
 import rkcc.compiler.types.FloatingPointLiteralParser;
 import rkcc.compiler.types.FloatingPointType;
 import rkcc.compiler.types.BooleanType;
@@ -260,7 +261,9 @@ public final class SemanticAnalyzer {
         if (!state.symbols.declareLocal(symbol)) {
             report(state, DiagnosticCode.SEM_DUPLICATE_DECLARATION,
                     "Variable '" + node.name() + "' is already declared in "
-                            + (sameScope ? "this scope" : "an enclosing scope"), node);
+                            + (sameScope ? "this scope" : "an enclosing scope"),
+                    "Choose a unique variable name or remove this declaration.",
+                    node);
         } else if (initializer != null) {
             // A declaration with an initializer is definitely assigned.
             state.assigned.add(symbol);
@@ -330,7 +333,9 @@ public final class SemanticAnalyzer {
         Symbol symbol = state.symbols.resolve(node.name()).orElse(null);
         if (symbol == null) {
             report(state, DiagnosticCode.SEM_UNDEFINED_VARIABLE,
-                    "Variable '" + node.name() + "' is not declared", node);
+                    "Variable '" + node.name() + "' is not declared",
+                    "Declare '" + node.name() + "' before this use or check the variable name.",
+                    node);
             return Eval.unknown();
         }
         if (!state.assigned.contains(symbol)) {
@@ -383,7 +388,9 @@ public final class SemanticAnalyzer {
         Symbol symbol = state.symbols.resolve(node.name()).orElse(null);
         if (symbol == null) {
             report(state, DiagnosticCode.SEM_UNDEFINED_VARIABLE,
-                    "Variable '" + node.name() + "' is not declared", node);
+                    "Variable '" + node.name() + "' is not declared",
+                    "Declare '" + node.name() + "' before this use or check the variable name.",
+                    node);
             return Eval.unknown();
         }
         if (!state.assigned.contains(symbol)) {
@@ -741,6 +748,21 @@ public final class SemanticAnalyzer {
 
     private void report(State state, DiagnosticCode code, String message, SemanticNode node) {
         state.diagnostics.reportError(code, message == null ? code.defaultDescription() : message, location(node));
+    }
+
+    private void report(
+            State state,
+            DiagnosticCode code,
+            String message,
+            String details,
+            SemanticNode node) {
+        SourceLocation location = location(node);
+        state.diagnostics.report(Diagnostic.error(
+                code,
+                message == null ? code.defaultDescription() : message,
+                location,
+                details,
+                location == null ? null : SourceSpan.point(location)));
     }
 
     private SourceLocation location(SemanticNode node) {

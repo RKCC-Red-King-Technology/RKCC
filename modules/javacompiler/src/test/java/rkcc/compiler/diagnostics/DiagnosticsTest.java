@@ -66,6 +66,26 @@ class DiagnosticsTest {
     }
 
     @Test
+    void createsSourceSpansAndSpannedDiagnostics() {
+        SourceLocation start = new SourceLocation(3, 4, 20);
+        SourceSpan span = SourceSpan.of(start, 5);
+        Diagnostic diagnostic = Diagnostic.error(
+                DiagnosticCode.SEM_UNDEFINED_VARIABLE,
+                "Variable 'missing' is not declared",
+                start,
+                "Declare 'missing' before this use or check the variable name.",
+                span);
+
+        assertEquals(24, span.end().offset());
+        assertEquals(8, span.end().column());
+        assertEquals(span, diagnostic.span().orElseThrow());
+        assertTrue(diagnostic.details().orElseThrow().contains("Declare"));
+        assertThrows(IllegalArgumentException.class,
+                () -> new SourceSpan(start, new SourceLocation(3, 3, 19)));
+        assertThrows(IllegalArgumentException.class, () -> SourceSpan.of(start, 0));
+    }
+
+    @Test
     void verifiesDiagnosticCodesSeveritiesAndCompilerPhases() {
         assertTrue(DiagnosticSeverity.ERROR.isError());
         assertFalse(DiagnosticSeverity.ERROR.isWarning());

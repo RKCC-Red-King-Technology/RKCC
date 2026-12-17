@@ -82,6 +82,7 @@
 
 ### Open TODOs & Future Work
 
+- [ ] **Compiler Diagnostics Module 3:** Source spans and structured IDE exports are added; continue with lexical/syntax recovery, unified diagnostic filtering, and Studio diagnostics navigation.
 - [ ] **Native validation (Module 2 follow-up):** Run boolean, conditional, and loop output through Linux NASM native execution.
 - [ ] **String type module integration (Ayush):** Implement `StringType` / `StringTypeParser` extending `AbstractTypeParser` and string literal/rodata lowering once submitted.
 - [x] **Linux x86-64 NASM + `ld` native execution of the `8` skipped tests:** Verified in GitHub Actions run [`46618906308`](https://github.com/Krishna2132/JavaCompiler/actions/runs/46618906308) on `ubuntu-latest` (`CodeGeneratorTest` `9/9`, `BackendHardeningAndSemanticsTest` `4/4`, `DifferentialTestingHarnessTest` `2/2`, `RandomizedArithmeticTest` `2/2` passed, `0` skipped). Windows-local execution remains skipped when `wsl`/`nasm` are absent.

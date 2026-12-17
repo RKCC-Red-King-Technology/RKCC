@@ -560,7 +560,8 @@ public final class Parser {
                     code,
                     "Expected an integer literal, variable name, unary operator, or '('; found "
                             + describe(actual),
-                    actual.location());
+                    actual.location(),
+                    "Replace the unexpected token with a valid expression, or remove it if it is extra.");
         }
 
         private Expression binary(Expression left, Token operator, Expression right) {
@@ -592,6 +593,17 @@ public final class Parser {
                 String message,
                 SourceLocation location) {
             CompilerException exception = new CompilerException(Diagnostic.error(code, message, location));
+            diagnostics.report(exception.getDiagnostic());
+            return exception;
+        }
+
+        private CompilerException syntaxError(
+                DiagnosticCode code,
+                String message,
+                SourceLocation location,
+                String details) {
+            CompilerException exception = new CompilerException(
+                    Diagnostic.error(code, message, location, details));
             diagnostics.report(exception.getDiagnostic());
             return exception;
         }

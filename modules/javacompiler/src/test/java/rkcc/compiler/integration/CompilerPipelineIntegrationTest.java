@@ -200,6 +200,23 @@ class CompilerPipelineIntegrationTest {
     }
 
     @Test
+    void exportsActionableDiagnosticDetailsAndLocationsToJson() {
+        CompilationResult result = pipeline.compile(
+                "diagnostic.java",
+                "int value = missing;");
+        String json = jsonExporter.toJson(result);
+
+        assertFalse(result.success());
+        assertTrue(json.contains("\"code\": \"SEM001\""));
+        assertTrue(json.contains("\"details\":"));
+        assertTrue(json.contains("Declare 'missing'"));
+        assertTrue(json.contains("\"location\":"));
+        assertTrue(json.contains("\"line\":"));
+        assertTrue(json.contains("\"column\":"));
+        assertTrue(json.contains("\"offset\":"));
+    }
+
+    @Test
     void supportsSemanticOnlyCompilationWithoutBackendGeneration() {
         CompilationRequest request = new CompilationRequest(
                 "semantic-only.java",
