@@ -463,4 +463,48 @@ class CompilerPipelineIntegrationTest {
                 "int index; for (index = 0; index < 1; index = index + 1) { } int copy = index;");
         assertTrue(outerAssignment.success(), outerAssignment.formatDiagnostics(""));
     }
+
+    @Test
+    void compilesBreakContinueAndIncrementDecrementUpdates() {
+        String source = """
+                int i = 0;
+                while (i < 10) {
+                    i++;
+                    if (i == 2) {
+                        continue;
+                    }
+                    if (i == 4) {
+                        break;
+                    }
+                }
+                int j = 0;
+                for (; j < 3; ++j) {
+                    j--;
+                }
+                """;
+
+        CompilationResult result = pipeline.compile("loop-control.java", source);
+        assertTrue(result.success(), result.formatDiagnostics(source));
+        assertTrue(result.formattedAst().orElseThrow().contains("UpdateExpression"));
+        assertTrue(result.assembly().orElseThrow().contains("jmp "));
+        assertTrue(jsonExporter.toJson(result).contains("BreakStatement"));
+    }
+
+    @Test
+    void rejectsLoopControlOutsideLoopsAndInvalidUpdateTargets() {
+        CompilationResult breakOutside = pipeline.compile("break-outside.java", "break;");
+        assertFalse(breakOutside.success());
+        assertEquals(DiagnosticCode.SEM_CONTROL_FLOW, breakOutside.diagnostics().get(0).code());
+
+        CompilationResult continueOutside = pipeline.compile("continue-outside.java", "continue;");
+        assertFalse(continueOutside.success());
+        assertEquals(DiagnosticCode.SEM_CONTROL_FLOW, continueOutside.diagnostics().get(0).code());
+
+        CompilationResult booleanUpdate = pipeline.compile(
+                "boolean-update.java", "boolean enabled = true; enabled++;");
+        assertFalse(booleanUpdate.success());
+        assertEquals(DiagnosticCode.TYP_TYPE_MISMATCH,
+                booleanUpdate.diagnostics().get(0).code());
+
+    }
 }

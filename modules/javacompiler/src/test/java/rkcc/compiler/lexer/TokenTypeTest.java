@@ -120,6 +120,8 @@ class TokenTypeTest {
 
         assertEquals("++", TokenType.INCREMENT.fixedLexeme().orElseThrow());
         assertEquals("--", TokenType.DECREMENT.fixedLexeme().orElseThrow());
+        assertEquals("break", TokenType.BREAK.fixedLexeme().orElseThrow());
+        assertEquals("continue", TokenType.CONTINUE.fixedLexeme().orElseThrow());
         assertEquals("(", TokenType.LEFT_PAREN.fixedLexeme().orElseThrow());
         assertEquals(")", TokenType.RIGHT_PAREN.fixedLexeme().orElseThrow());
         assertEquals("{", TokenType.LEFT_BRACE.fixedLexeme().orElseThrow());

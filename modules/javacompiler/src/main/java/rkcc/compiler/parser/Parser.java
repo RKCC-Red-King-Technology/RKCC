@@ -233,7 +233,22 @@ public final class Parser {
 
             Optional<AssignmentNode> update = Optional.empty();
             if (!tokens.check(TokenType.RIGHT_PAREN)) {
-                if (tokens.check(TokenType.IDENTIFIER)
+                if ((tokens.check(TokenType.INCREMENT) || tokens.check(TokenType.DECREMENT))) {
+                    Token operator = tokens.advance();
+                    Token identifier = expect(
+                            TokenType.IDENTIFIER,
+                            "Expected a variable name after '" + operator.lexeme() + "'");
+                    update = Optional.of(new AssignmentNode(
+                            identifier.lexeme(),
+                            new BinaryExpressionNode(
+                                    new VariableReferenceNode(identifier.lexeme(), identifier.location()),
+                                    operator.type() == TokenType.INCREMENT
+                                            ? new Token(TokenType.PLUS, "+", operator.location())
+                                            : new Token(TokenType.MINUS, "-", operator.location()),
+                                    new IntegerLiteralNode("1", operator.location()),
+                                    identifier.location()),
+                            identifier.location()));
+                } else if (tokens.check(TokenType.IDENTIFIER)
                         && (tokens.peek(1).is(TokenType.INCREMENT)
                         || tokens.peek(1).is(TokenType.DECREMENT))) {
                     Token identifier = tokens.advance();

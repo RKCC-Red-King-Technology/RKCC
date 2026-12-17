@@ -71,13 +71,14 @@
 - Verification: `mvn -B -f modules/javacompiler/pom.xml clean verify` — 208 tests, 0 failures, 0 errors, 11 native-toolchain skips; all 13 focused pipeline tests pass.
 - Remaining: loop support and native execution validation on Linux.
 
-### Loop Statements — `while` / `for` (In Progress)
+### Loop Statements — `while` / `for` (Completed)
 
 - Added `while` and three-clause `for` parsing, including optional `for` initializer, condition, and update clauses.
 - Added loop-variable scoping, boolean-condition validation, conservative post-loop definite assignment, and correct loop-back/exit NASM branches.
-- `for` initializer supports a declaration or assignment; the update clause supports assignment. `break`, `continue`, and increment/decrement statements are not included yet.
-- Verification: `mvn -B -f modules/javacompiler/pom.xml clean verify` — 210 tests, 0 failures, 0 errors, 11 native-toolchain skips; focused loop/control-flow tests pass.
-- Remaining: native Linux execution validation for loops and boolean conditions.
+- `for` initializer supports a declaration or assignment; the update clause supports assignment, `++`, or `--`.
+- Added `break` and `continue` for loops, nearest-loop target generation, and prefix/postfix integral increment/decrement expressions.
+- Break/continue outside loops and non-integral updates are rejected semantically.
+- Remaining: native Linux execution validation for the completed Module 2 loop/control-flow subset.
 
 ### Open TODOs & Future Work
 
