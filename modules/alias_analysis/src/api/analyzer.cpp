@@ -1,6 +1,7 @@
 #include "api/analysis_impl.h"
 
 #include "alias/alias_validator.h"
+#include "andersen/andersen_analysis.h"
 #include "cfg/cfg_builder.h"
 #include "ir/ir_generator.h"
 #include "ir/ir_validator.h"
@@ -39,6 +40,16 @@ AnalysisResult runBufferPipeline(const SourceBuffer& buffer,
                                  const AnalysisOptions& options) {
     auto data = std::make_shared<detail::AnalysisResultData>();
     data->options = options;
+
+    if (options.algorithm != AnalysisAlgorithm::Sequential &&
+        options.algorithm != AnalysisAlgorithm::Andersen) {
+        diagEngine.reportError("API-002",
+                               CompilerPhase::Source,
+                               "Unsupported AnalysisAlgorithm option",
+                               SourceRange{});
+        populateDiagnostics(diagEngine, *data);
+        return AnalysisResult(data);
+    }
 
     Lexer lexer(buffer, diagEngine);
     const std::vector<Token> tokens = lexer.tokenize();
@@ -95,15 +106,42 @@ AnalysisResult runBufferPipeline(const SourceBuffer& buffer,
         return AnalysisResult(data);
     }
 
-    PointsToAnalysis pointsToEngine(diagEngine);
-    data->pointsToResult = pointsToEngine.analyze(*data->irResult.program, data->cfgResult);
-    if (!data->pointsToResult.success() || diagEngine.hasErrors()) {
-        data->irResult = IRGenerationResult{};
-        data->tacResult = TACFormattingResult{};
-        data->cfgResult = CFGBuildResult{};
-        data->pointsToResult = PointsToAnalysisResult{};
-        populateDiagnostics(diagEngine, *data);
-        return AnalysisResult(data);
+    if (options.algorithm == AnalysisAlgorithm::Andersen) {
+        AndersenAnalysis andersenEngine(diagEngine);
+        data->andersenResult = andersenEngine.analyze(*data->irResult.program, data->cfgResult);
+        if (!data->andersenResult.success() || diagEngine.hasErrors()) {
+            data->irResult = IRGenerationResult{};
+            data->tacResult = TACFormattingResult{};
+            data->cfgResult = CFGBuildResult{};
+            data->andersenResult = AndersenAnalysisResult{};
+            populateDiagnostics(diagEngine, *data);
+            return AnalysisResult(data);
+        }
+        const AndersenSolverStats& s = data->andersenResult.totalStats;
+        data->statistics.pointerNodes = s.pointerNodes;
+        data->statistics.memoryObjects = s.memoryObjects;
+        data->statistics.addressOfConstraints = s.addressOfConstraints;
+        data->statistics.copyConstraints = s.copyConstraints;
+        data->statistics.uniqueEdges = s.uniqueEdges;
+        data->statistics.discoveredFacts = s.discoveredFacts;
+        data->statistics.worklistPops = s.worklistPops;
+        data->statistics.successfulPropagations = s.successfulPropagations;
+        data->statistics.duplicatePropagations = s.duplicatePropagations;
+    } else {
+        PointsToAnalysis pointsToEngine(diagEngine);
+        data->pointsToResult = pointsToEngine.analyze(*data->irResult.program, data->cfgResult);
+        if (!data->pointsToResult.success() || diagEngine.hasErrors()) {
+            data->irResult = IRGenerationResult{};
+            data->tacResult = TACFormattingResult{};
+            data->cfgResult = CFGBuildResult{};
+            data->pointsToResult = PointsToAnalysisResult{};
+            populateDiagnostics(diagEngine, *data);
+            return AnalysisResult(data);
+        }
+        for (const FunctionPointsToResult& fn : data->pointsToResult.functions) {
+            data->statistics.memoryObjects += fn.memoryModel.size();
+            data->statistics.pointerNodes += fn.lastReachableState.pointerCount();
+        }
     }
 
     data->tacLines = data->tacResult.textLines();

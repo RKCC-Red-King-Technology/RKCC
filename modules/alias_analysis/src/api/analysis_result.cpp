@@ -1,6 +1,7 @@
 #include "api/analysis_impl.h"
 
 #include "alias/alias_printer.h"
+#include "andersen/andersen_printer.h"
 #include "cfg/cfg_printer.h"
 #include "points_to/points_to_printer.h"
 
@@ -32,30 +33,14 @@ const PointsToState* selectStateForEntryQuery(const FunctionPointsToResult& fnRe
                : &snap->after;
 }
 
-std::vector<PointsToEntry> collectPointsToEntries(const detail::AnalysisResultData& data,
-                                                  std::string_view functionName,
-                                                  ProgramPointSelection selection,
-                                                  InstructionId instructionId) {
+std::vector<PointsToEntry> collectEntriesFromState(const PointsToState& state,
+                                                   const AbstractMemoryModel& model,
+                                                   const std::string& functionName) {
     std::vector<PointsToEntry> entries;
-    if (!data.ok || !data.pointsToResult.success()) {
-        return entries;
-    }
-
-    const FunctionPointsToResult* fnRes =
-        data.pointsToResult.findFunction(std::string(functionName));
-    if (fnRes == nullptr) {
-        return entries;
-    }
-
-    const PointsToState* state = selectStateForEntryQuery(*fnRes, selection, instructionId);
-    if (state == nullptr) {
-        return entries;
-    }
-
-    for (const auto& [ptrId, ptrState] : state->pointerStates()) {
+    for (const auto& [ptrId, ptrState] : state.pointerStates()) {
         PointsToEntry entry;
         entry.pointerId = detail::toPublicPointerId(ptrId);
-        entry.functionName = fnRes->functionName;
+        entry.functionName = functionName;
         entry.mayBeUninitialized = ptrState.mayBeUninitialized;
         entry.mayBeUnknown = ptrState.mayBeUnknown;
         entry.mayBeNull = ptrState.mayBeNull;
@@ -63,7 +48,7 @@ std::vector<PointsToEntry> collectPointsToEntries(const detail::AnalysisResultDa
 
         if (ptrId.isTemporary()) {
             entry.pointerName = "t" + std::to_string(ptrId.rawId);
-        } else if (const AbstractObject* obj = fnRes->memoryModel.findObjectBySymbol(ptrId.rawId)) {
+        } else if (const AbstractObject* obj = model.findObjectBySymbol(ptrId.rawId)) {
             entry.pointerName = obj->name;
         } else {
             entry.pointerName = "sym#" + std::to_string(ptrId.rawId);
@@ -71,7 +56,7 @@ std::vector<PointsToEntry> collectPointsToEntries(const detail::AnalysisResultDa
 
         for (MemoryLocationId locId : ptrState.locations.elements()) {
             entry.targetLocationIds.push_back(locId);
-            if (const AbstractObject* targetObj = fnRes->memoryModel.findObject(locId)) {
+            if (const AbstractObject* targetObj = model.findObject(locId)) {
                 entry.targetNames.push_back(targetObj->name);
             } else {
                 entry.targetNames.push_back("L" + std::to_string(locId));
@@ -79,8 +64,44 @@ std::vector<PointsToEntry> collectPointsToEntries(const detail::AnalysisResultDa
         }
         entries.push_back(std::move(entry));
     }
-
     return entries;
+}
+
+std::vector<PointsToEntry> collectPointsToEntries(const detail::AnalysisResultData& data,
+                                                  std::string_view functionName,
+                                                  ProgramPointSelection selection,
+                                                  InstructionId instructionId) {
+    if (!data.ok) {
+        return {};
+    }
+
+    if (data.options.algorithm == AnalysisAlgorithm::Andersen) {
+        if (!data.andersenResult.success() ||
+            selection != ProgramPointSelection::LastReachableState) {
+            return {};
+        }
+        const FunctionAndersenResult* fnRes =
+            data.andersenResult.findFunction(std::string(functionName));
+        if (fnRes == nullptr) {
+            return {};
+        }
+        return collectEntriesFromState(
+            fnRes->functionWideState, fnRes->memoryModel, fnRes->functionName);
+    }
+
+    if (!data.pointsToResult.success()) {
+        return {};
+    }
+    const FunctionPointsToResult* fnRes =
+        data.pointsToResult.findFunction(std::string(functionName));
+    if (fnRes == nullptr) {
+        return {};
+    }
+    const PointsToState* state = selectStateForEntryQuery(*fnRes, selection, instructionId);
+    if (state == nullptr) {
+        return {};
+    }
+    return collectEntriesFromState(*state, fnRes->memoryModel, fnRes->functionName);
 }
 
 } // namespace
@@ -93,6 +114,14 @@ AnalysisResult::AnalysisResult(std::shared_ptr<const detail::AnalysisResultData>
 
 bool AnalysisResult::ok() const noexcept {
     return data_ && data_->ok;
+}
+
+AnalysisAlgorithm AnalysisResult::algorithm() const noexcept {
+    return data_ ? data_->options.algorithm : AnalysisAlgorithm::Sequential;
+}
+
+const AnalysisStatistics& AnalysisResult::statistics() const noexcept {
+    return data_ ? data_->statistics : emptyData().statistics;
 }
 
 const std::vector<AnalysisDiagnostic>& AnalysisResult::diagnostics() const noexcept {
@@ -152,21 +181,26 @@ AliasQueryResult AnalysisResult::queryAlias(std::string_view lhs,
                                             ProgramPointSelection selection,
                                             std::uint32_t instructionId,
                                             std::string_view functionName) const {
+    AliasAnalysis engine;
     if (!ok()) {
-        AliasAnalysis engine;
+        if (algorithm() == AnalysisAlgorithm::Andersen) {
+            AndersenAnalysisResult emptyAnd;
+            return detail::toPublicAliasQueryResult(
+                engine.queryAndersenByName(
+                    emptyAnd, lhs, rhs, std::string(functionName), selection, instructionId));
+        }
         PointsToAnalysisResult emptyPta;
         return detail::toPublicAliasQueryResult(
             engine.queryByName(emptyPta, lhs, rhs, std::string(functionName), selection, instructionId));
     }
 
-    AliasAnalysis engine;
-    return detail::toPublicAliasQueryResult(
-        engine.queryByName(data_->pointsToResult,
-                           lhs,
-                           rhs,
-                           std::string(functionName),
-                           selection,
-                           instructionId));
+    if (data_->options.algorithm == AnalysisAlgorithm::Andersen) {
+        return detail::toPublicAliasQueryResult(engine.queryAndersenByName(
+            data_->andersenResult, lhs, rhs, std::string(functionName), selection, instructionId));
+    }
+
+    return detail::toPublicAliasQueryResult(engine.queryByName(
+        data_->pointsToResult, lhs, rhs, std::string(functionName), selection, instructionId));
 }
 
 AliasQueryResult AnalysisResult::queryAlias(PublicPointerId lhs,
@@ -181,13 +215,20 @@ AliasQueryResult AnalysisResult::queryAlias(PublicPointerId lhs,
     q.selection = selection;
     q.instructionId = instructionId;
 
+    AliasAnalysis engine;
     if (!ok()) {
-        AliasAnalysis engine;
+        if (algorithm() == AnalysisAlgorithm::Andersen) {
+            AndersenAnalysisResult emptyAnd;
+            return detail::toPublicAliasQueryResult(engine.queryAndersen(emptyAnd, q));
+        }
         PointsToAnalysisResult emptyPta;
         return detail::toPublicAliasQueryResult(engine.query(emptyPta, q));
     }
 
-    AliasAnalysis engine;
+    if (data_->options.algorithm == AnalysisAlgorithm::Andersen) {
+        return detail::toPublicAliasQueryResult(engine.queryAndersen(data_->andersenResult, q));
+    }
+
     return detail::toPublicAliasQueryResult(engine.query(data_->pointsToResult, q));
 }
 
@@ -200,14 +241,31 @@ std::optional<PublicPointerId> AnalysisResult::findPointerId(
         return std::nullopt;
     }
 
-    const FunctionPointsToResult* fnRes =
-        data_->pointsToResult.findFunction(std::string(functionName));
-    if (fnRes == nullptr) {
-        return std::nullopt;
+    const PointsToState* state = nullptr;
+    const AbstractMemoryModel* model = nullptr;
+
+    if (data_->options.algorithm == AnalysisAlgorithm::Andersen) {
+        if (selection != ProgramPointSelection::LastReachableState) {
+            return std::nullopt;
+        }
+        const FunctionAndersenResult* fnRes =
+            data_->andersenResult.findFunction(std::string(functionName));
+        if (fnRes == nullptr) {
+            return std::nullopt;
+        }
+        state = &fnRes->functionWideState;
+        model = &fnRes->memoryModel;
+    } else {
+        const FunctionPointsToResult* fnRes =
+            data_->pointsToResult.findFunction(std::string(functionName));
+        if (fnRes == nullptr) {
+            return std::nullopt;
+        }
+        state = selectStateForEntryQuery(*fnRes, selection, instructionId);
+        model = &fnRes->memoryModel;
     }
 
-    const PointsToState* state = selectStateForEntryQuery(*fnRes, selection, instructionId);
-    if (state == nullptr) {
+    if (state == nullptr || model == nullptr) {
         return std::nullopt;
     }
 
@@ -217,7 +275,14 @@ std::optional<PublicPointerId> AnalysisResult::findPointerId(
         if (!ptrId.isSymbol()) {
             continue;
         }
-        const AbstractObject* obj = fnRes->memoryModel.findObjectBySymbol(ptrId.rawId);
+        if (data_->options.algorithm == AnalysisAlgorithm::Andersen) {
+            const FunctionAndersenResult* fnRes =
+                data_->andersenResult.findFunction(std::string(functionName));
+            if (fnRes != nullptr && !fnRes->isActiveAtExit(ptrId)) {
+                continue;
+            }
+        }
+        const AbstractObject* obj = model->findObjectBySymbol(ptrId.rawId);
         if (obj != nullptr && obj->name == name) {
             if (matched.has_value()) {
                 return std::nullopt; // Ambiguous active symbol
@@ -254,8 +319,18 @@ std::vector<AliasQueryResult> AnalysisResult::pairwiseAliases(
         return out;
     }
     AliasAnalysis engine;
-    const AliasReport report = engine.buildPairwiseReport(
-        data_->pointsToResult, std::string(functionName), selection, instructionId);
+    AliasReport report;
+    if (data_->options.algorithm == AnalysisAlgorithm::Andersen) {
+        if (selection != ProgramPointSelection::LastReachableState) {
+            return out;
+        }
+        report = engine.buildAndersenPairwiseReport(
+            data_->andersenResult, std::string(functionName));
+    } else {
+        report = engine.buildPairwiseReport(
+            data_->pointsToResult, std::string(functionName), selection, instructionId);
+    }
+
     out.reserve(report.pairs.size());
     for (const AliasPairEntry& pair : report.pairs) {
         out.push_back(detail::toPublicAliasQueryResult(pair.result));
@@ -266,6 +341,10 @@ std::vector<AliasQueryResult> AnalysisResult::pairwiseAliases(
 std::string AnalysisResult::formatPointsToReport() const {
     if (!ok()) {
         return {};
+    }
+    if (data_->options.algorithm == AnalysisAlgorithm::Andersen) {
+        return formatAndersenResult(data_->andersenResult,
+                                    data_->options.includeConstraintsReport);
     }
     return formatPointsToResult(data_->pointsToResult,
                                 data_->irResult.program.get(),
@@ -286,6 +365,22 @@ std::string AnalysisResult::formatAliasReport() const {
     }
     std::ostringstream oss;
     AliasAnalysis engine;
+
+    if (data_->options.algorithm == AnalysisAlgorithm::Andersen) {
+        for (std::size_t i = 0; i < data_->andersenResult.functions.size(); ++i) {
+            const std::string& fnName = data_->andersenResult.functions[i].functionName;
+            const AliasReport report =
+                engine.buildAndersenPairwiseReport(data_->andersenResult, fnName);
+            if (i > 0) {
+                oss << '\n';
+            }
+            oss << ::rkcc::alias::formatAliasReport(report,
+                                                    data_->andersenResult,
+                                                    data_->options.includeExplanations);
+        }
+        return oss.str();
+    }
+
     for (std::size_t i = 0; i < data_->pointsToResult.functions.size(); ++i) {
         const std::string& fnName = data_->pointsToResult.functions[i].functionName;
         const AliasReport report = engine.buildPairwiseReport(
@@ -317,6 +412,30 @@ std::string AnalysisResult::formatCfgReport() const {
     return formatCfgProgram(data_->cfgResult,
                             data_->irResult.program.get(),
                             &data_->tacResult);
+}
+
+std::string AnalysisResult::formatConstraintsReport() const {
+    if (!ok() || data_->options.algorithm != AnalysisAlgorithm::Andersen) {
+        return {};
+    }
+    std::ostringstream oss;
+    for (std::size_t i = 0; i < data_->andersenResult.functions.size(); ++i) {
+        if (i > 0) {
+            oss << '\n';
+        }
+        oss << formatAndersenConstraints(data_->andersenResult.functions[i]);
+    }
+    return oss.str();
+}
+
+void AnalysisResult::printConstraintsReport(std::ostream& os) const {
+    if (!ok()) {
+        return;
+    }
+    const std::string text = formatConstraintsReport();
+    if (!text.empty()) {
+        os << text;
+    }
 }
 
 } // namespace rkcc::alias

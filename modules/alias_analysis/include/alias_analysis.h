@@ -52,11 +52,27 @@ inline const char* toString(ProgramPointSelection selection) noexcept {
     return "LastReachableState";
 }
 
+enum class AnalysisAlgorithm {
+    Sequential,
+    Andersen,
+};
+
+inline const char* toString(AnalysisAlgorithm algorithm) noexcept {
+    switch (algorithm) {
+        case AnalysisAlgorithm::Sequential:
+            return "Sequential";
+        case AnalysisAlgorithm::Andersen:
+            return "Andersen";
+    }
+    return "Sequential";
+}
+
 enum class AliasQueryStatus {
     Success,
     InvalidPointer,
     InvalidProgramPoint,
     UnreachableProgramPoint,
+    UnsupportedQueryContext,
     InactivePointer,
     AmbiguousSymbol,
     UnknownFunction,
@@ -73,6 +89,8 @@ inline const char* toString(AliasQueryStatus status) noexcept {
             return "InvalidProgramPoint";
         case AliasQueryStatus::UnreachableProgramPoint:
             return "UnreachableProgramPoint";
+        case AliasQueryStatus::UnsupportedQueryContext:
+            return "UnsupportedQueryContext";
         case AliasQueryStatus::InactivePointer:
             return "InactivePointer";
         case AliasQueryStatus::AmbiguousSymbol:
@@ -90,6 +108,7 @@ enum class AliasDecisionReason {
     DisjointKnownSets,
     OverlappingTargetSets,
     IdenticalMultiTargetSets,
+    FlowInsensitiveNoDefiniteProof,
     UninitializedPointer,
     UnknownTarget,
     ExpiredTarget,
@@ -113,6 +132,8 @@ inline const char* toString(AliasDecisionReason reason) noexcept {
             return "OverlappingTargetSets";
         case AliasDecisionReason::IdenticalMultiTargetSets:
             return "IdenticalMultiTargetSets";
+        case AliasDecisionReason::FlowInsensitiveNoDefiniteProof:
+            return "FlowInsensitiveNoDefiniteProof";
         case AliasDecisionReason::UninitializedPointer:
             return "UninitializedPointer";
         case AliasDecisionReason::UnknownTarget:
@@ -211,11 +232,25 @@ struct AliasQueryResult {
     }
 };
 
+struct AnalysisStatistics {
+    std::size_t pointerNodes = 0;
+    std::size_t memoryObjects = 0;
+    std::size_t addressOfConstraints = 0;
+    std::size_t copyConstraints = 0;
+    std::size_t uniqueEdges = 0;
+    std::size_t discoveredFacts = 0;
+    std::size_t worklistPops = 0;
+    std::size_t successfulPropagations = 0;
+    std::size_t duplicatePropagations = 0;
+};
+
 struct AnalysisOptions {
+    AnalysisAlgorithm algorithm = AnalysisAlgorithm::Sequential;
     std::string virtualFileName = "<string>";
     bool includeProgramPointSnapshots = false;
     bool includeExplanations = false;
     bool includeCfgReport = false;
+    bool includeConstraintsReport = false;
 };
 
 // Immutable, value-safe handle owning the completed Tier-1 analysis artifacts
@@ -227,6 +262,8 @@ public:
 
     bool ok() const noexcept;
     bool success() const noexcept { return ok(); }
+    AnalysisAlgorithm algorithm() const noexcept;
+    const AnalysisStatistics& statistics() const noexcept;
 
     const std::vector<AnalysisDiagnostic>& diagnostics() const noexcept;
     std::string formatDiagnostics() const;
@@ -279,6 +316,8 @@ public:
     void printAliasReport(std::ostream& os) const;
 
     std::string formatCfgReport() const;
+    std::string formatConstraintsReport() const;
+    void printConstraintsReport(std::ostream& os) const;
 
 private:
     std::shared_ptr<const detail::AnalysisResultData> data_;

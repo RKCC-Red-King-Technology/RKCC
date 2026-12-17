@@ -42,6 +42,12 @@ add_library(rkcc_alias_analysis STATIC
     src/alias/alias_engine.cpp
     src/alias/alias_validator.cpp
     src/alias/alias_printer.cpp
+    src/andersen/constraint_builder.cpp
+    src/andersen/constraint_graph.cpp
+    src/andersen/andersen_solver.cpp
+    src/andersen/andersen_analysis.cpp
+    src/andersen/andersen_validator.cpp
+    src/andersen/andersen_printer.cpp
     src/api/analysis_result.cpp
     src/api/analyzer.cpp
 )
@@ -112,6 +118,12 @@ if(BUILD_TESTING)
     rkcc_add_unit_test(alias_query_test tests/alias_query_test.cpp)
     rkcc_add_unit_test(alias_integration_test tests/alias_integration_test.cpp)
     rkcc_add_unit_test(public_api_test tests/public_api_test.cpp)
+    rkcc_add_unit_test(andersen_constraint_test tests/andersen_constraint_test.cpp)
+    rkcc_add_unit_test(andersen_graph_test tests/andersen_graph_test.cpp)
+    rkcc_add_unit_test(andersen_solver_test tests/andersen_solver_test.cpp)
+    rkcc_add_unit_test(andersen_validator_test tests/andersen_validator_test.cpp)
+    rkcc_add_unit_test(andersen_integration_test tests/andersen_integration_test.cpp)
+    rkcc_add_unit_test(andersen_api_test tests/andersen_api_test.cpp)
 
     # External consumer test compiles strictly against PUBLIC include/ only (no src/ access).
     add_executable(external_consumer_test

@@ -38,11 +38,24 @@ int main() {
     Analyzer analyzer;
     const AnalysisResult res = analyzer.analyzeSource(code);
     CHECK(res.ok());
+    CHECK(res.algorithm() == AnalysisAlgorithm::Sequential);
     CHECK(res.tacLines().size() == 11);
     CHECK(*res.queryAlias("p", "q").kind == AliasKind::MustAlias);
     CHECK(*res.queryAlias("p", "r").kind == AliasKind::NoAlias);
     CHECK(*res.queryAlias("q", "r").kind == AliasKind::NoAlias);
     CHECK(runSecondaryTuAnalysis(code) == AliasKind::MustAlias);
+
+    // Explicit Andersen selection via public header
+    const std::string cmpCode =
+        "int main() { int a = 1; int b = 2; int *p = &a; int *q = p; p = &b; return 0; }\n";
+    AnalysisOptions andOpts;
+    andOpts.algorithm = AnalysisAlgorithm::Andersen;
+    const AnalysisResult andRes = analyzer.analyzeSource(cmpCode, andOpts);
+    CHECK(andRes.ok());
+    CHECK(andRes.algorithm() == AnalysisAlgorithm::Andersen);
+    CHECK(andRes.statistics().addressOfConstraints == 2);
+    CHECK(*andRes.queryAlias("p", "q").kind == AliasKind::MayAlias);
+    CHECK(!andRes.formatConstraintsReport().empty());
 
     if (gFailures != 0) {
         std::cerr << "external_consumer_test FAILED (" << gFailures << " failures)\n";

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "alias/alias_result.h"
+#include "andersen/andersen_result.h"
 #include "diagnostics/diagnostic_engine.h"
 #include "points_to/points_to_result.h"
 
@@ -9,8 +10,8 @@
 
 namespace rkcc::alias {
 
-// Consumes validated PointsToAnalysisResult snapshots without mutating them and
-// performs conservative object-level MustAlias / MayAlias / NoAlias classification.
+// Consumes validated PointsToAnalysisResult or AndersenAnalysisResult snapshots
+// without mutating them and performs conservative MustAlias / MayAlias / NoAlias classification.
 class AliasAnalysis {
 public:
     AliasAnalysis() noexcept = default;
@@ -37,6 +38,20 @@ public:
                                     ProgramPointSelection selection =
                                         ProgramPointSelection::LastReachableState,
                                     InstructionId instructionId = kInvalidInstructionId) const;
+
+    InternalAliasQueryResult queryAndersen(const AndersenAnalysisResult& andersenResult,
+                                           const AliasQuery& query) const;
+
+    InternalAliasQueryResult queryAndersenByName(
+        const AndersenAnalysisResult& andersenResult,
+        std::string_view lhsName,
+        std::string_view rhsName,
+        const std::string& functionName = "main",
+        ProgramPointSelection selection = ProgramPointSelection::LastReachableState,
+        InstructionId instructionId = kInvalidInstructionId) const;
+
+    AliasReport buildAndersenPairwiseReport(const AndersenAnalysisResult& andersenResult,
+                                            const std::string& functionName = "main") const;
 
 private:
     DiagnosticEngine* diagnostics_ = nullptr;

@@ -46,28 +46,54 @@ std::string formatAliasQuery(const InternalAliasQueryResult& result, bool includ
     return oss.str();
 }
 
+std::string formatAliasReportForState(const AliasReport& report,
+                                      const PointsToState* state,
+                                      const AbstractMemoryModel* model,
+                                      const char* headerLabel,
+                                      bool includeExplanations) {
+    std::ostringstream oss;
+    oss << "Alias Analysis: " << report.functionName << '\n';
+    oss << "State: " << headerLabel << '\n';
+
+    if (!report.available || state == nullptr || model == nullptr) {
+        oss << "  (analysis unavailable at requested state)\n";
+        return oss.str();
+    }
+
+    oss << "\nPoints-to Relationships:\n";
+    if (state->pointerStates().empty()) {
+        oss << "  (none)\n";
+    } else {
+        for (const auto& [ptrId, ptrState] : state->pointerStates()) {
+            oss << "  " << formatPointerDisplay(ptrId, *model) << " -> "
+                << formatPointerState(ptrState, *model) << '\n';
+        }
+    }
+
+    oss << "\nAlias Relationships:\n";
+    if (report.pairs.empty()) {
+        oss << "  (fewer than two active pointers)\n";
+    } else {
+        for (const AliasPairEntry& entry : report.pairs) {
+            oss << "  " << formatAliasQuery(entry.result, includeExplanations) << '\n';
+        }
+    }
+    return oss.str();
+}
+
 std::string formatAliasReport(const AliasReport& report,
                               const PointsToAnalysisResult& ptaResult,
                               bool includeExplanations) {
-    std::ostringstream oss;
-    oss << "Alias Analysis: " << report.functionName << '\n';
-    oss << "State: ";
-    switch (report.selection) {
-        case ProgramPointSelection::LastReachableState:
-            oss << "Last reachable state\n";
-            break;
-        case ProgramPointSelection::BeforeInstruction:
-            oss << "Before instruction #" << report.instructionId << '\n';
-            break;
-        case ProgramPointSelection::AfterInstruction:
-            oss << "After instruction #" << report.instructionId << '\n';
-            break;
+    std::string header = "Last reachable state";
+    if (report.selection == ProgramPointSelection::BeforeInstruction) {
+        header = "Before instruction #" + std::to_string(report.instructionId);
+    } else if (report.selection == ProgramPointSelection::AfterInstruction) {
+        header = "After instruction #" + std::to_string(report.instructionId);
     }
 
     const FunctionPointsToResult* fnRes = ptaResult.findFunction(report.functionName);
     if (!report.available || fnRes == nullptr) {
-        oss << "  (analysis unavailable at requested state)\n";
-        return oss.str();
+        return formatAliasReportForState(report, nullptr, nullptr, header.c_str(), includeExplanations);
     }
 
     const PointsToState* state = &fnRes->lastReachableState;
@@ -80,26 +106,20 @@ std::string formatAliasReport(const AliasReport& report,
         }
     }
 
-    oss << "\nPoints-to Relationships:\n";
-    if (state->pointerStates().empty()) {
-        oss << "  (none)\n";
-    } else {
-        for (const auto& [ptrId, ptrState] : state->pointerStates()) {
-            oss << "  " << formatPointerDisplay(ptrId, fnRes->memoryModel) << " -> "
-                << formatPointerState(ptrState, fnRes->memoryModel) << '\n';
-        }
-    }
+    return formatAliasReportForState(
+        report, state, &fnRes->memoryModel, header.c_str(), includeExplanations);
+}
 
-    oss << "\nAlias Relationships:\n";
-    if (report.pairs.empty()) {
-        oss << "  (fewer than two active pointers)\n";
-    } else {
-        for (const AliasPairEntry& entry : report.pairs) {
-            oss << "  " << formatAliasQuery(entry.result, includeExplanations) << '\n';
-        }
-    }
-
-    return oss.str();
+std::string formatAliasReport(const AliasReport& report,
+                              const AndersenAnalysisResult& andersenResult,
+                              bool includeExplanations) {
+    const FunctionAndersenResult* fnRes = andersenResult.findFunction(report.functionName);
+    return formatAliasReportForState(
+        report,
+        fnRes != nullptr ? &fnRes->functionWideState : nullptr,
+        fnRes != nullptr ? &fnRes->memoryModel : nullptr,
+        "Function-wide flow-insensitive (Andersen)",
+        includeExplanations);
 }
 
 void printAliasReport(const AliasReport& report,

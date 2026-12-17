@@ -1,6 +1,7 @@
 #pragma once
 
 #include "alias/alias_result.h"
+#include "andersen/andersen_result.h"
 #include "points_to/points_to_result.h"
 
 #include <iosfwd>
@@ -19,5 +20,9 @@ void printAliasReport(const AliasReport& report,
                       const PointsToAnalysisResult& ptaResult,
                       std::ostream& os,
                       bool includeExplanations = false);
+
+std::string formatAliasReport(const AliasReport& report,
+                              const AndersenAnalysisResult& andersenResult,
+                              bool includeExplanations = false);
 
 } // namespace rkcc::alias

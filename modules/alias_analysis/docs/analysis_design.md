@@ -41,10 +41,10 @@ p = &b;
 - **Sequential Flow-Sensitive (Initial):** After `p = &b;`, a **strong update** overwrites `PointsTo(p) = { loc(b) }`, while `PointsTo(q)` remains `{ loc(a) }`. At the end of `main`, `*p` and `*q` are `NoAlias`.
 - **Flow-Insensitive (Andersen/Steensgaard):** Ignores statement order, accumulating `PointsTo(p) = { loc(a), loc(b) }` and `PointsTo(q) = { loc(a), loc(b) }`, yielding `MayAlias`.
 
-### 2.3 Future Extensions (Phases 10–14)
-- **Andersen's Analysis (Phase 10):** Flow-insensitive, inclusion-based (`PointsTo(q) ⊇ PointsTo(p)`), cubic worst-case, scalable baseline for multi-function code.
-- **Steensgaard's Analysis (Phase 11):** Flow-insensitive, unification-based (union-find over equivalence classes), near-linear time, lower precision.
-- **General CFG Flow-Sensitive (Phase 12):** Per-block `IN`/`OUT` states with set-union `JOIN` at CFG merges, **weak updates** when writing through non-singleton/summary pointers, and worklist fixed-point iteration over loops.
+### 2.3 Implemented & Future Solver Extensions
+- **Andersen's Analysis (Implemented — Phase 10):** Flow-insensitive, inclusion-based (`PointsTo(q) ⊆ PointsTo(p)`), worklist fixed-point solver over extracted Tier-1 constraints (`src/andersen/`), selectable via `AnalysisAlgorithm::Andersen`. Complex multi-level pointer load/store constraints (`*p = q`, `p = *q`) remain deferred until `int**` support is added.
+- **Steensgaard's Analysis (Planned — Phase 11):** Flow-insensitive, unification-based (union-find over equivalence classes), near-linear time, lower precision.
+- **General CFG Flow-Sensitive (Deferred Extension):** Per-block `IN`/`OUT` states with set-union `JOIN` at CFG merges, **weak updates** when writing through non-singleton/summary pointers, and worklist fixed-point iteration over loops.
 
 ---
 

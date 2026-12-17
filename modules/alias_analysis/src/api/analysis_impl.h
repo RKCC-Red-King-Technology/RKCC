@@ -2,6 +2,7 @@
 
 #include "alias_analysis.h"
 #include "alias/alias_engine.h"
+#include "andersen/andersen_result.h"
 #include "cfg/cfg_result.h"
 #include "diagnostics/diagnostic_engine.h"
 #include "ir/ir_generator.h"
@@ -17,6 +18,7 @@ namespace rkcc::alias::detail {
 struct AnalysisResultData {
     bool ok = false;
     AnalysisOptions options;
+    AnalysisStatistics statistics;
     std::vector<AnalysisDiagnostic> publicDiagnostics;
     std::string formattedDiagnostics;
     std::vector<std::string> tacLines;
@@ -25,6 +27,7 @@ struct AnalysisResultData {
     TACFormattingResult tacResult;
     CFGBuildResult cfgResult;
     PointsToAnalysisResult pointsToResult;
+    AndersenAnalysisResult andersenResult;
 };
 
 inline AnalysisDiagnosticSeverity toPublicSeverity(DiagnosticSeverity severity) noexcept {

@@ -12,10 +12,10 @@
 
 ## Current Development Status
 
-**Phase 9 — Core Alias Analysis Engine and Reusable Public API (Core Milestone Completed)**
+**Phase 10 — Andersen's Inclusion-Based Points-to Analysis (Completed)**
 
-- **Implemented:** Full Tier-1 pipeline from C/C++ source strings/files through Lexer, Parser, Semantic Analysis, typed IR, deterministic TAC generation, CFG construction/validation, Abstract Memory Model, straight-line Points-to Analysis, conservative `MustAlias`/`MayAlias`/`NoAlias` classification (`AliasAnalysis`), and reusable public `#include "alias_analysis.h"` + `rkcc_alias_analysis` (`rkcc::alias_analysis`) library (`28/28` CTest suites passing + external consumer demo).
-- **Not Yet Implemented:** Andersen's/Steensgaard's algorithms, general CFG branching/loop joins, multi-level pointers (`int**`), `nullptr`, structs/arrays, heap allocation, and interprocedural calls (Phases 10+).
+- **Implemented:** Full Tier-1 pipeline (`Sequential` straight-line flow-sensitive default **and** `Andersen` flow-insensitive inclusion-based fixed-point solver), deterministic TAC generation, CFG/Memory/Points-to/Andersen validators, `MustAlias`/`MayAlias`/`NoAlias` classification, and public `#include "alias_analysis.h"` + `rkcc_alias_analysis` (`rkcc::alias_analysis`) library (`34/34` CTest suites + external consumer demo).
+- **Not Yet Implemented:** Steensgaard's unification analysis (Phase 11), general CFG branching/loop joins, multi-level pointers (`int**`), `nullptr`, structs/arrays, heap allocation, and interprocedural calls (deferred extensions).
 
 ## Architecture & Design Documentation
 
@@ -31,6 +31,7 @@
 - [Abstract Memory Model](docs/abstract_memory_model.md) — `MemoryLocationId`, `AbstractObject`, symbol/scope mapping, and deterministic builder
 - [Points-to Analysis Implementation](docs/points_to_analysis.md) — `PointsToSet`, conservative `PointerState`, straight-line transfers, snapshots, and validation
 - [Core Alias Analysis](docs/alias_analysis.md) — `MustAlias` / `MayAlias` / `NoAlias` decision rules, soundness invariants, and complexity
+- [Andersen's Inclusion Analysis](docs/andersen_analysis.md) — Flow-insensitive constraints, inclusion graph, worklist fixed-point solver, and complexity
 - [Public API & Integration Guide](docs/public_api_usage.md) — `#include "alias_analysis.h"`, `Analyzer`, `AnalysisResult`, and external CMake linking
 - [IR & Three-Address Code Specification](docs/ir_and_tac_specification.md) — Structured IR opcodes, temporary naming, and TAC formatting rules
 - [Memory, Points-to & Alias Analysis Design](docs/analysis_design.md) — Abstract memory model, transfer functions, soundness rules, and alias decision table

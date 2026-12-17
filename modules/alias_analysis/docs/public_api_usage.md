@@ -17,13 +17,13 @@ and linking against the compiled static library target **`rkcc_alias_analysis`**
 ## 2. Core Public Types (`namespace rkcc::alias`)
 
 - **`Analyzer`:** Stateless facade with `analyzeSource(std::string_view, AnalysisOptions = {})` and `analyzeFile(const std::filesystem::path&, AnalysisOptions = {})`.
-- **`AnalysisOptions`:** `virtualFileName`, `includeProgramPointSnapshots`, `includeExplanations`, `includeCfgReport`.
+- **`AnalysisOptions`:** `algorithm` (`AnalysisAlgorithm::Sequential` default, or `AnalysisAlgorithm::Andersen`), `virtualFileName`, `includeProgramPointSnapshots`, `includeExplanations`, `includeCfgReport`, `includeConstraintsReport`.
 - **`AnalysisResult`:** Value-copyable and movable handle owning immutable analysis state independently of `Analyzer` or caller string buffers:
-  - Status & Diagnostics: `ok()`, `success()`, `diagnostics()`, `formatDiagnostics()`
+  - Status & Metadata: `ok()`, `success()`, `algorithm()`, `statistics()`, `diagnostics()`, `formatDiagnostics()`
   - TAC Output: `tacLines()`, `formatTAC()`, `printTAC(std::ostream&)`
-  - Points-to Data: `pointsToSets(functionName)`, `pointsToSetsAt(instructionId, selection, functionName)`
-  - Alias Queries: `queryAlias(lhs, rhs, ...)`, `queryAlias(lhsId, rhsId, ...)`, `findPointerId(...)`, `instructionIdAtProgramPoint(...)`, `pairwiseAliases(...)`
-  - Reports: `formatPointsToReport()`, `printPointsToReport(os)`, `formatAliasReport()`, `printAliasReport(os)`, `formatCfgReport()`
+  - Points-to Data: `pointsToSets(functionName)`, `pointsToSetsAt(instructionId, selection, functionName)` (Sequential only)
+  - Alias Queries: `queryAlias(lhs, rhs, ...)`, `queryAlias(lhsId, rhsId, ...)`, `findPointerId(...)`, `instructionIdAtProgramPoint(...)`, `pairwiseAliases(...)` (`BeforeInstruction`/`AfterInstruction` return `UnsupportedQueryContext` under Andersen)
+  - Reports: `formatPointsToReport()`, `printPointsToReport(os)`, `formatAliasReport()`, `printAliasReport(os)`, `formatCfgReport()`, `formatConstraintsReport()`, `printConstraintsReport(os)`
 
 ---
 

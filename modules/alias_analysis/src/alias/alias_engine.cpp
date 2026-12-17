@@ -577,4 +577,320 @@ void AliasAnalysis::emitQueryDiagnostic(std::vector<Diagnostic>& queryDiagnostic
     }
 }
 
+namespace {
+
+bool resolveSymbolNameInContext(std::string_view name,
+                                const AbstractMemoryModel& model,
+                                const std::vector<PointerId>& activePointers,
+                                PointerId& outPtr,
+                                AliasQueryStatus& outErrStatus,
+                                AliasDecisionReason& outErrReason,
+                                std::string& outErrCode,
+                                std::string& outErrMsg) {
+    if (name.empty()) {
+        outErrStatus = AliasQueryStatus::InvalidPointer;
+        outErrReason = AliasDecisionReason::InvalidQueryInput;
+        outErrCode = "AA-003";
+        outErrMsg = "Pointer name cannot be empty.";
+        return false;
+    }
+
+    std::vector<PointerId> activeMatches;
+    for (PointerId ptrId : activePointers) {
+        if (!ptrId.isSymbol()) {
+            continue;
+        }
+        const AbstractObject* obj = model.findObjectBySymbol(ptrId.rawId);
+        if (obj != nullptr && obj->name == name) {
+            activeMatches.push_back(ptrId);
+        }
+    }
+
+    if (activeMatches.size() == 1) {
+        outPtr = activeMatches.front();
+        return true;
+    }
+    if (activeMatches.size() > 1) {
+        outErrStatus = AliasQueryStatus::AmbiguousSymbol;
+        outErrReason = AliasDecisionReason::AmbiguousPointerName;
+        outErrCode = "AA-005";
+        outErrMsg = "Pointer name '" + std::string(name) +
+                    "' resolves ambiguously across multiple active declarations.";
+        return false;
+    }
+
+    std::size_t pointerMatches = 0;
+    std::size_t scalarMatches = 0;
+    for (const AbstractObject& obj : model.objects()) {
+        if (obj.name == name) {
+            if (obj.type.isPointer()) {
+                ++pointerMatches;
+            } else {
+                ++scalarMatches;
+            }
+        }
+    }
+
+    if (pointerMatches > 1) {
+        outErrStatus = AliasQueryStatus::AmbiguousSymbol;
+        outErrReason = AliasDecisionReason::AmbiguousPointerName;
+        outErrCode = "AA-005";
+        outErrMsg = "Pointer name '" + std::string(name) +
+                    "' has multiple shadowed declarations and none are active here.";
+        return false;
+    }
+    if (pointerMatches == 1) {
+        outErrStatus = AliasQueryStatus::InactivePointer;
+        outErrReason = AliasDecisionReason::MissingOrInactivePointer;
+        outErrCode = "AA-006";
+        outErrMsg = "Pointer '" + std::string(name) +
+                    "' is not active or declared in the queried context.";
+        return false;
+    }
+    if (scalarMatches > 0) {
+        outErrStatus = AliasQueryStatus::InvalidPointer;
+        outErrReason = AliasDecisionReason::InvalidQueryInput;
+        outErrCode = "AA-003";
+        outErrMsg = "Variable '" + std::string(name) + "' is a scalar integer, not a pointer.";
+        return false;
+    }
+
+    outErrStatus = AliasQueryStatus::InvalidPointer;
+    outErrReason = AliasDecisionReason::InvalidQueryInput;
+    outErrCode = "AA-003";
+    outErrMsg = "Unknown pointer name '" + std::string(name) + "'.";
+    return false;
+}
+
+} // namespace
+
+InternalAliasQueryResult AliasAnalysis::queryAndersen(const AndersenAnalysisResult& andersenResult,
+                                                      const AliasQuery& q) const {
+    InternalAliasQueryResult res;
+    res.functionName = q.functionName;
+    res.lhs = q.lhs;
+    res.rhs = q.rhs;
+    res.selection = q.selection;
+    res.instructionId = q.instructionId;
+
+    if (!andersenResult.success()) {
+        res.status = AliasQueryStatus::AnalysisUnavailable;
+        res.reason = AliasDecisionReason::UnavailableAnalysis;
+        res.explanation = "Andersen analysis result is unavailable or failed validation.";
+        emitQueryDiagnostic(res.diagnostics, "AND-006", DiagnosticSeverity::Error, res.explanation);
+        return res;
+    }
+
+    if (q.selection != ProgramPointSelection::LastReachableState) {
+        res.status = AliasQueryStatus::UnsupportedQueryContext;
+        res.reason = AliasDecisionReason::InvalidQueryInput;
+        res.explanation =
+            "Flow-insensitive Andersen analysis computes function-wide sets and does not support BeforeInstruction/AfterInstruction snapshots.";
+        emitQueryDiagnostic(res.diagnostics, "AND-006", DiagnosticSeverity::Error, res.explanation);
+        return res;
+    }
+
+    const FunctionAndersenResult* fnRes = andersenResult.findFunction(q.functionName);
+    if (fnRes == nullptr) {
+        res.status = AliasQueryStatus::UnknownFunction;
+        res.reason = AliasDecisionReason::InvalidQueryInput;
+        res.explanation = "Function '" + q.functionName + "' was not found in Andersen results.";
+        emitQueryDiagnostic(res.diagnostics, "AA-002", DiagnosticSeverity::Error, res.explanation);
+        return res;
+    }
+
+    res.lhsLabel = formatPointerDisplayLabel(q.lhs, fnRes->memoryModel);
+    res.rhsLabel = formatPointerDisplayLabel(q.rhs, fnRes->memoryModel);
+
+    if (!q.lhs.isValid() || !q.rhs.isValid()) {
+        res.status = AliasQueryStatus::InvalidPointer;
+        res.reason = AliasDecisionReason::InvalidQueryInput;
+        res.explanation = "Alias query contains an invalid PointerId (0).";
+        emitQueryDiagnostic(res.diagnostics, "AA-003", DiagnosticSeverity::Error, res.explanation);
+        return res;
+    }
+
+    auto checkPointer = [&](PointerId ptr, const char* side) -> bool {
+        if (ptr.isSymbol()) {
+            const AbstractObject* obj = fnRes->memoryModel.findObjectBySymbol(ptr.rawId);
+            if (obj == nullptr) {
+                res.status = AliasQueryStatus::InvalidPointer;
+                res.reason = AliasDecisionReason::InvalidQueryInput;
+                res.explanation = std::string(side) + " SymbolId " + std::to_string(ptr.rawId) +
+                                  " does not exist in function '" + q.functionName + "'.";
+                emitQueryDiagnostic(res.diagnostics, "AA-003", DiagnosticSeverity::Error, res.explanation);
+                return false;
+            }
+            if (!obj->type.isPointer()) {
+                res.status = AliasQueryStatus::InvalidPointer;
+                res.reason = AliasDecisionReason::InvalidQueryInput;
+                res.explanation = "Scalar variable '" + obj->name + "' is not a pointer operand.";
+                emitQueryDiagnostic(res.diagnostics, "AA-003", DiagnosticSeverity::Error, res.explanation, obj->declarationRange);
+                return false;
+            }
+        }
+        if (!fnRes->isActiveAtExit(ptr)) {
+            res.status = AliasQueryStatus::InactivePointer;
+            res.reason = AliasDecisionReason::MissingOrInactivePointer;
+            res.explanation = "Pointer '" + formatPointerDisplayLabel(ptr, fnRes->memoryModel) +
+                              "' is out of scope or inactive in this query context.";
+            emitQueryDiagnostic(res.diagnostics, "AA-006", DiagnosticSeverity::Error, res.explanation);
+            return false;
+        }
+        return true;
+    };
+
+    if (!checkPointer(q.lhs, "Left") || !checkPointer(q.rhs, "Right")) {
+        return res;
+    }
+
+    const PointerState lhsState = fnRes->functionWideState.pointerStateOrUndeclared(q.lhs);
+    const PointerState rhsState = fnRes->functionWideState.pointerStateOrUndeclared(q.rhs);
+    InternalAliasQueryResult classified =
+        classifyPair(lhsState, rhsState, fnRes->memoryModel, fnRes->functionWideState);
+
+    // MustAlias under flow-insensitive Andersen requires explicit definite
+    // validity evidence for both pointers; otherwise degrade conservatively to MayAlias.
+    if (classified.succeeded() && *classified.kind == AliasKind::MustAlias &&
+        (!fnRes->hasDefiniteValidity(q.lhs) || !fnRes->hasDefiniteValidity(q.rhs))) {
+        classified.kind = AliasKind::MayAlias;
+        classified.reason = AliasDecisionReason::FlowInsensitiveNoDefiniteProof;
+        classified.explanation =
+            "Flow-insensitive Andersen matching singleton lacked definite validity proof; downgraded conservatively to MayAlias.";
+    }
+
+    classified.functionName = res.functionName;
+    classified.lhs = res.lhs;
+    classified.rhs = res.rhs;
+    classified.lhsLabel = res.lhsLabel;
+    classified.rhsLabel = res.rhsLabel;
+    classified.selection = res.selection;
+    classified.instructionId = res.instructionId;
+    return classified;
+}
+
+InternalAliasQueryResult AliasAnalysis::queryAndersenByName(
+    const AndersenAnalysisResult& andersenResult,
+    std::string_view lhsName,
+    std::string_view rhsName,
+    const std::string& functionName,
+    ProgramPointSelection selection,
+    InstructionId instructionId) const {
+    InternalAliasQueryResult res;
+    res.functionName = functionName;
+    res.lhsLabel = std::string(lhsName);
+    res.rhsLabel = std::string(rhsName);
+    res.selection = selection;
+    res.instructionId = instructionId;
+
+    if (!andersenResult.success()) {
+        res.status = AliasQueryStatus::AnalysisUnavailable;
+        res.reason = AliasDecisionReason::UnavailableAnalysis;
+        res.explanation = "Andersen analysis result is unavailable or failed validation.";
+        emitQueryDiagnostic(res.diagnostics, "AND-006", DiagnosticSeverity::Error, res.explanation);
+        return res;
+    }
+
+    if (selection != ProgramPointSelection::LastReachableState) {
+        res.status = AliasQueryStatus::UnsupportedQueryContext;
+        res.reason = AliasDecisionReason::InvalidQueryInput;
+        res.explanation =
+            "Flow-insensitive Andersen analysis does not support instruction-level program-point snapshots.";
+        emitQueryDiagnostic(res.diagnostics, "AND-006", DiagnosticSeverity::Error, res.explanation);
+        return res;
+    }
+
+    const FunctionAndersenResult* fnRes = andersenResult.findFunction(functionName);
+    if (fnRes == nullptr) {
+        res.status = AliasQueryStatus::UnknownFunction;
+        res.reason = AliasDecisionReason::InvalidQueryInput;
+        res.explanation = "Function '" + functionName + "' was not found in Andersen results.";
+        emitQueryDiagnostic(res.diagnostics, "AA-002", DiagnosticSeverity::Error, res.explanation);
+        return res;
+    }
+
+    std::vector<PointerId> activePointers;
+    for (const auto& [ptrId, isActive] : fnRes->pointerActiveAtExit) {
+        if (isActive && ptrId.isSymbol()) {
+            activePointers.push_back(ptrId);
+        }
+    }
+
+    auto resolve = [&](std::string_view name, PointerId& outPtr) -> bool {
+        std::string errCode;
+        std::string errMsg;
+        if (!resolveSymbolNameInContext(name,
+                                        fnRes->memoryModel,
+                                        activePointers,
+                                        outPtr,
+                                        res.status,
+                                        res.reason,
+                                        errCode,
+                                        errMsg)) {
+            res.explanation = std::move(errMsg);
+            emitQueryDiagnostic(res.diagnostics, errCode, DiagnosticSeverity::Error, res.explanation);
+            return false;
+        }
+        return true;
+    };
+
+    PointerId lhsPtr;
+    PointerId rhsPtr;
+    if (!resolve(lhsName, lhsPtr) || !resolve(rhsName, rhsPtr)) {
+        return res;
+    }
+
+    AliasQuery q;
+    q.functionName = functionName;
+    q.lhs = lhsPtr;
+    q.rhs = rhsPtr;
+    q.selection = selection;
+    q.instructionId = instructionId;
+    return queryAndersen(andersenResult, q);
+}
+
+AliasReport AliasAnalysis::buildAndersenPairwiseReport(
+    const AndersenAnalysisResult& andersenResult,
+    const std::string& functionName) const {
+    AliasReport report;
+    report.functionName = functionName;
+    report.selection = ProgramPointSelection::LastReachableState;
+
+    if (!andersenResult.success()) {
+        return report;
+    }
+    const FunctionAndersenResult* fnRes = andersenResult.findFunction(functionName);
+    if (fnRes == nullptr) {
+        return report;
+    }
+
+    report.available = true;
+    std::vector<PointerId> activePointers;
+    for (const auto& [ptrId, isActive] : fnRes->pointerActiveAtExit) {
+        if (isActive && ptrId.isSymbol()) {
+            activePointers.push_back(ptrId);
+        }
+    }
+
+    for (std::size_t i = 0; i < activePointers.size(); ++i) {
+        for (std::size_t j = i + 1; j < activePointers.size(); ++j) {
+            AliasQuery q;
+            q.functionName = functionName;
+            q.lhs = activePointers[i];
+            q.rhs = activePointers[j];
+            q.selection = ProgramPointSelection::LastReachableState;
+
+            AliasPairEntry entry;
+            entry.lhs = q.lhs;
+            entry.rhs = q.rhs;
+            entry.lhsName = formatPointerDisplayLabel(q.lhs, fnRes->memoryModel);
+            entry.rhsName = formatPointerDisplayLabel(q.rhs, fnRes->memoryModel);
+            entry.result = queryAndersen(andersenResult, q);
+            report.pairs.push_back(std::move(entry));
+        }
+    }
+
+    return report;
+}
+
 } // namespace rkcc::alias
