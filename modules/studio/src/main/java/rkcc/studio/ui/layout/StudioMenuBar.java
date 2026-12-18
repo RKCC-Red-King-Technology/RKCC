@@ -52,6 +52,7 @@ public final class StudioMenuBar extends MenuBar {
     private final MenuItem closeFolderItem;
     private final MenuItem navBackItem;
     private final MenuItem navForwardItem;
+    private final MenuItem goToSymbolItem;
 
     public StudioMenuBar(
         CommandRegistry commands,
@@ -74,6 +75,7 @@ public final class StudioMenuBar extends MenuBar {
         this.closeEditorItem = commandItem("Close Editor", StudioCommands.CLOSE_EDITOR);
         this.closeFolderItem = commandItem("Close Folder", StudioCommands.CLOSE_FOLDER);
 
+
         this.undoItem = commandItem("Undo", StudioCommands.UNDO);
         this.redoItem = commandItem("Redo", StudioCommands.REDO);
         this.cutItem = commandItem("Cut", StudioCommands.CUT);
@@ -82,6 +84,7 @@ public final class StudioMenuBar extends MenuBar {
         this.selectAllItem = commandItem("Select All", StudioCommands.SELECT_ALL);
         this.navBackItem = commandItem("Navigate Back", StudioCommands.NAVIGATE_BACK);
         this.navForwardItem = commandItem("Navigate Forward", StudioCommands.NAVIGATE_FORWARD);
+        this.goToSymbolItem = commandItem("Go to Symbol...", StudioCommands.GO_TO_SYMBOL);
 
         getMenus().addAll(
             buildFileMenu(),
@@ -112,6 +115,7 @@ public final class StudioMenuBar extends MenuBar {
 
         navBackItem.setDisable(!isCommandAvailable(StudioCommands.NAVIGATE_BACK));
         navForwardItem.setDisable(!isCommandAvailable(StudioCommands.NAVIGATE_FORWARD));
+        goToSymbolItem.setDisable(!isCommandAvailable(StudioCommands.GO_TO_SYMBOL));
 
         autoSaveItem.setSelected(preferences.isAutoSave());
         focusModeItem.setSelected(preferences.isFocusMode());
@@ -129,6 +133,8 @@ public final class StudioMenuBar extends MenuBar {
         autoSaveItem.setSelected(preferences.isAutoSave());
         autoSaveItem.setOnAction(e -> commands.execute(StudioCommands.TOGGLE_AUTO_SAVE));
 
+        MenuItem openFolderItem = commandItem("Open Folder...", StudioCommands.OPEN_FOLDER);
+        openFolderItem.setText("Open Folder...  (Ctrl+K, Ctrl+O)");
         MenuItem saveAllCustom = saveAllItem;
         saveAllCustom.setAccelerator(null);
         saveAllCustom.setText("Save All  (Ctrl+K, S)");
@@ -138,7 +144,7 @@ public final class StudioMenuBar extends MenuBar {
             commandItem("New Window", StudioCommands.NEW_WINDOW),
             new SeparatorMenuItem(),
             commandItem("Open File...", StudioCommands.OPEN_FILE),
-            commandItem("Open Folder...", StudioCommands.OPEN_FOLDER),
+            openFolderItem,
             commandItem("Add Folder to Workspace...", StudioCommands.ADD_FOLDER_TO_WORKSPACE),
             openRecentMenu,
             new SeparatorMenuItem(),
@@ -281,7 +287,7 @@ public final class StudioMenuBar extends MenuBar {
             commandItem("Go to File...", StudioCommands.GO_TO_FILE),
             commandItem("Go to Line...", StudioCommands.GO_TO_LINE),
             commandItem("Jump to Matching Bracket", StudioCommands.JUMP_TO_BRACKET),
-            pendingItem("Go to Symbol...", "Milestone 05"),
+            goToSymbolItem,
             pendingItem("Go to Definition", "Milestone 05"),
             pendingItem("Go to References", "Milestone 05"),
             new SeparatorMenuItem(),

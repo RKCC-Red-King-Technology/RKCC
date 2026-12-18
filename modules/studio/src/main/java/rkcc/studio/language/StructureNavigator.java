@@ -15,6 +15,12 @@ public final class StructureNavigator {
     public record StickyScope(int lineIndex, String label, int depth) {
     }
 
+    public enum SymbolKind { CLASS, METHOD, FUNCTION, HEADING }
+
+    public record Symbol(String name, SymbolKind kind, int lineIndex, int depth, String signature) {
+        public int lineNumber() { return lineIndex + 1; }
+    }
+
     private static final Pattern PYTHON_DEF = Pattern.compile("^(async\\s+def|def|class)\\s+([A-Za-z_][A-Za-z0-9_]*).*");
     private static final Pattern C_JAVA_TYPE_OR_METHOD = Pattern.compile(
         ".*\\b(class|interface|enum|record|struct|namespace)\\s+([A-Za-z_][A-Za-z0-9_]*).*|.*\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*\\([^;]*$"
@@ -50,6 +56,17 @@ public final class StructureNavigator {
             default -> braceLanguageScopes(text, topVisibleLine, language);
         };
     }
+
+    public static List<Symbol> listSymbols(String text, LanguageDefinition language) {
+    if (text == null || text.isEmpty() || !supportsStructure(language)) {
+        return List.of();
+    }
+    return switch (language.id()) {
+        case "python"   -> pythonSymbols(text);
+        case "markdown" -> markdownSymbols(text);
+        default         -> braceLanguageSymbols(text, language);
+    };
+}
 
     private static List<StickyScope> braceLanguageScopes(
         String text,
@@ -146,6 +163,119 @@ public final class StructureNavigator {
         return ordered.size() > 3 ? ordered.subList(ordered.size() - 3, ordered.size()) : ordered;
     }
 
+    private static List<Symbol> markdownSymbols(String text) {
+    String[] lines = text.split("\n", -1);
+    List<Symbol> result = new ArrayList<>();
+    boolean inFence = false;
+    for (int i = 0; i < lines.length; i++) {
+        String trimmed = lines[i].stripLeading();
+        if (trimmed.startsWith("```")) { inFence = !inFence; continue; }
+        if (inFence || !trimmed.startsWith("#")) continue;
+        int level = 0;
+        while (level < trimmed.length() && level < 6 && trimmed.charAt(level) == '#') level++;
+        if (level > 0 && (level == trimmed.length() || trimmed.charAt(level) == ' ')) {
+            String name = trimmed.substring(level).trim();
+            if (!name.isEmpty()) {
+                result.add(new Symbol(name, SymbolKind.HEADING, i, level, trimmed));
+            }
+        }
+    }
+    return result;
+}
+
+    private static List<Symbol> pythonSymbols(String text) {
+        String[] lines = text.split("\n", -1);
+        List<Symbol> result = new ArrayList<>();
+        for (int i = 0; i < lines.length; i++) {
+            String raw = lines[i];
+            String trimmed = raw.trim();
+            if (trimmed.isEmpty() || trimmed.startsWith("#")) {
+                continue;
+            }
+            var matcher = PYTHON_DEF.matcher(trimmed);
+            if (!matcher.matches()) {
+                continue;
+            }
+            String keyword = matcher.group(1);
+            String name = matcher.group(2);
+            int indent = leadingSpaces(raw);
+            SymbolKind kind = switch (keyword) {
+                case "class" -> SymbolKind.CLASS;
+                case "def", "async def" -> indent > 0 ? SymbolKind.METHOD : SymbolKind.FUNCTION;
+                default -> SymbolKind.FUNCTION;
+            };
+            result.add(new Symbol(name, kind, i, indent, compactSignature(trimmed)));
+        }
+        return result;
+    }
+
+    private static List<Symbol> braceLanguageSymbols(String text, LanguageDefinition language) {
+        String[] lines = text.split("\n", -1);
+        List<Symbol> result = new ArrayList<>();
+        int depth = 0;
+        String langId = language != null ? language.id() : "";
+
+        for (int i = 0; i < lines.length; i++) {
+            String raw = lines[i];
+            String trimmed = raw.trim();
+            boolean isComment = trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("/*");
+
+            if (!isComment && trimmed.contains("{") && isDeclarationCandidate(trimmed, langId)) {
+                SymbolKind kind = detectBraceSymbolKind(trimmed, depth, langId);
+                String name = extractBraceSymbolName(trimmed, langId);
+                if (!name.isEmpty()) {
+                    result.add(new Symbol(name, kind, i, depth, compactSignature(trimmed)));
+                }
+            }
+
+            if (!isComment) {
+                for (int cIdx = 0; cIdx < raw.length(); cIdx++) {
+                    char ch = raw.charAt(cIdx);
+                    if (ch == '{') {
+                        depth++;
+                    } else if (ch == '}') {
+                        depth = Math.max(0, depth - 1);
+                    }
+                }
+            }
+        }
+        return result;
+    }
+
+    private static SymbolKind detectBraceSymbolKind(String trimmed, int depth, String langId) {
+        if (trimmed.matches(".*\\b(class|interface|enum|record|struct|namespace)\\b.*")) {
+            return SymbolKind.CLASS;
+        }
+        if ("javascript".equals(langId) || "typescript".equals(langId)) {
+            return depth > 0 ? SymbolKind.METHOD : SymbolKind.FUNCTION;
+        }
+        return depth > 0 ? SymbolKind.METHOD : SymbolKind.FUNCTION;
+    }
+
+    private static String extractBraceSymbolName(String trimmed, String langId) {
+        var cMatcher = C_JAVA_TYPE_OR_METHOD.matcher(trimmed);
+        if (cMatcher.matches()) {
+            if (cMatcher.group(2) != null) {
+                return cMatcher.group(2);
+            }
+            if (cMatcher.group(3) != null) {
+                return cMatcher.group(3);
+            }
+        }
+        if ("javascript".equals(langId) || "typescript".equals(langId)) {
+            var jsMatcher = JS_FUNCTION.matcher(trimmed);
+            if (jsMatcher.matches()) {
+                if (jsMatcher.group(2) != null) {
+                    return jsMatcher.group(2);
+                }
+                if (jsMatcher.group(5) != null) {
+                    return jsMatcher.group(5);
+                }
+            }
+        }
+        return compactSignature(trimmed);
+    }
+
     private static boolean isDeclarationCandidate(String trimmed, String langId) {
         if (trimmed.startsWith("if ") || trimmed.startsWith("if(")
             || trimmed.startsWith("for ") || trimmed.startsWith("for(")
@@ -181,4 +311,12 @@ public final class StructureNavigator {
         }
         return count;
     }
+
+    // private static List<Symbol> pythonSymbols(String text) {
+    //     return List.of();
+    // }
+
+    // private static List<Symbol> braceLanguageSymbols(String text, LanguageDefinition language) {
+    //     return List.of();
+    // }
 }

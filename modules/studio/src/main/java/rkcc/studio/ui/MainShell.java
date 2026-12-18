@@ -21,6 +21,7 @@ import rkcc.studio.app.StudioMetadata;
 import rkcc.studio.commands.CommandRegistry;
 import rkcc.studio.commands.StudioCommand;
 import rkcc.studio.commands.StudioCommands;
+import rkcc.studio.language.StructureNavigator;
 import rkcc.studio.compiler.acceleration.AccelerationConfiguration;
 import rkcc.studio.compiler.benchmark.BenchmarkRequest;
 import rkcc.studio.compiler.benchmark.CompilationMetrics;
@@ -46,6 +47,7 @@ import rkcc.studio.ui.components.BreadcrumbBar;
 import rkcc.studio.ui.components.CommandPaletteOverlay;
 import rkcc.studio.ui.components.LanguagePickerOverlay;
 import rkcc.studio.ui.components.QuickFileSearchOverlay;
+import rkcc.studio.ui.components.SymbolPickerOverlay;
 import rkcc.studio.ui.components.SnippetPickerOverlay;
 import rkcc.studio.ui.components.StatusBar;
 import rkcc.studio.ui.editor.RichTextEditorSurface;
@@ -110,6 +112,7 @@ public final class MainShell extends StackPane {
     private final QuickFileSearchOverlay quickFileSearchOverlay;
     private final LanguagePickerOverlay languagePickerOverlay;
     private final SnippetPickerOverlay snippetPickerOverlay;
+    private final SymbolPickerOverlay symbolPickerOverlay;
     private final FileWatcherService fileWatcherService;
     private final NavigationHistory navigationHistory = new NavigationHistory();
 
@@ -280,6 +283,11 @@ public final class MainShell extends StackPane {
             snippet -> activeSurface().ifPresent(s -> s.insertSnippet(snippet)),
             () -> editorWorkspace.activeEditorSurface().ifPresent(RichTextEditorSurface::requestEditorFocus)
         );
+
+        this.symbolPickerOverlay = new SymbolPickerOverlay(
+            this::goToSymbol, // or your jump-to-symbol method
+            () -> editorWorkspace.activeEditorSurface().ifPresent(RichTextEditorSurface::requestEditorFocus)
+        );
         this.fileWatcherService = createFileWatcher();
 
         stage.fullScreenProperty().addListener((obs, wasFull, isFull) -> {
@@ -311,7 +319,7 @@ public final class MainShell extends StackPane {
         mainLayout.setCenter(workbenchRow);
         mainLayout.setBottom(statusBar);
 
-        getChildren().addAll(mainLayout, commandPalette, quickFileSearchOverlay, languagePickerOverlay, snippetPickerOverlay);
+        getChildren().addAll(mainLayout, commandPalette, quickFileSearchOverlay, languagePickerOverlay, snippetPickerOverlay, symbolPickerOverlay);
 
                 
         // sceneProperty().addListener((obs, oldScene, newScene) -> {
@@ -749,6 +757,10 @@ public final class MainShell extends StackPane {
         reg.register(cmd(StudioCommands.GO_TO_LINE, "Go", "Go to Line...", "Jump cursor to a specific line number",
             shortcuts.displayTextFor(StudioCommands.GO_TO_LINE),
             () -> activeSurface().isPresent(), editorWorkspace::openGoToLine));
+
+        reg.register(cmd(StudioCommands.GO_TO_SYMBOL,"Go","Go to Symbol...","Jump to a class, method, function, or heading in the active file",
+            shortcuts.displayTextFor(StudioCommands.GO_TO_SYMBOL),
+            () -> activeSurface().isPresent(),this::openSymbolPicker));
    
         reg.register(cmd(StudioCommands.NAVIGATE_BACK, "Go", "Navigate Back", "Return to the previous editor location",
             shortcuts.displayTextFor(StudioCommands.NAVIGATE_BACK),
@@ -1396,6 +1408,29 @@ public final class MainShell extends StackPane {
         snippetPickerOverlay.openOverlay();
     }
 
+    private List<StructureNavigator.Symbol> extractSymbolsForActiveFile(RichTextEditorSurface surface) {
+    String text = activeEditorDoc()
+        .map(DocumentModel::currentText)
+        .orElse("");
+    var lang = surface.activeLanguage();
+    return StructureNavigator.listSymbols(text, lang);
+}
+
+    private void openSymbolPicker() {
+        activeSurface().ifPresent(surface -> {
+            List<StructureNavigator.Symbol> symbols = extractSymbolsForActiveFile(surface);
+            symbolPickerOverlay.openOverlay(symbols);
+        });
+    }
+
+    private void goToSymbol(StructureNavigator.Symbol symbol) {
+        if (symbol == null) {
+            return;
+        }
+        int line = Math.max(0, symbol.lineNumber() - 1);
+        activeSurface().ifPresent(surface -> surface.goToLine(line, 0));
+    }
+
     private void applySelectedLanguageOverride(String languageId) {
         activeEditorDoc().ifPresent(doc -> {
             if (languageId == null) {
@@ -1440,6 +1475,10 @@ public final class MainShell extends StackPane {
         }
         if (snippetPickerOverlay.isVisible()) {
             snippetPickerOverlay.hideOverlay();
+            return true;
+        }
+        if (symbolPickerOverlay.isVisible()) {
+            symbolPickerOverlay.hideOverlay();
             return true;
         }
         return editorWorkspace.closeActivePopup();

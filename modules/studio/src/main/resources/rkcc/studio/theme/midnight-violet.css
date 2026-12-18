@@ -1758,3 +1758,37 @@
     -fx-icon-color: -rkcc-accent-secondary;
     -fx-icon-size: 13px;
 }
+
+/* =========================================================================
+   Go to Symbol overlay
+   ========================================================================= */
+.symbol-name {
+    -fx-text-fill: -rkcc-text-primary;
+    -fx-font-family: "Consolas", "Cascadia Mono", "JetBrains Mono", "Monospaced";
+    -fx-font-size: 12.5px;
+}
+
+.symbol-kind-badge {
+    -fx-min-width: 20px;
+    -fx-pref-width: 20px;
+    -fx-alignment: CENTER;
+    -fx-background-radius: 3;
+    -fx-padding: 1 0 1 0;
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+    -fx-font-family: "Consolas", "Cascadia Mono", "Monospaced";
+}
+
+.symbol-kind-class    { -fx-background-color: rgba(103, 212, 209, 0.16); -fx-text-fill: #67D4D1; }
+.symbol-kind-method   { -fx-background-color: rgba(130, 170, 255, 0.16); -fx-text-fill: #82AAFF; }
+.symbol-kind-function { -fx-background-color: rgba(246, 193, 119, 0.16); -fx-text-fill: #F6C177; }
+.symbol-kind-heading  { -fx-background-color: rgba(196, 181, 253, 0.16); -fx-text-fill: #C4B5FD; }
+
+/* hover state: command-palette-list only styles :selected */
+.command-palette-list .list-cell:hover {
+    -fx-background-color: -rkcc-bg-elevated;
+}
+
+.command-palette-list .list-cell:selected:hover {
+    -fx-background-color: -rkcc-selection;
+}
