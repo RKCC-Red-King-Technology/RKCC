@@ -55,6 +55,7 @@ inline const char* toString(ProgramPointSelection selection) noexcept {
 enum class AnalysisAlgorithm {
     Sequential,
     Andersen,
+    Steensgaard,
 };
 
 inline const char* toString(AnalysisAlgorithm algorithm) noexcept {
@@ -63,6 +64,8 @@ inline const char* toString(AnalysisAlgorithm algorithm) noexcept {
             return "Sequential";
         case AnalysisAlgorithm::Andersen:
             return "Andersen";
+        case AnalysisAlgorithm::Steensgaard:
+            return "Steensgaard";
     }
     return "Sequential";
 }
@@ -232,12 +235,28 @@ struct AliasQueryResult {
     }
 };
 
+struct EquivalenceClassEntry {
+    std::uint32_t classId = 0;
+    std::string functionName = "main";
+    std::vector<std::string> pointerNames;
+    std::vector<PublicPointerId> pointerIds;
+    std::vector<std::uint32_t> targetLocationIds;
+    std::vector<std::string> targetNames;
+};
+
 struct AnalysisStatistics {
     std::size_t pointerNodes = 0;
     std::size_t memoryObjects = 0;
+    std::size_t concreteObjectNodes = 0;
     std::size_t addressOfConstraints = 0;
     std::size_t copyConstraints = 0;
     std::size_t uniqueEdges = 0;
+    std::size_t unionAttempts = 0;
+    std::size_t successfulUnions = 0;
+    std::size_t redundantUnions = 0;
+    std::size_t findOperations = 0;
+    std::size_t equivalenceClassCount = 0;
+    std::size_t maxClassSize = 0;
     std::size_t discoveredFacts = 0;
     std::size_t worklistPops = 0;
     std::size_t successfulPropagations = 0;
@@ -276,6 +295,9 @@ public:
     std::vector<PointsToEntry> pointsToSetsAt(std::uint32_t instructionId,
                                               ProgramPointSelection selection,
                                               std::string_view functionName = "main") const;
+
+    std::vector<EquivalenceClassEntry> equivalenceClasses(
+        std::string_view functionName = "main") const;
 
     AliasQueryResult queryAlias(std::string_view lhs,
                                 std::string_view rhs,

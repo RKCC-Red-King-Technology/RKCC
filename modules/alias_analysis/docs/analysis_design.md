@@ -43,7 +43,7 @@ p = &b;
 
 ### 2.3 Implemented & Future Solver Extensions
 - **Andersen's Analysis (Implemented — Phase 10):** Flow-insensitive, inclusion-based (`PointsTo(q) ⊆ PointsTo(p)`), worklist fixed-point solver over extracted Tier-1 constraints (`src/andersen/`), selectable via `AnalysisAlgorithm::Andersen`. Complex multi-level pointer load/store constraints (`*p = q`, `p = *q`) remain deferred until `int**` support is added.
-- **Steensgaard's Analysis (Planned — Phase 11):** Flow-insensitive, unification-based (union-find over equivalence classes), near-linear time, lower precision.
+- **Steensgaard's Analysis (Implemented — Phase 11):** Flow-insensitive, unification-based (`DisjointSet` over pointer equivalence classes `C1..Ck` and concrete scalar objects), near-linear $O((V + U) \cdot \alpha(V))$ solver complexity (`src/steensgaard/`), selectable via `AnalysisAlgorithm::Steensgaard`, lower precision ($Andersen(p) \subseteq Steensgaard(p)$).
 - **General CFG Flow-Sensitive (Deferred Extension):** Per-block `IN`/`OUT` states with set-union `JOIN` at CFG merges, **weak updates** when writing through non-singleton/summary pointers, and worklist fixed-point iteration over loops.
 
 ---

@@ -10,6 +10,7 @@
 #include "points_to/points_to_analysis.h"
 #include "semantic/semantic_analyzer.h"
 #include "source/source_manager.h"
+#include "steensgaard/steensgaard_analysis.h"
 #include "tac/tac_formatter.h"
 
 #include <sstream>
@@ -42,7 +43,8 @@ AnalysisResult runBufferPipeline(const SourceBuffer& buffer,
     data->options = options;
 
     if (options.algorithm != AnalysisAlgorithm::Sequential &&
-        options.algorithm != AnalysisAlgorithm::Andersen) {
+        options.algorithm != AnalysisAlgorithm::Andersen &&
+        options.algorithm != AnalysisAlgorithm::Steensgaard) {
         diagEngine.reportError("API-002",
                                CompilerPhase::Source,
                                "Unsupported AnalysisAlgorithm option",
@@ -127,6 +129,32 @@ AnalysisResult runBufferPipeline(const SourceBuffer& buffer,
         data->statistics.worklistPops = s.worklistPops;
         data->statistics.successfulPropagations = s.successfulPropagations;
         data->statistics.duplicatePropagations = s.duplicatePropagations;
+    } else if (options.algorithm == AnalysisAlgorithm::Steensgaard) {
+        SteensgaardAnalysis steensEngine(diagEngine);
+        data->steensgaardResult = steensEngine.analyze(*data->irResult.program, data->cfgResult);
+        if (!data->steensgaardResult.success() || diagEngine.hasErrors()) {
+            data->irResult = IRGenerationResult{};
+            data->tacResult = TACFormattingResult{};
+            data->cfgResult = CFGBuildResult{};
+            data->steensgaardResult = SteensgaardAnalysisResult{};
+            populateDiagnostics(diagEngine, *data);
+            return AnalysisResult(data);
+        }
+        const SteensgaardSolverStats& s = data->steensgaardResult.totalStats;
+        data->statistics.pointerNodes = s.pointerTargetNodes;
+        for (const FunctionSteensgaardResult& fn : data->steensgaardResult.functions) {
+            data->statistics.memoryObjects += fn.memoryModel.size();
+        }
+        data->statistics.concreteObjectNodes = s.concreteObjectNodes;
+        data->statistics.addressOfConstraints = s.addressOfConstraints;
+        data->statistics.copyConstraints = s.copyConstraints;
+        data->statistics.unionAttempts = s.unionAttempts;
+        data->statistics.successfulUnions = s.successfulUnions;
+        data->statistics.redundantUnions = s.redundantUnions;
+        data->statistics.findOperations = s.findOperations;
+        data->statistics.equivalenceClassCount = s.equivalenceClassCount;
+        data->statistics.maxClassSize = s.maxClassSize;
+        data->statistics.discoveredFacts = s.discoveredFacts;
     } else {
         PointsToAnalysis pointsToEngine(diagEngine);
         data->pointsToResult = pointsToEngine.analyze(*data->irResult.program, data->cfgResult);

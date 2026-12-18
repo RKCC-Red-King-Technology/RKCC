@@ -5,6 +5,7 @@
 #include "andersen/constraint_builder.h"
 #include "cfg/cfg_validator.h"
 #include "ir/ir_validator.h"
+#include "points_to/flow_insensitive_overlay.h"
 #include "points_to/points_to_analysis.h"
 
 namespace rkcc::alias {
@@ -131,74 +132,11 @@ bool AndersenAnalysis::analyzeFunction(const IRFunction& function,
     }
     outFunction.stats = solved.stats;
 
-    // Seed location liveness from end-of-reachable sequential state so expired
-    // inner-scope stack objects remain conservatively flagged.
-    for (const auto& [locId, live] : seqValidity.lastReachableState.locationLiveness()) {
-        if (live) {
-            outFunction.functionWideState.markLocationLive(locId);
-        } else {
-            outFunction.functionWideState.markLocationExpired(locId);
-        }
-    }
-
-    for (const auto& [ptr, solvedSet] : solved.pointsToSets) {
-        PointerState combined;
-        combined.declared = true;
-        combined.locations = solvedSet;
-
-        const PointerState* seqEndState = seqValidity.lastReachableState.findPointerState(ptr);
-        const bool activeAtExit = (seqEndState != nullptr);
-        outFunction.pointerActiveAtExit[ptr] = activeAtExit;
-
-        bool sawUncertainAssignment = false;
-        bool sawUninitializedAtEnd = false;
-        bool sawUnknown = false;
-        bool sawNull = false;
-        bool sawExpired = false;
-
-        if (seqEndState != nullptr) {
-            sawUninitializedAtEnd = seqEndState->mayBeUninitialized;
-            sawUnknown = seqEndState->mayBeUnknown;
-            sawNull = seqEndState->mayBeNull;
-            sawExpired = seqEndState->mayPointToExpired;
-        }
-
-        // Preserve uncertainty observed on any reachable definition (e.g., copying
-        // from an uninitialized pointer before it is initialized later in main).
-        for (const ProgramPointState& snap : seqValidity.snapshots) {
-            if (!snap.reachable) {
-                continue;
-            }
-            const PointerState* afterPtr = snap.after.findPointerState(ptr);
-            if (afterPtr == nullptr) {
-                continue;
-            }
-            const PointerState* beforePtr = snap.before.findPointerState(ptr);
-            const bool changedHere = (beforePtr == nullptr || *beforePtr != *afterPtr);
-            if (changedHere && afterPtr->hasUncertainty()) {
-                sawUncertainAssignment = true;
-                sawUnknown = sawUnknown || afterPtr->mayBeUnknown;
-                sawNull = sawNull || afterPtr->mayBeNull;
-                sawExpired = sawExpired || afterPtr->mayPointToExpired;
-            }
-        }
-
-        // Also check whether any target location in Andersen's solved set expired.
-        for (MemoryLocationId locId : solvedSet.elements()) {
-            if (outFunction.functionWideState.hasExpiredLocation(locId)) {
-                sawExpired = true;
-            }
-        }
-
-        combined.mayBeUninitialized = sawUninitializedAtEnd || sawUncertainAssignment;
-        combined.mayBeUnknown = sawUnknown;
-        combined.mayBeNull = sawNull;
-        combined.mayPointToExpired = sawExpired;
-
-        outFunction.pointerHasDefiniteValidity[ptr] =
-            activeAtExit && !combined.hasUncertainty() && !solvedSet.empty();
-        outFunction.functionWideState.assignState(ptr, combined);
-    }
+    detail::applyFlowInsensitiveValidityOverlay(seqValidity,
+                                                solved.pointsToSets,
+                                                outFunction.functionWideState,
+                                                outFunction.pointerActiveAtExit,
+                                                outFunction.pointerHasDefiniteValidity);
 
     return true;
 }

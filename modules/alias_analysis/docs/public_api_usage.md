@@ -17,12 +17,12 @@ and linking against the compiled static library target **`rkcc_alias_analysis`**
 ## 2. Core Public Types (`namespace rkcc::alias`)
 
 - **`Analyzer`:** Stateless facade with `analyzeSource(std::string_view, AnalysisOptions = {})` and `analyzeFile(const std::filesystem::path&, AnalysisOptions = {})`.
-- **`AnalysisOptions`:** `algorithm` (`AnalysisAlgorithm::Sequential` default, or `AnalysisAlgorithm::Andersen`), `virtualFileName`, `includeProgramPointSnapshots`, `includeExplanations`, `includeCfgReport`, `includeConstraintsReport`.
+- **`AnalysisOptions`:** `algorithm` (`AnalysisAlgorithm::Sequential` default, `AnalysisAlgorithm::Andersen`, or `AnalysisAlgorithm::Steensgaard`), `virtualFileName`, `includeProgramPointSnapshots`, `includeExplanations`, `includeCfgReport`, `includeConstraintsReport`.
 - **`AnalysisResult`:** Value-copyable and movable handle owning immutable analysis state independently of `Analyzer` or caller string buffers:
   - Status & Metadata: `ok()`, `success()`, `algorithm()`, `statistics()`, `diagnostics()`, `formatDiagnostics()`
   - TAC Output: `tacLines()`, `formatTAC()`, `printTAC(std::ostream&)`
-  - Points-to Data: `pointsToSets(functionName)`, `pointsToSetsAt(instructionId, selection, functionName)` (Sequential only)
-  - Alias Queries: `queryAlias(lhs, rhs, ...)`, `queryAlias(lhsId, rhsId, ...)`, `findPointerId(...)`, `instructionIdAtProgramPoint(...)`, `pairwiseAliases(...)` (`BeforeInstruction`/`AfterInstruction` return `UnsupportedQueryContext` under Andersen)
+  - Points-to & Unification Data: `pointsToSets(functionName)`, `pointsToSetsAt(instructionId, selection, functionName)` (`Sequential` only), `equivalenceClasses(functionName)` (`Steensgaard` only)
+  - Alias Queries: `queryAlias(lhs, rhs, ...)`, `queryAlias(lhsId, rhsId, ...)`, `findPointerId(...)`, `instructionIdAtProgramPoint(...)`, `pairwiseAliases(...)` (`BeforeInstruction`/`AfterInstruction` return `UnsupportedQueryContext` under `Andersen` and `Steensgaard`)
   - Reports: `formatPointsToReport()`, `printPointsToReport(os)`, `formatAliasReport()`, `printAliasReport(os)`, `formatCfgReport()`, `formatConstraintsReport()`, `printConstraintsReport(os)`
 
 ---
@@ -84,10 +84,13 @@ int main() {
 }
 ```
 
-### 4.2 Analyzing a Source File
+### 4.2 Analyzing a Source File & Algorithm Selection
 See [examples/alias_analysis_demo.cpp](file:///D:/intership/RKCC-Alias-Analysis/RKCC/modules/alias_analysis/examples/alias_analysis_demo.cpp) and [examples/input.cpp](file:///D:/intership/RKCC-Alias-Analysis/RKCC/modules/alias_analysis/examples/input.cpp):
 ```bash
 ./alias_analysis_demo.exe path/to/input.cpp
+./alias_analysis_demo.exe --andersen path/to/input.cpp
+./alias_analysis_demo.exe --steensgaard path/to/input.cpp
+./alias_analysis_demo.exe --compare-all path/to/input.cpp
 ```
 
 ---

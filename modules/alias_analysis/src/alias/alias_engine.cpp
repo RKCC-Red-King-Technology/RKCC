@@ -1,5 +1,6 @@
 #include "alias/alias_engine.h"
 
+#include <functional>
 #include <optional>
 #include <string>
 #include <utility>
@@ -662,10 +663,23 @@ bool resolveSymbolNameInContext(std::string_view name,
     return false;
 }
 
-} // namespace
-
-InternalAliasQueryResult AliasAnalysis::queryAndersen(const AndersenAnalysisResult& andersenResult,
-                                                      const AliasQuery& q) const {
+template <typename ResultT, typename FnResultT>
+InternalAliasQueryResult queryFlowInsensitiveImpl(
+    const ResultT& analysisResult,
+    const FnResultT* fnRes,
+    const AliasQuery& q,
+    const char* errCode,
+    const char* algoLabel,
+    const AliasAnalysis& engine,
+    const std::function<void(std::vector<Diagnostic>&,
+                             const std::string&,
+                             DiagnosticSeverity,
+                             const std::string&,
+                             SourceRange)>& emitDiag,
+    const std::function<InternalAliasQueryResult(
+        const PointerState&, const PointerState&, const AbstractMemoryModel&, const PointsToState&)>&
+        classifyFn) {
+    (void)engine;
     InternalAliasQueryResult res;
     res.functionName = q.functionName;
     res.lhs = q.lhs;
@@ -673,29 +687,30 @@ InternalAliasQueryResult AliasAnalysis::queryAndersen(const AndersenAnalysisResu
     res.selection = q.selection;
     res.instructionId = q.instructionId;
 
-    if (!andersenResult.success()) {
+    if (!analysisResult.success()) {
         res.status = AliasQueryStatus::AnalysisUnavailable;
         res.reason = AliasDecisionReason::UnavailableAnalysis;
-        res.explanation = "Andersen analysis result is unavailable or failed validation.";
-        emitQueryDiagnostic(res.diagnostics, "AND-006", DiagnosticSeverity::Error, res.explanation);
+        res.explanation = std::string(algoLabel) +
+                          " analysis result is unavailable or failed validation.";
+        emitDiag(res.diagnostics, errCode, DiagnosticSeverity::Error, res.explanation, SourceRange{});
         return res;
     }
 
     if (q.selection != ProgramPointSelection::LastReachableState) {
         res.status = AliasQueryStatus::UnsupportedQueryContext;
         res.reason = AliasDecisionReason::InvalidQueryInput;
-        res.explanation =
-            "Flow-insensitive Andersen analysis computes function-wide sets and does not support BeforeInstruction/AfterInstruction snapshots.";
-        emitQueryDiagnostic(res.diagnostics, "AND-006", DiagnosticSeverity::Error, res.explanation);
+        res.explanation = "Flow-insensitive " + std::string(algoLabel) +
+                          " analysis computes function-wide sets and does not support BeforeInstruction/AfterInstruction snapshots.";
+        emitDiag(res.diagnostics, errCode, DiagnosticSeverity::Error, res.explanation, SourceRange{});
         return res;
     }
 
-    const FunctionAndersenResult* fnRes = andersenResult.findFunction(q.functionName);
     if (fnRes == nullptr) {
         res.status = AliasQueryStatus::UnknownFunction;
         res.reason = AliasDecisionReason::InvalidQueryInput;
-        res.explanation = "Function '" + q.functionName + "' was not found in Andersen results.";
-        emitQueryDiagnostic(res.diagnostics, "AA-002", DiagnosticSeverity::Error, res.explanation);
+        res.explanation = "Function '" + q.functionName + "' was not found in " +
+                          std::string(algoLabel) + " results.";
+        emitDiag(res.diagnostics, "AA-002", DiagnosticSeverity::Error, res.explanation, SourceRange{});
         return res;
     }
 
@@ -706,7 +721,7 @@ InternalAliasQueryResult AliasAnalysis::queryAndersen(const AndersenAnalysisResu
         res.status = AliasQueryStatus::InvalidPointer;
         res.reason = AliasDecisionReason::InvalidQueryInput;
         res.explanation = "Alias query contains an invalid PointerId (0).";
-        emitQueryDiagnostic(res.diagnostics, "AA-003", DiagnosticSeverity::Error, res.explanation);
+        emitDiag(res.diagnostics, "AA-003", DiagnosticSeverity::Error, res.explanation, SourceRange{});
         return res;
     }
 
@@ -718,14 +733,14 @@ InternalAliasQueryResult AliasAnalysis::queryAndersen(const AndersenAnalysisResu
                 res.reason = AliasDecisionReason::InvalidQueryInput;
                 res.explanation = std::string(side) + " SymbolId " + std::to_string(ptr.rawId) +
                                   " does not exist in function '" + q.functionName + "'.";
-                emitQueryDiagnostic(res.diagnostics, "AA-003", DiagnosticSeverity::Error, res.explanation);
+                emitDiag(res.diagnostics, "AA-003", DiagnosticSeverity::Error, res.explanation, SourceRange{});
                 return false;
             }
             if (!obj->type.isPointer()) {
                 res.status = AliasQueryStatus::InvalidPointer;
                 res.reason = AliasDecisionReason::InvalidQueryInput;
                 res.explanation = "Scalar variable '" + obj->name + "' is not a pointer operand.";
-                emitQueryDiagnostic(res.diagnostics, "AA-003", DiagnosticSeverity::Error, res.explanation, obj->declarationRange);
+                emitDiag(res.diagnostics, "AA-003", DiagnosticSeverity::Error, res.explanation, obj->declarationRange);
                 return false;
             }
         }
@@ -734,7 +749,7 @@ InternalAliasQueryResult AliasAnalysis::queryAndersen(const AndersenAnalysisResu
             res.reason = AliasDecisionReason::MissingOrInactivePointer;
             res.explanation = "Pointer '" + formatPointerDisplayLabel(ptr, fnRes->memoryModel) +
                               "' is out of scope or inactive in this query context.";
-            emitQueryDiagnostic(res.diagnostics, "AA-006", DiagnosticSeverity::Error, res.explanation);
+            emitDiag(res.diagnostics, "AA-006", DiagnosticSeverity::Error, res.explanation, SourceRange{});
             return false;
         }
         return true;
@@ -747,16 +762,14 @@ InternalAliasQueryResult AliasAnalysis::queryAndersen(const AndersenAnalysisResu
     const PointerState lhsState = fnRes->functionWideState.pointerStateOrUndeclared(q.lhs);
     const PointerState rhsState = fnRes->functionWideState.pointerStateOrUndeclared(q.rhs);
     InternalAliasQueryResult classified =
-        classifyPair(lhsState, rhsState, fnRes->memoryModel, fnRes->functionWideState);
+        classifyFn(lhsState, rhsState, fnRes->memoryModel, fnRes->functionWideState);
 
-    // MustAlias under flow-insensitive Andersen requires explicit definite
-    // validity evidence for both pointers; otherwise degrade conservatively to MayAlias.
     if (classified.succeeded() && *classified.kind == AliasKind::MustAlias &&
         (!fnRes->hasDefiniteValidity(q.lhs) || !fnRes->hasDefiniteValidity(q.rhs))) {
         classified.kind = AliasKind::MayAlias;
         classified.reason = AliasDecisionReason::FlowInsensitiveNoDefiniteProof;
-        classified.explanation =
-            "Flow-insensitive Andersen matching singleton lacked definite validity proof; downgraded conservatively to MayAlias.";
+        classified.explanation = "Flow-insensitive " + std::string(algoLabel) +
+                                 " matching singleton lacked definite validity proof; downgraded conservatively to MayAlias.";
     }
 
     classified.functionName = res.functionName;
@@ -769,13 +782,23 @@ InternalAliasQueryResult AliasAnalysis::queryAndersen(const AndersenAnalysisResu
     return classified;
 }
 
-InternalAliasQueryResult AliasAnalysis::queryAndersenByName(
-    const AndersenAnalysisResult& andersenResult,
+template <typename ResultT, typename FnResultT>
+InternalAliasQueryResult queryFlowInsensitiveByNameImpl(
+    const ResultT& analysisResult,
+    const FnResultT* fnRes,
     std::string_view lhsName,
     std::string_view rhsName,
     const std::string& functionName,
     ProgramPointSelection selection,
-    InstructionId instructionId) const {
+    InstructionId instructionId,
+    const char* errCode,
+    const char* algoLabel,
+    const std::function<void(std::vector<Diagnostic>&,
+                             const std::string&,
+                             DiagnosticSeverity,
+                             const std::string&,
+                             SourceRange)>& emitDiag,
+    const std::function<InternalAliasQueryResult(const AliasQuery&)>& idQueryFn) {
     InternalAliasQueryResult res;
     res.functionName = functionName;
     res.lhsLabel = std::string(lhsName);
@@ -783,29 +806,30 @@ InternalAliasQueryResult AliasAnalysis::queryAndersenByName(
     res.selection = selection;
     res.instructionId = instructionId;
 
-    if (!andersenResult.success()) {
+    if (!analysisResult.success()) {
         res.status = AliasQueryStatus::AnalysisUnavailable;
         res.reason = AliasDecisionReason::UnavailableAnalysis;
-        res.explanation = "Andersen analysis result is unavailable or failed validation.";
-        emitQueryDiagnostic(res.diagnostics, "AND-006", DiagnosticSeverity::Error, res.explanation);
+        res.explanation = std::string(algoLabel) +
+                          " analysis result is unavailable or failed validation.";
+        emitDiag(res.diagnostics, errCode, DiagnosticSeverity::Error, res.explanation, SourceRange{});
         return res;
     }
 
     if (selection != ProgramPointSelection::LastReachableState) {
         res.status = AliasQueryStatus::UnsupportedQueryContext;
         res.reason = AliasDecisionReason::InvalidQueryInput;
-        res.explanation =
-            "Flow-insensitive Andersen analysis does not support instruction-level program-point snapshots.";
-        emitQueryDiagnostic(res.diagnostics, "AND-006", DiagnosticSeverity::Error, res.explanation);
+        res.explanation = "Flow-insensitive " + std::string(algoLabel) +
+                          " analysis does not support instruction-level program-point snapshots.";
+        emitDiag(res.diagnostics, errCode, DiagnosticSeverity::Error, res.explanation, SourceRange{});
         return res;
     }
 
-    const FunctionAndersenResult* fnRes = andersenResult.findFunction(functionName);
     if (fnRes == nullptr) {
         res.status = AliasQueryStatus::UnknownFunction;
         res.reason = AliasDecisionReason::InvalidQueryInput;
-        res.explanation = "Function '" + functionName + "' was not found in Andersen results.";
-        emitQueryDiagnostic(res.diagnostics, "AA-002", DiagnosticSeverity::Error, res.explanation);
+        res.explanation = "Function '" + functionName + "' was not found in " +
+                          std::string(algoLabel) + " results.";
+        emitDiag(res.diagnostics, "AA-002", DiagnosticSeverity::Error, res.explanation, SourceRange{});
         return res;
     }
 
@@ -817,18 +841,18 @@ InternalAliasQueryResult AliasAnalysis::queryAndersenByName(
     }
 
     auto resolve = [&](std::string_view name, PointerId& outPtr) -> bool {
-        std::string errCode;
-        std::string errMsg;
+        std::string code;
+        std::string msg;
         if (!resolveSymbolNameInContext(name,
                                         fnRes->memoryModel,
                                         activePointers,
                                         outPtr,
                                         res.status,
                                         res.reason,
-                                        errCode,
-                                        errMsg)) {
-            res.explanation = std::move(errMsg);
-            emitQueryDiagnostic(res.diagnostics, errCode, DiagnosticSeverity::Error, res.explanation);
+                                        code,
+                                        msg)) {
+            res.explanation = std::move(msg);
+            emitDiag(res.diagnostics, code, DiagnosticSeverity::Error, res.explanation, SourceRange{});
             return false;
         }
         return true;
@@ -846,21 +870,20 @@ InternalAliasQueryResult AliasAnalysis::queryAndersenByName(
     q.rhs = rhsPtr;
     q.selection = selection;
     q.instructionId = instructionId;
-    return queryAndersen(andersenResult, q);
+    return idQueryFn(q);
 }
 
-AliasReport AliasAnalysis::buildAndersenPairwiseReport(
-    const AndersenAnalysisResult& andersenResult,
-    const std::string& functionName) const {
+template <typename ResultT, typename FnResultT>
+AliasReport buildFlowInsensitiveReportImpl(
+    const ResultT& analysisResult,
+    const FnResultT* fnRes,
+    const std::string& functionName,
+    const std::function<InternalAliasQueryResult(const AliasQuery&)>& idQueryFn) {
     AliasReport report;
     report.functionName = functionName;
     report.selection = ProgramPointSelection::LastReachableState;
 
-    if (!andersenResult.success()) {
-        return report;
-    }
-    const FunctionAndersenResult* fnRes = andersenResult.findFunction(functionName);
-    if (fnRes == nullptr) {
+    if (!analysisResult.success() || fnRes == nullptr) {
         return report;
     }
 
@@ -885,12 +908,142 @@ AliasReport AliasAnalysis::buildAndersenPairwiseReport(
             entry.rhs = q.rhs;
             entry.lhsName = formatPointerDisplayLabel(q.lhs, fnRes->memoryModel);
             entry.rhsName = formatPointerDisplayLabel(q.rhs, fnRes->memoryModel);
-            entry.result = queryAndersen(andersenResult, q);
+            entry.result = idQueryFn(q);
             report.pairs.push_back(std::move(entry));
         }
     }
-
     return report;
+}
+
+} // namespace
+
+InternalAliasQueryResult AliasAnalysis::queryAndersen(const AndersenAnalysisResult& andersenResult,
+                                                      const AliasQuery& q) const {
+    auto emit = [&](std::vector<Diagnostic>& ds,
+                    const std::string& code,
+                    DiagnosticSeverity sev,
+                    const std::string& msg,
+                    SourceRange range) {
+        emitQueryDiagnostic(ds, code, sev, msg, range);
+    };
+    auto classify = [&](const PointerState& l,
+                        const PointerState& r,
+                        const AbstractMemoryModel& m,
+                        const PointsToState& c) {
+        return classifyPair(l, r, m, c);
+    };
+    return queryFlowInsensitiveImpl(
+        andersenResult,
+        andersenResult.findFunction(q.functionName),
+        q,
+        "AND-006",
+        "Andersen",
+        *this,
+        emit,
+        classify);
+}
+
+InternalAliasQueryResult AliasAnalysis::queryAndersenByName(
+    const AndersenAnalysisResult& andersenResult,
+    std::string_view lhsName,
+    std::string_view rhsName,
+    const std::string& functionName,
+    ProgramPointSelection selection,
+    InstructionId instructionId) const {
+    auto emit = [&](std::vector<Diagnostic>& ds,
+                    const std::string& code,
+                    DiagnosticSeverity sev,
+                    const std::string& msg,
+                    SourceRange range) {
+        emitQueryDiagnostic(ds, code, sev, msg, range);
+    };
+    return queryFlowInsensitiveByNameImpl(
+        andersenResult,
+        andersenResult.findFunction(functionName),
+        lhsName,
+        rhsName,
+        functionName,
+        selection,
+        instructionId,
+        "AND-006",
+        "Andersen",
+        emit,
+        [&](const AliasQuery& q) { return queryAndersen(andersenResult, q); });
+}
+
+AliasReport AliasAnalysis::buildAndersenPairwiseReport(
+    const AndersenAnalysisResult& andersenResult,
+    const std::string& functionName) const {
+    return buildFlowInsensitiveReportImpl(
+        andersenResult,
+        andersenResult.findFunction(functionName),
+        functionName,
+        [&](const AliasQuery& q) { return queryAndersen(andersenResult, q); });
+}
+
+InternalAliasQueryResult AliasAnalysis::querySteensgaard(
+    const SteensgaardAnalysisResult& steensgaardResult,
+    const AliasQuery& q) const {
+    auto emit = [&](std::vector<Diagnostic>& ds,
+                    const std::string& code,
+                    DiagnosticSeverity sev,
+                    const std::string& msg,
+                    SourceRange range) {
+        emitQueryDiagnostic(ds, code, sev, msg, range);
+    };
+    auto classify = [&](const PointerState& l,
+                        const PointerState& r,
+                        const AbstractMemoryModel& m,
+                        const PointsToState& c) {
+        return classifyPair(l, r, m, c);
+    };
+    return queryFlowInsensitiveImpl(
+        steensgaardResult,
+        steensgaardResult.findFunction(q.functionName),
+        q,
+        "STE-006",
+        "Steensgaard",
+        *this,
+        emit,
+        classify);
+}
+
+InternalAliasQueryResult AliasAnalysis::querySteensgaardByName(
+    const SteensgaardAnalysisResult& steensgaardResult,
+    std::string_view lhsName,
+    std::string_view rhsName,
+    const std::string& functionName,
+    ProgramPointSelection selection,
+    InstructionId instructionId) const {
+    auto emit = [&](std::vector<Diagnostic>& ds,
+                    const std::string& code,
+                    DiagnosticSeverity sev,
+                    const std::string& msg,
+                    SourceRange range) {
+        emitQueryDiagnostic(ds, code, sev, msg, range);
+    };
+    return queryFlowInsensitiveByNameImpl(
+        steensgaardResult,
+        steensgaardResult.findFunction(functionName),
+        lhsName,
+        rhsName,
+        functionName,
+        selection,
+        instructionId,
+        "STE-006",
+        "Steensgaard",
+        emit,
+        [&](const AliasQuery& q) { return querySteensgaard(steensgaardResult, q); });
+}
+
+AliasReport AliasAnalysis::buildSteensgaardPairwiseReport(
+    const SteensgaardAnalysisResult& steensgaardResult,
+    const std::string& functionName) const {
+    return buildFlowInsensitiveReportImpl(
+        steensgaardResult,
+        steensgaardResult.findFunction(functionName),
+        functionName,
+        [&](const AliasQuery& q) { return querySteensgaard(steensgaardResult, q); });
 }
 
 } // namespace rkcc::alias

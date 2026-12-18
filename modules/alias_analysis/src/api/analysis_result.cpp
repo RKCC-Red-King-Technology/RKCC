@@ -4,6 +4,7 @@
 #include "andersen/andersen_printer.h"
 #include "cfg/cfg_printer.h"
 #include "points_to/points_to_printer.h"
+#include "steensgaard/steensgaard_printer.h"
 
 #include <ostream>
 #include <sstream>
@@ -89,6 +90,20 @@ std::vector<PointsToEntry> collectPointsToEntries(const detail::AnalysisResultDa
             fnRes->functionWideState, fnRes->memoryModel, fnRes->functionName);
     }
 
+    if (data.options.algorithm == AnalysisAlgorithm::Steensgaard) {
+        if (!data.steensgaardResult.success() ||
+            selection != ProgramPointSelection::LastReachableState) {
+            return {};
+        }
+        const FunctionSteensgaardResult* fnRes =
+            data.steensgaardResult.findFunction(std::string(functionName));
+        if (fnRes == nullptr) {
+            return {};
+        }
+        return collectEntriesFromState(
+            fnRes->functionWideState, fnRes->memoryModel, fnRes->functionName);
+    }
+
     if (!data.pointsToResult.success()) {
         return {};
     }
@@ -166,6 +181,46 @@ std::vector<PointsToEntry> AnalysisResult::pointsToSetsAt(std::uint32_t instruct
     return collectPointsToEntries(*data_, functionName, selection, instructionId);
 }
 
+std::vector<EquivalenceClassEntry> AnalysisResult::equivalenceClasses(
+    std::string_view functionName) const {
+    std::vector<EquivalenceClassEntry> out;
+    if (!ok() || data_->options.algorithm != AnalysisAlgorithm::Steensgaard) {
+        return out;
+    }
+    const FunctionSteensgaardResult* fnRes =
+        data_->steensgaardResult.findFunction(std::string(functionName));
+    if (fnRes == nullptr) {
+        return out;
+    }
+
+    out.reserve(fnRes->equivalenceClasses.size());
+    for (const EquivalenceClassInfo& cls : fnRes->equivalenceClasses) {
+        EquivalenceClassEntry entry;
+        entry.classId = cls.classId;
+        entry.functionName = fnRes->functionName;
+        for (PointerId ptr : cls.pointers) {
+            entry.pointerIds.push_back(detail::toPublicPointerId(ptr));
+            if (ptr.isTemporary()) {
+                entry.pointerNames.push_back("t" + std::to_string(ptr.rawId));
+            } else if (const AbstractObject* obj = fnRes->memoryModel.findObjectBySymbol(ptr.rawId)) {
+                entry.pointerNames.push_back(obj->name);
+            } else {
+                entry.pointerNames.push_back("sym#" + std::to_string(ptr.rawId));
+            }
+        }
+        for (MemoryLocationId loc : cls.concreteTargets) {
+            entry.targetLocationIds.push_back(loc);
+            if (const AbstractObject* obj = fnRes->memoryModel.findObject(loc)) {
+                entry.targetNames.push_back(obj->name);
+            } else {
+                entry.targetNames.push_back("L" + std::to_string(loc));
+            }
+        }
+        out.push_back(std::move(entry));
+    }
+    return out;
+}
+
 AliasQueryResult AnalysisResult::queryAlias(std::string_view lhs,
                                             std::string_view rhs,
                                             std::string_view functionName) const {
@@ -189,6 +244,12 @@ AliasQueryResult AnalysisResult::queryAlias(std::string_view lhs,
                 engine.queryAndersenByName(
                     emptyAnd, lhs, rhs, std::string(functionName), selection, instructionId));
         }
+        if (algorithm() == AnalysisAlgorithm::Steensgaard) {
+            SteensgaardAnalysisResult emptySte;
+            return detail::toPublicAliasQueryResult(
+                engine.querySteensgaardByName(
+                    emptySte, lhs, rhs, std::string(functionName), selection, instructionId));
+        }
         PointsToAnalysisResult emptyPta;
         return detail::toPublicAliasQueryResult(
             engine.queryByName(emptyPta, lhs, rhs, std::string(functionName), selection, instructionId));
@@ -197,6 +258,10 @@ AliasQueryResult AnalysisResult::queryAlias(std::string_view lhs,
     if (data_->options.algorithm == AnalysisAlgorithm::Andersen) {
         return detail::toPublicAliasQueryResult(engine.queryAndersenByName(
             data_->andersenResult, lhs, rhs, std::string(functionName), selection, instructionId));
+    }
+    if (data_->options.algorithm == AnalysisAlgorithm::Steensgaard) {
+        return detail::toPublicAliasQueryResult(engine.querySteensgaardByName(
+            data_->steensgaardResult, lhs, rhs, std::string(functionName), selection, instructionId));
     }
 
     return detail::toPublicAliasQueryResult(engine.queryByName(
@@ -221,12 +286,19 @@ AliasQueryResult AnalysisResult::queryAlias(PublicPointerId lhs,
             AndersenAnalysisResult emptyAnd;
             return detail::toPublicAliasQueryResult(engine.queryAndersen(emptyAnd, q));
         }
+        if (algorithm() == AnalysisAlgorithm::Steensgaard) {
+            SteensgaardAnalysisResult emptySte;
+            return detail::toPublicAliasQueryResult(engine.querySteensgaard(emptySte, q));
+        }
         PointsToAnalysisResult emptyPta;
         return detail::toPublicAliasQueryResult(engine.query(emptyPta, q));
     }
 
     if (data_->options.algorithm == AnalysisAlgorithm::Andersen) {
         return detail::toPublicAliasQueryResult(engine.queryAndersen(data_->andersenResult, q));
+    }
+    if (data_->options.algorithm == AnalysisAlgorithm::Steensgaard) {
+        return detail::toPublicAliasQueryResult(engine.querySteensgaard(data_->steensgaardResult, q));
     }
 
     return detail::toPublicAliasQueryResult(engine.query(data_->pointsToResult, q));
@@ -255,6 +327,17 @@ std::optional<PublicPointerId> AnalysisResult::findPointerId(
         }
         state = &fnRes->functionWideState;
         model = &fnRes->memoryModel;
+    } else if (data_->options.algorithm == AnalysisAlgorithm::Steensgaard) {
+        if (selection != ProgramPointSelection::LastReachableState) {
+            return std::nullopt;
+        }
+        const FunctionSteensgaardResult* fnRes =
+            data_->steensgaardResult.findFunction(std::string(functionName));
+        if (fnRes == nullptr) {
+            return std::nullopt;
+        }
+        state = &fnRes->functionWideState;
+        model = &fnRes->memoryModel;
     } else {
         const FunctionPointsToResult* fnRes =
             data_->pointsToResult.findFunction(std::string(functionName));
@@ -278,6 +361,12 @@ std::optional<PublicPointerId> AnalysisResult::findPointerId(
         if (data_->options.algorithm == AnalysisAlgorithm::Andersen) {
             const FunctionAndersenResult* fnRes =
                 data_->andersenResult.findFunction(std::string(functionName));
+            if (fnRes != nullptr && !fnRes->isActiveAtExit(ptrId)) {
+                continue;
+            }
+        } else if (data_->options.algorithm == AnalysisAlgorithm::Steensgaard) {
+            const FunctionSteensgaardResult* fnRes =
+                data_->steensgaardResult.findFunction(std::string(functionName));
             if (fnRes != nullptr && !fnRes->isActiveAtExit(ptrId)) {
                 continue;
             }
@@ -326,6 +415,12 @@ std::vector<AliasQueryResult> AnalysisResult::pairwiseAliases(
         }
         report = engine.buildAndersenPairwiseReport(
             data_->andersenResult, std::string(functionName));
+    } else if (data_->options.algorithm == AnalysisAlgorithm::Steensgaard) {
+        if (selection != ProgramPointSelection::LastReachableState) {
+            return out;
+        }
+        report = engine.buildSteensgaardPairwiseReport(
+            data_->steensgaardResult, std::string(functionName));
     } else {
         report = engine.buildPairwiseReport(
             data_->pointsToResult, std::string(functionName), selection, instructionId);
@@ -345,6 +440,10 @@ std::string AnalysisResult::formatPointsToReport() const {
     if (data_->options.algorithm == AnalysisAlgorithm::Andersen) {
         return formatAndersenResult(data_->andersenResult,
                                     data_->options.includeConstraintsReport);
+    }
+    if (data_->options.algorithm == AnalysisAlgorithm::Steensgaard) {
+        return formatSteensgaardResult(data_->steensgaardResult,
+                                       data_->options.includeConstraintsReport);
     }
     return formatPointsToResult(data_->pointsToResult,
                                 data_->irResult.program.get(),
@@ -376,6 +475,21 @@ std::string AnalysisResult::formatAliasReport() const {
             }
             oss << ::rkcc::alias::formatAliasReport(report,
                                                     data_->andersenResult,
+                                                    data_->options.includeExplanations);
+        }
+        return oss.str();
+    }
+
+    if (data_->options.algorithm == AnalysisAlgorithm::Steensgaard) {
+        for (std::size_t i = 0; i < data_->steensgaardResult.functions.size(); ++i) {
+            const std::string& fnName = data_->steensgaardResult.functions[i].functionName;
+            const AliasReport report =
+                engine.buildSteensgaardPairwiseReport(data_->steensgaardResult, fnName);
+            if (i > 0) {
+                oss << '\n';
+            }
+            oss << ::rkcc::alias::formatAliasReport(report,
+                                                    data_->steensgaardResult,
                                                     data_->options.includeExplanations);
         }
         return oss.str();
@@ -415,17 +529,29 @@ std::string AnalysisResult::formatCfgReport() const {
 }
 
 std::string AnalysisResult::formatConstraintsReport() const {
-    if (!ok() || data_->options.algorithm != AnalysisAlgorithm::Andersen) {
+    if (!ok()) {
         return {};
     }
     std::ostringstream oss;
-    for (std::size_t i = 0; i < data_->andersenResult.functions.size(); ++i) {
-        if (i > 0) {
-            oss << '\n';
+    if (data_->options.algorithm == AnalysisAlgorithm::Andersen) {
+        for (std::size_t i = 0; i < data_->andersenResult.functions.size(); ++i) {
+            if (i > 0) {
+                oss << '\n';
+            }
+            oss << formatAndersenConstraints(data_->andersenResult.functions[i]);
         }
-        oss << formatAndersenConstraints(data_->andersenResult.functions[i]);
+        return oss.str();
     }
-    return oss.str();
+    if (data_->options.algorithm == AnalysisAlgorithm::Steensgaard) {
+        for (std::size_t i = 0; i < data_->steensgaardResult.functions.size(); ++i) {
+            if (i > 0) {
+                oss << '\n';
+            }
+            oss << formatSteensgaardEquivalenceClasses(data_->steensgaardResult.functions[i]);
+        }
+        return oss.str();
+    }
+    return {};
 }
 
 void AnalysisResult::printConstraintsReport(std::ostream& os) const {

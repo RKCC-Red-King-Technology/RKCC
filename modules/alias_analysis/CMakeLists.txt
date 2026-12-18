@@ -48,6 +48,11 @@ add_library(rkcc_alias_analysis STATIC
     src/andersen/andersen_analysis.cpp
     src/andersen/andersen_validator.cpp
     src/andersen/andersen_printer.cpp
+    src/steensgaard/disjoint_set.cpp
+    src/steensgaard/steensgaard_solver.cpp
+    src/steensgaard/steensgaard_analysis.cpp
+    src/steensgaard/steensgaard_validator.cpp
+    src/steensgaard/steensgaard_printer.cpp
     src/api/analysis_result.cpp
     src/api/analyzer.cpp
 )
@@ -124,6 +129,12 @@ if(BUILD_TESTING)
     rkcc_add_unit_test(andersen_validator_test tests/andersen_validator_test.cpp)
     rkcc_add_unit_test(andersen_integration_test tests/andersen_integration_test.cpp)
     rkcc_add_unit_test(andersen_api_test tests/andersen_api_test.cpp)
+    rkcc_add_unit_test(disjoint_set_test tests/disjoint_set_test.cpp)
+    rkcc_add_unit_test(steensgaard_constraint_test tests/steensgaard_constraint_test.cpp)
+    rkcc_add_unit_test(steensgaard_solver_test tests/steensgaard_solver_test.cpp)
+    rkcc_add_unit_test(steensgaard_validator_test tests/steensgaard_validator_test.cpp)
+    rkcc_add_unit_test(steensgaard_integration_test tests/steensgaard_integration_test.cpp)
+    rkcc_add_unit_test(steensgaard_api_test tests/steensgaard_api_test.cpp)
 
     # External consumer test compiles strictly against PUBLIC include/ only (no src/ access).
     add_executable(external_consumer_test

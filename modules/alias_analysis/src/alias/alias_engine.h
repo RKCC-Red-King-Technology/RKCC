@@ -4,6 +4,7 @@
 #include "andersen/andersen_result.h"
 #include "diagnostics/diagnostic_engine.h"
 #include "points_to/points_to_result.h"
+#include "steensgaard/steensgaard_result.h"
 
 #include <string>
 #include <string_view>
@@ -52,6 +53,21 @@ public:
 
     AliasReport buildAndersenPairwiseReport(const AndersenAnalysisResult& andersenResult,
                                             const std::string& functionName = "main") const;
+
+    InternalAliasQueryResult querySteensgaard(const SteensgaardAnalysisResult& steensgaardResult,
+                                              const AliasQuery& query) const;
+
+    InternalAliasQueryResult querySteensgaardByName(
+        const SteensgaardAnalysisResult& steensgaardResult,
+        std::string_view lhsName,
+        std::string_view rhsName,
+        const std::string& functionName = "main",
+        ProgramPointSelection selection = ProgramPointSelection::LastReachableState,
+        InstructionId instructionId = kInvalidInstructionId) const;
+
+    AliasReport buildSteensgaardPairwiseReport(
+        const SteensgaardAnalysisResult& steensgaardResult,
+        const std::string& functionName = "main") const;
 
 private:
     DiagnosticEngine* diagnostics_ = nullptr;

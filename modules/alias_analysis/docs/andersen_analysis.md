@@ -78,4 +78,4 @@ For $P$ pointer nodes, $M$ memory objects, $A$ `AddressOf` constraints, $C$ `Cop
 ## 6. Known Limitations
 
 - Tier-1 scalar `int` and `int*` locals only (`int**`, arrays, structs, heap allocations, pointer arithmetic, branches, loops, and calls are unsupported).
-- Does not yet include Steensgaard unification analysis (Phase 11).
+- Unification-based points-to analysis (`AnalysisAlgorithm::Steensgaard`) is documented separately in [docs/steensgaard_analysis.md](steensgaard_analysis.md).

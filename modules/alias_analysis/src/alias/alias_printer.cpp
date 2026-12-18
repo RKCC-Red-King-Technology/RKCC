@@ -122,6 +122,18 @@ std::string formatAliasReport(const AliasReport& report,
         includeExplanations);
 }
 
+std::string formatAliasReport(const AliasReport& report,
+                              const SteensgaardAnalysisResult& steensgaardResult,
+                              bool includeExplanations) {
+    const FunctionSteensgaardResult* fnRes = steensgaardResult.findFunction(report.functionName);
+    return formatAliasReportForState(
+        report,
+        fnRes != nullptr ? &fnRes->functionWideState : nullptr,
+        fnRes != nullptr ? &fnRes->memoryModel : nullptr,
+        "Function-wide unification (Steensgaard)",
+        includeExplanations);
+}
+
 void printAliasReport(const AliasReport& report,
                       const PointsToAnalysisResult& ptaResult,
                       std::ostream& os,

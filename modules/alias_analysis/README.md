@@ -12,10 +12,10 @@
 
 ## Current Development Status
 
-**Phase 10 — Andersen's Inclusion-Based Points-to Analysis (Completed)**
+**Phase 11 — Steensgaard's Unification-Based Points-to Analysis (Completed)**
 
-- **Implemented:** Full Tier-1 pipeline (`Sequential` straight-line flow-sensitive default **and** `Andersen` flow-insensitive inclusion-based fixed-point solver), deterministic TAC generation, CFG/Memory/Points-to/Andersen validators, `MustAlias`/`MayAlias`/`NoAlias` classification, and public `#include "alias_analysis.h"` + `rkcc_alias_analysis` (`rkcc::alias_analysis`) library (`34/34` CTest suites + external consumer demo).
-- **Not Yet Implemented:** Steensgaard's unification analysis (Phase 11), general CFG branching/loop joins, multi-level pointers (`int**`), `nullptr`, structs/arrays, heap allocation, and interprocedural calls (deferred extensions).
+- **Implemented:** Full Tier-1 pipeline (`Sequential` straight-line flow-sensitive default, `Andersen` flow-insensitive inclusion-based solver, **and** `Steensgaard` flow-insensitive unification-based Disjoint-Set solver), deterministic TAC generation, CFG/Memory/Points-to/Andersen/Steensgaard validators, `MustAlias`/`MayAlias`/`NoAlias` classification, and public `#include "alias_analysis.h"` + `rkcc_alias_analysis` (`rkcc::alias_analysis`) library (`40/40` CTest suites + external consumer demo).
+- **Not Yet Implemented:** Phase 12 comprehensive cross-algorithm milestone verification, general CFG branching/loop joins, multi-level pointers (`int**`), `nullptr`, structs/arrays, heap allocation, and interprocedural calls (deferred extensions).
 
 ## Architecture & Design Documentation
 
@@ -32,6 +32,7 @@
 - [Points-to Analysis Implementation](docs/points_to_analysis.md) — `PointsToSet`, conservative `PointerState`, straight-line transfers, snapshots, and validation
 - [Core Alias Analysis](docs/alias_analysis.md) — `MustAlias` / `MayAlias` / `NoAlias` decision rules, soundness invariants, and complexity
 - [Andersen's Inclusion Analysis](docs/andersen_analysis.md) — Flow-insensitive constraints, inclusion graph, worklist fixed-point solver, and complexity
+- [Steensgaard's Unification Analysis](docs/steensgaard_analysis.md) — Flow-insensitive Disjoint-Set unification solver, 3-algorithm comparison, and complexity
 - [Public API & Integration Guide](docs/public_api_usage.md) — `#include "alias_analysis.h"`, `Analyzer`, `AnalysisResult`, and external CMake linking
 - [IR & Three-Address Code Specification](docs/ir_and_tac_specification.md) — Structured IR opcodes, temporary naming, and TAC formatting rules
 - [Memory, Points-to & Alias Analysis Design](docs/analysis_design.md) — Abstract memory model, transfer functions, soundness rules, and alias decision table

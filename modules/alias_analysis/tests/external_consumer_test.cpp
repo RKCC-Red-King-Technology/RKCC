@@ -57,6 +57,20 @@ int main() {
     CHECK(*andRes.queryAlias("p", "q").kind == AliasKind::MayAlias);
     CHECK(!andRes.formatConstraintsReport().empty());
 
+    // Explicit Steensgaard selection via public header
+    AnalysisOptions stOpts;
+    stOpts.algorithm = AnalysisAlgorithm::Steensgaard;
+    const AnalysisResult stRes = analyzer.analyzeSource(cmpCode, stOpts);
+    CHECK(stRes.ok());
+    CHECK(stRes.algorithm() == AnalysisAlgorithm::Steensgaard);
+    CHECK(stRes.tacLines() == andRes.tacLines());
+    CHECK(!stRes.equivalenceClasses().empty());
+    CHECK(stRes.statistics().equivalenceClassCount >= 1);
+    CHECK(*stRes.queryAlias("p", "q").kind == AliasKind::MayAlias);
+    CHECK(!stRes.formatPointsToReport().empty());
+    CHECK(!stRes.formatAliasReport().empty());
+    CHECK(!stRes.formatConstraintsReport().empty());
+
     if (gFailures != 0) {
         std::cerr << "external_consumer_test FAILED (" << gFailures << " failures)\n";
         return 1;

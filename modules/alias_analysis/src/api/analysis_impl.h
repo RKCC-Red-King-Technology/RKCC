@@ -7,6 +7,7 @@
 #include "diagnostics/diagnostic_engine.h"
 #include "ir/ir_generator.h"
 #include "points_to/points_to_result.h"
+#include "steensgaard/steensgaard_result.h"
 #include "tac/tac_result.h"
 
 #include <string>
@@ -28,6 +29,7 @@ struct AnalysisResultData {
     CFGBuildResult cfgResult;
     PointsToAnalysisResult pointsToResult;
     AndersenAnalysisResult andersenResult;
+    SteensgaardAnalysisResult steensgaardResult;
 };
 
 inline AnalysisDiagnosticSeverity toPublicSeverity(DiagnosticSeverity severity) noexcept {
