@@ -117,9 +117,12 @@ public final class StudioCommands {
     public static final String EXPLORER_TOGGLE_HIDDEN = "studio.explorer.toggleHidden";
 
     public static final String EXTENSIONS_BROWSE = "studio.extensions.browse";
+    public static final String EXTENSIONS_MARKETPLACE = "studio.extensions.marketplace";
     public static final String EXTENSIONS_INSTALLED = "studio.extensions.installed";
     public static final String EXTENSIONS_RECOMMENDED = "studio.extensions.recommended";
     public static final String EXTENSIONS_UPDATES = "studio.extensions.updates";
+    public static final String EXTENSIONS_CHECK_UPDATES = "studio.extensions.checkUpdates";
+    public static final String EXTENSIONS_CLEAR_MARKETPLACE_CACHE = "studio.extensions.clearMarketplaceCache";
     public static final String EXTENSIONS_INSTALL_VSIX = "studio.extensions.installVsix";
     public static final String EXTENSIONS_IMPORT_LOCAL = "studio.extensions.importLocal";
     public static final String EXTENSIONS_INSPECT_VSIX = "studio.extensions.inspectVsix";

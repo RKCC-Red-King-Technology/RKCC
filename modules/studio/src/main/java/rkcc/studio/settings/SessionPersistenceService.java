@@ -98,7 +98,11 @@ public final class SessionPersistenceService {
             Boolean.parseBoolean(props.getProperty("pref.snippetsEnabled", String.valueOf(advDefaults.snippetSuggestionsEnabled()))),
             props.getProperty("pref.selectedThemeId", advDefaults.selectedThemeId()),
             Boolean.parseBoolean(props.getProperty("pref.extensionNotifications", String.valueOf(advDefaults.extensionNotificationsEnabled()))),
-            Boolean.parseBoolean(props.getProperty("pref.extensionCompatWarnings", String.valueOf(advDefaults.extensionCompatibilityWarningsEnabled())))
+            Boolean.parseBoolean(props.getProperty("pref.extensionCompatWarnings", String.valueOf(advDefaults.extensionCompatibilityWarningsEnabled()))),
+            props.getProperty("pref.marketplaceRegistryUrl", advDefaults.marketplaceRegistryUrl()),
+            (int) parseDouble(props.getProperty("pref.marketplaceCacheTtlHours"), advDefaults.marketplaceCacheTtlHours(), 1, 168),
+            Boolean.parseBoolean(props.getProperty("pref.marketplaceIncludePreReleases", String.valueOf(advDefaults.marketplaceIncludePreReleases()))),
+            Boolean.parseBoolean(props.getProperty("pref.marketplaceAutoCheckUpdates", String.valueOf(advDefaults.marketplaceAutoCheckUpdates())))
         );
 
         return new SessionState(
@@ -167,6 +171,10 @@ public final class SessionPersistenceService {
         props.setProperty("pref.selectedThemeId", adv.selectedThemeId() == null ? "rkcc.midnight-violet" : adv.selectedThemeId());
         props.setProperty("pref.extensionNotifications", String.valueOf(adv.extensionNotificationsEnabled()));
         props.setProperty("pref.extensionCompatWarnings", String.valueOf(adv.extensionCompatibilityWarningsEnabled()));
+        props.setProperty("pref.marketplaceRegistryUrl", adv.marketplaceRegistryUrl() == null ? "https://open-vsx.org" : adv.marketplaceRegistryUrl());
+        props.setProperty("pref.marketplaceCacheTtlHours", String.valueOf(adv.marketplaceCacheTtlHours()));
+        props.setProperty("pref.marketplaceIncludePreReleases", String.valueOf(adv.marketplaceIncludePreReleases()));
+        props.setProperty("pref.marketplaceAutoCheckUpdates", String.valueOf(adv.marketplaceAutoCheckUpdates()));
 
         for (var entry : state.cursorOffsets().entrySet()) {
             props.setProperty("cursor." + entry.getKey(), String.valueOf(entry.getValue()));

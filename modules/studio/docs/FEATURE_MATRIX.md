@@ -1,4 +1,4 @@
-# RKCC Studio — Feature Matrix (Milestone 06B)
+# RKCC Studio — Feature Matrix (Milestone 07)
 
 Status legend:
 - **IMPLEMENTED**: Complete, interactive, and verified in Milestones 01–04.
@@ -45,4 +45,5 @@ Status legend:
 | | Developer Dock (`Problems`, `Compiler Output`, `Command Console`, `Performance`, `Benchmarks`) | IMPLEMENTED | M06B | Clickable `Problems`, filtered logs, BarChart, warm-up/iterations, CSV/JSON export |
 | | Capability-Gated Acceleration & Optimization Contracts | UI / CONTRACT READY | M06B | Disabled cleanly when unsupported; unlocks automatically via Schema v1 JSON handshake |
 | | Portable `.rkcc-compiler.json` vs Local Overrides & Safe Cleanup | IMPLEMENTED | M06B | Machine-independent team config vs `~/.rkcc-studio/compiler-local.properties` |
-| | Source Control (`JGit`), `LSP4J`, OS PTY Terminal, Neovim RPC | PENDING | M07–M15 | Planned in `ROADMAP.md`; not claimed until implemented |
+| | Open VSX Registry Marketplace, Live Search, README & SHA-256 Downloads | IMPLEMENTED | M07 | `OpenVsxClient`, `MarketplaceCacheRepository` (TTL + offline fallback), `VsixDownloadService`, sanitized Markdown README/Changelog, raster icons, and Update checks |
+| | Source Control (`JGit`), `LSP4J`, OS PTY Terminal, Neovim RPC | PENDING | M08–M15 | Planned in `ROADMAP.md`; not claimed until implemented |

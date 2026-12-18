@@ -76,6 +76,12 @@ public final class EditorPreferences {
     private final BooleanProperty extensionNotificationsEnabled = new SimpleBooleanProperty(true);
     private final BooleanProperty extensionCompatibilityWarningsEnabled = new SimpleBooleanProperty(true);
 
+    // Milestone 07 marketplace preferences
+    private final StringProperty marketplaceRegistryUrl = new SimpleStringProperty("https://open-vsx.org");
+    private final IntegerProperty marketplaceCacheTtlHours = new SimpleIntegerProperty(6);
+    private final BooleanProperty marketplaceIncludePreReleases = new SimpleBooleanProperty(false);
+    private final BooleanProperty marketplaceAutoCheckUpdates = new SimpleBooleanProperty(true);
+
     public StringProperty fontFamilyProperty() {
         return fontFamily;
     }
@@ -416,6 +422,66 @@ public final class EditorPreferences {
         extensionCompatibilityWarningsEnabled.set(enabled);
     }
 
+    public StringProperty marketplaceRegistryUrlProperty() {
+        return marketplaceRegistryUrl;
+    }
+
+    public String marketplaceRegistryUrl() {
+        return marketplaceRegistryUrl.get();
+    }
+
+    public void setMarketplaceRegistryUrl(String url) {
+        if (url == null || url.isBlank()) {
+            marketplaceRegistryUrl.set("https://open-vsx.org");
+            return;
+        }
+        String trimmed = url.trim();
+        while (trimmed.endsWith("/")) {
+            trimmed = trimmed.substring(0, trimmed.length() - 1);
+        }
+        if (trimmed.startsWith("https://")
+            || trimmed.startsWith("http://localhost")
+            || trimmed.startsWith("http://127.0.0.1")) {
+            marketplaceRegistryUrl.set(trimmed);
+        }
+    }
+
+    public IntegerProperty marketplaceCacheTtlHoursProperty() {
+        return marketplaceCacheTtlHours;
+    }
+
+    public int marketplaceCacheTtlHours() {
+        return marketplaceCacheTtlHours.get();
+    }
+
+    public void setMarketplaceCacheTtlHours(int hours) {
+        marketplaceCacheTtlHours.set(Math.max(1, Math.min(168, hours)));
+    }
+
+    public BooleanProperty marketplaceIncludePreReleasesProperty() {
+        return marketplaceIncludePreReleases;
+    }
+
+    public boolean isMarketplaceIncludePreReleases() {
+        return marketplaceIncludePreReleases.get();
+    }
+
+    public void setMarketplaceIncludePreReleases(boolean include) {
+        marketplaceIncludePreReleases.set(include);
+    }
+
+    public BooleanProperty marketplaceAutoCheckUpdatesProperty() {
+        return marketplaceAutoCheckUpdates;
+    }
+
+    public boolean isMarketplaceAutoCheckUpdates() {
+        return marketplaceAutoCheckUpdates.get();
+    }
+
+    public void setMarketplaceAutoCheckUpdates(boolean autoCheck) {
+        marketplaceAutoCheckUpdates.set(autoCheck);
+    }
+
     public void restoreDefaults() {
         setFontFamily(DEFAULT_FONT_FAMILY);
         setFontSize(DEFAULT_FONT_SIZE);
@@ -444,6 +510,10 @@ public final class EditorPreferences {
         setSelectedThemeId("rkcc.midnight-violet");
         setExtensionNotificationsEnabled(true);
         setExtensionCompatibilityWarningsEnabled(true);
+        setMarketplaceRegistryUrl("https://open-vsx.org");
+        setMarketplaceCacheTtlHours(6);
+        setMarketplaceIncludePreReleases(false);
+        setMarketplaceAutoCheckUpdates(true);
     }
 
     public String indentationSummary() {

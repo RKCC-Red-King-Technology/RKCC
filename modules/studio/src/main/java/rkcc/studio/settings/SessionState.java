@@ -47,8 +47,45 @@ public record SessionState(
         boolean snippetSuggestionsEnabled,
         String selectedThemeId,
         boolean extensionNotificationsEnabled,
-        boolean extensionCompatibilityWarningsEnabled
+        boolean extensionCompatibilityWarningsEnabled,
+        String marketplaceRegistryUrl,
+        int marketplaceCacheTtlHours,
+        boolean marketplaceIncludePreReleases,
+        boolean marketplaceAutoCheckUpdates
     ) {
+        public EditorPreferenceSnapshot(
+            String fontFamily,
+            double lineSpacing,
+            boolean showLineNumbers,
+            boolean relativeLineNumbers,
+            boolean highlightCurrentLine,
+            int columnRuler,
+            boolean minimapEnabled,
+            int minimapWidth,
+            boolean codeFoldingEnabled,
+            boolean bracketMatchingEnabled,
+            boolean bracketColorizationEnabled,
+            boolean autoCloseBracketsEnabled,
+            boolean autoIndentEnabled,
+            EditorPreferences.WhitespaceMode whitespaceMode,
+            boolean indentGuidesEnabled,
+            boolean stickyScrollEnabled,
+            boolean snippetSuggestionsEnabled,
+            String selectedThemeId,
+            boolean extensionNotificationsEnabled,
+            boolean extensionCompatibilityWarningsEnabled
+        ) {
+            this(
+                fontFamily, lineSpacing, showLineNumbers, relativeLineNumbers, highlightCurrentLine,
+                columnRuler, minimapEnabled, minimapWidth, codeFoldingEnabled,
+                bracketMatchingEnabled, bracketColorizationEnabled, autoCloseBracketsEnabled,
+                autoIndentEnabled, whitespaceMode, indentGuidesEnabled, stickyScrollEnabled,
+                snippetSuggestionsEnabled, selectedThemeId, extensionNotificationsEnabled,
+                extensionCompatibilityWarningsEnabled,
+                "https://open-vsx.org", 6, false, true
+            );
+        }
+
         public EditorPreferenceSnapshot(
             String fontFamily,
             double lineSpacing,
@@ -73,7 +110,8 @@ public record SessionState(
                 columnRuler, minimapEnabled, minimapWidth, codeFoldingEnabled,
                 bracketMatchingEnabled, bracketColorizationEnabled, autoCloseBracketsEnabled,
                 autoIndentEnabled, whitespaceMode, indentGuidesEnabled, stickyScrollEnabled,
-                snippetSuggestionsEnabled, "rkcc.midnight-violet", true, true
+                snippetSuggestionsEnabled, "rkcc.midnight-violet", true, true,
+                "https://open-vsx.org", 6, false, true
             );
         }
 
@@ -98,6 +136,10 @@ public record SessionState(
                 true,
                 "rkcc.midnight-violet",
                 true,
+                true,
+                "https://open-vsx.org",
+                6,
+                false,
                 true
             );
         }
@@ -123,7 +165,11 @@ public record SessionState(
                 prefs.isSnippetSuggestionsEnabled(),
                 prefs.selectedThemeId(),
                 prefs.isExtensionNotificationsEnabled(),
-                prefs.isExtensionCompatibilityWarningsEnabled()
+                prefs.isExtensionCompatibilityWarningsEnabled(),
+                prefs.marketplaceRegistryUrl(),
+                prefs.marketplaceCacheTtlHours(),
+                prefs.isMarketplaceIncludePreReleases(),
+                prefs.isMarketplaceAutoCheckUpdates()
             );
         }
     }

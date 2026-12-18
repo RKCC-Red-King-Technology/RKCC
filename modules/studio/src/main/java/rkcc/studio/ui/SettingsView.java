@@ -9,6 +9,7 @@ import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Slider;
+import javafx.scene.control.TextField;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -30,6 +31,7 @@ public final class SettingsView extends ScrollPane {
     private final EditorPreferences preferences;
     private final Label compilerSummaryLabel = new Label("Default Backend: RKCC Java Compiler (fallback/configurable)  |  Isolated Build Dir: .rkcc-build");
     private Runnable onOpenCompilerTools;
+    private Runnable onClearMarketplaceCache;
 
     public SettingsView(EditorPreferences preferences) {
         this(preferences, new ThemeManager());
@@ -273,12 +275,81 @@ public final class SettingsView extends ScrollPane {
         VBox compilerCard = new VBox(10, compilerTitle, compilerSummaryLabel, openCompilerToolsBtn, compilerNote);
         compilerCard.getStyleClass().add("surface-panel");
 
-        content.getChildren().addAll(headerRow, themeCard, typoCard, editCard, codeCard, compilerCard);
+        // 6. Open VSX Marketplace
+        Label marketplaceTitle = new Label("Open VSX Marketplace");
+        marketplaceTitle.getStyleClass().add("section-heading");
+
+        TextField registryUrlField = new TextField(preferences.marketplaceRegistryUrl());
+        registryUrlField.getStyleClass().add("studio-input");
+        registryUrlField.setPrefWidth(340);
+        Button applyUrlBtn = new Button("Apply URL");
+        applyUrlBtn.getStyleClass().add("secondary-button");
+        applyUrlBtn.setOnAction(e -> {
+            preferences.setMarketplaceRegistryUrl(registryUrlField.getText());
+            registryUrlField.setText(preferences.marketplaceRegistryUrl());
+        });
+        preferences.marketplaceRegistryUrlProperty().addListener((obs, o, n) -> {
+            if (!Objects.equals(registryUrlField.getText(), n)) {
+                registryUrlField.setText(n);
+            }
+        });
+        HBox registryUrlRow = new HBox(10, label("Registry Base URL:"), registryUrlField, applyUrlBtn);
+        registryUrlRow.setAlignment(Pos.CENTER_LEFT);
+
+        ComboBox<Integer> cacheTtlBox = new ComboBox<>();
+        cacheTtlBox.getItems().addAll(1, 6, 12, 24, 48, 72);
+        cacheTtlBox.setValue(preferences.marketplaceCacheTtlHours());
+        cacheTtlBox.getStyleClass().add("studio-combo");
+        cacheTtlBox.valueProperty().addListener((obs, o, n) -> {
+            if (n != null) {
+                preferences.setMarketplaceCacheTtlHours(n);
+            }
+        });
+        preferences.marketplaceCacheTtlHoursProperty().addListener((obs, o, n) -> {
+            if (!Objects.equals(cacheTtlBox.getValue(), n.intValue())) {
+                cacheTtlBox.setValue(n.intValue());
+            }
+        });
+
+        Button clearCacheBtn = new Button("Clear Marketplace Cache");
+        clearCacheBtn.getStyleClass().add("secondary-button");
+        clearCacheBtn.setOnAction(e -> {
+            if (onClearMarketplaceCache != null) {
+                onClearMarketplaceCache.run();
+            }
+        });
+        HBox cacheRow = new HBox(10, label("Metadata Cache TTL (hours):"), cacheTtlBox, clearCacheBtn);
+        cacheRow.setAlignment(Pos.CENTER_LEFT);
+
+        CheckBox preReleasesBox = checkBox(
+            "Include Pre-Release Versions in Update Checks",
+            preferences.marketplaceIncludePreReleasesProperty()
+        );
+        CheckBox autoCheckBox = checkBox(
+            "Automatically Check Open VSX for Extension Updates on Startup",
+            preferences.marketplaceAutoCheckUpdatesProperty()
+        );
+
+        Label marketplaceNote = new Label(
+            "Uses TLS-verified HTTPS Open VSX API endpoints only. Localhost HTTP endpoints are permitted only for offline test registries."
+        );
+        marketplaceNote.getStyleClass().add("empty-state-body");
+        marketplaceNote.setWrapText(true);
+
+        VBox marketplaceCard = new VBox(10,
+            marketplaceTitle, registryUrlRow, cacheRow, preReleasesBox, autoCheckBox, marketplaceNote);
+        marketplaceCard.getStyleClass().add("surface-panel");
+
+        content.getChildren().addAll(headerRow, themeCard, marketplaceCard, typoCard, editCard, codeCard, compilerCard);
         setContent(content);
     }
 
     public void setCompilerSettingsAction(Runnable onOpenCompilerTools) {
         this.onOpenCompilerTools = onOpenCompilerTools;
+    }
+
+    public void setMarketplaceClearCacheAction(Runnable onClearMarketplaceCache) {
+        this.onClearMarketplaceCache = onClearMarketplaceCache;
     }
 
     public void updateCompilerSummary(String summaryText) {

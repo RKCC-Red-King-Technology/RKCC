@@ -44,13 +44,17 @@
 - Full workbench UI: `CompilerToolbar`, `CompilerExplorerPane` (`Assembly`, `Tokens`, `AST`, `IR / Analysis`, `Artifacts`), `DeveloperDockCompilerTabs` (`Problems`, `Compiler Output`, `Command Console`, `Performance` BarChart, `Benchmarks` with warm-up/mean/median/stddev & CSV/JSON export), `CompilerDeveloperToolsPane`, `NewJavaProjectDialog`, and `--compiler` startup flag.
 - Capability-gated Acceleration (Ankit) & Optimization (Janesh) contracts with `AssemblyComparison` diff view and complete 6-member team onboarding documentation.
 
-## Milestones 07–15 — Compiler Visualizers, Language Servers, Terminal, Git & Platform Extensions (Planned)
-- **M07 — Live IR, Control Flow & Memory/Register Inspection**: Consume Jatin/Janesh IR/CFG/Alias/Points-to JSON exports inside `IR / Analysis` & interactive visualizer views.
-- **M08 — LSP4J Language Intelligence & TextMate Runtime**: Real `Go to Definition`, `Find References`, `Hover`, and Oniguruma TextMate grammar execution alongside `LexicalHighlighters`.
+## Milestone 07 — Production-Grade Open VSX Marketplace Integration (Completed)
+- Hardened Open VSX REST integration (`OpenVsxClient`, `MarketplaceHttpClient`, `MarketplaceCacheRepository`, `VsixDownloadService`, `MarketplaceService`).
+- Streamed bounded VSIX downloads with SHA-256 verification fed directly into M06's transactional `ExtensionInstallationService`.
+- Integrated `Marketplace` & `Updates` workflows into `ExtensionsHubView` with `MarketplaceCardListCell`, `MarketplaceDetailsPane`, script-free `MarketplaceMarkdownRenderer`, bounded raster `MarketplaceIconLoader`, dependency/checksum preview, update checks, and Open VSX `SettingsView` preferences.
+
+## Milestones 08–15 — Compiler Visualizers, Language Servers, Terminal, Git & Platform Extensions (Planned)
+- **M08 — LSP4J Language Intelligence & TextMate Runtime**: Real `Go to Definition`, `Find References`, `Hover`, and Oniguruma TextMate grammar execution alongside `LexicalHighlighters`, plus Live IR/CFG/Memory visualizers.
 - **M09 — Embedded Neovim RPC Runtime**: Connect Neovim Msgpack-RPC surface behind `EditorSurface` abstraction.
 - **M10 — Full Interactive OS PTY Terminal**: Replace non-PTY Command Console with `Pty4J` interactive shell sessions and split terminals.
 - **M11 — Source Control Integration (`JGit`) & Multi-File Replace**: Full `Git` diff gutters, staging, branching, and previewed `Replace in Files`.
 - **M12 — Debug Adapter Protocol (DAP) & Stepping Debugger**: Breakpoints, stack frames, variable watch, and register inspection.
 - **M13 — Permission-Scoped JS Extension Host**: Opt-in isolated runtime for VS Code JS extensions flagged `REQUIRES_EXTENSION_HOST`.
-- **M14 — Open VSX Discovery & Automated Update Channels**: Verified network discovery/update checks with cryptographic checksum validation.
+- **M14 — Advanced Compiler Hub & Telemetry Views**: Multi-pass visual timelines and deep static analysis inspection views.
 - **M15 — Cross-Platform Native Packaging (`jpackage`) & Team CI Pipeline**: Signed installers for Windows/Linux/macOS with bundled RKCC toolchains.

@@ -19,7 +19,17 @@
 **Status**: Completed (Approved baseline `65c866c` — local commits on `krishna/editor-workspace`, not pushed)
 
 ## Milestone 06B — RKCC Java Compiler Integration, Acceleration/Optimization Contracts & Benchmarking
-**Status**: Completed (Awaiting supervisor review — local commits on `krishna/editor-workspace`, not pushed)
+**Status**: Completed (Approved baseline `7db4ce3` on `krishna/editor-workspace`)
+
+## Milestone 07 — Production-Grade Open VSX Marketplace Integration
+**Status**: Completed (Awaiting review — local commits on `krishna/editor-marketplace`, not pushed)
+
+### Completed Deliverables (Milestone 07)
+- [x] **Open VSX Registry Domain & Compatibility Layer (`rkcc.studio.marketplace`)**: `MarketplaceModels`, `MarketplaceTargetPlatform`, `MarketplaceRegistryProvider`, `MarketplaceCompatibilityHelper` (distinguishing provisional search metadata from inspected VSIX contributions and rejecting host-incompatible targets).
+- [x] **Hardened HTTPS Transport, TTL Cache & Streamed VSIX Delivery**: `MarketplaceHttpClient` (TLS intact, HTTPS/CDN redirect validation, HTTP `429` `Retry-After` handling, bounded payloads, cooperative cancellation), `MarketplaceCacheRepository` (atomic writes under `%LOCALAPPDATA%\RKCCStudio\extensions\marketplace-cache\`, TTL expiration, corrupt entry auto-purge, offline stale fallback), `OpenVsxClient`, and `VsixDownloadService` (streaming `.part` downloads, ZIP magic check, SHA-256 verification & cleanup).
+- [x] **Orchestration & Preference Persistence**: `MarketplaceService` (monotonic search sequence guard against stale results, bounded cycle-checked dependency resolution, SemVer update scanning, synchronized `InstalledExtensionRegistry`), `ServiceRegistry`, `EditorPreferences`, `SessionState`, `SessionPersistenceService`.
+- [x] **Midnight Violet Marketplace UI (`rkcc.studio.ui`, `rkcc.studio.ui.extensions`)**: Integrated `Marketplace` & `Updates` tabs into `ExtensionsHubView` (`MarketplaceCardListCell`, `MarketplaceDetailsPane`, script-free `MarketplaceMarkdownRenderer`, bounded raster-only `MarketplaceIconLoader`, SHA-256/dependency preview in `ExtensionInstallationPreviewDialog`), plus `SettingsView` Open VSX card (`Registry URL`, `Cache TTL`, `Pre-releases`, `Auto-check`, `Clear Cache`), `StudioCommands`, `StudioMenuBar`, and `MainShell` lifecycle.
+- [x] **Automated & Live Verification**: **86 Java tests** (`mvn -o clean verify`, zero failures/errors/skipped) + **6 Python capture tests**, live verification against `https://open-vsx.org` (`25,380` extensions searchable, CDN icons/Markdown README, `dracula-theme.theme-dracula@2.25.1` SHA-256 verified install & live theme registration, update checks), and 4 visually audited screenshots under `docs/screenshots/milestone-07/`.
 
 ### Completed Deliverables (Milestone 06B)
 - [x] **Modular Compiler Provider & Contract Layer (`rkcc.studio.compiler.*`)**: `CompilerCapabilities`, `CompilerCapabilityContractParser` (Schema v1), `CompilerContractResultParser` (`CompilerStageJsonExporter` + `javac` + `BoolCompiler`), `RkccJavaCompilerProvider`, `RkccBooleanProvider` (`modules/boolean`), and `StandardJavaProvider` (`javac`/`java`).

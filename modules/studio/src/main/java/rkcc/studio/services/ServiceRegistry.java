@@ -12,6 +12,11 @@ import rkcc.studio.language.HighlightingService;
 import rkcc.studio.language.LanguageDetector;
 import rkcc.studio.language.LanguageRegistry;
 import rkcc.studio.language.SnippetRegistry;
+import rkcc.studio.marketplace.MarketplaceCacheRepository;
+import rkcc.studio.marketplace.MarketplaceHttpClient;
+import rkcc.studio.marketplace.MarketplaceService;
+import rkcc.studio.marketplace.OpenVsxClient;
+import rkcc.studio.marketplace.VsixDownloadService;
 import rkcc.studio.search.QuickFileSearchService;
 import rkcc.studio.search.WorkspaceSearchService;
 import rkcc.studio.settings.EditorPreferences;
@@ -51,6 +56,7 @@ public final class ServiceRegistry {
     private final HighlightingService highlightingService;
     private final SnippetRegistry snippetRegistry;
     private final CompilerService compilerService;
+    private final MarketplaceService marketplaceService;
 
     public ServiceRegistry(
         StudioSettings settings,
@@ -134,6 +140,22 @@ public final class ServiceRegistry {
         this.highlightingService = new HighlightingService();
         this.snippetRegistry = resolveSharedSnippetRegistry(extensionCatalogService);
         this.compilerService = new CompilerService();
+        MarketplaceHttpClient marketplaceHttp = new MarketplaceHttpClient();
+        ExtensionDiscoveryService discovery = extensionCatalogService.discoveryService();
+        MarketplaceCacheRepository marketplaceCache = new MarketplaceCacheRepository(discovery.storagePaths());
+        OpenVsxClient openVsx = new OpenVsxClient(
+            marketplaceHttp,
+            marketplaceCache,
+            this.preferences::marketplaceRegistryUrl,
+            () -> java.time.Duration.ofHours(this.preferences.marketplaceCacheTtlHours())
+        );
+        this.marketplaceService = new MarketplaceService(
+            discovery,
+            marketplaceHttp,
+            marketplaceCache,
+            openVsx,
+            new VsixDownloadService(discovery.storagePaths(), marketplaceHttp)
+        );
         this.extensionContext = new StudioExtensionContext(
             workspaceManager, documentManager, commandRegistry, this.languageRegistry, this.snippetRegistry);
     }
@@ -239,6 +261,10 @@ public final class ServiceRegistry {
 
     public CompilerService compilerService() {
         return compilerService;
+    }
+
+    public MarketplaceService marketplaceService() {
+        return marketplaceService;
     }
 
     private static LanguageRegistry resolveSharedLanguageRegistry(ExtensionCatalogService catalog) {

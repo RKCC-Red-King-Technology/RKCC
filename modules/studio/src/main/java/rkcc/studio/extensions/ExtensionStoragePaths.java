@@ -24,6 +24,7 @@ public final class ExtensionStoragePaths {
     private final Path tempDirectory;
     private final Path installedDirectory;
     private final Path registryDirectory;
+    private final Path marketplaceCacheDirectory;
 
     public ExtensionStoragePaths(Path rootDirectory) {
         this.rootDirectory = Objects.requireNonNull(rootDirectory, "rootDirectory must not be null")
@@ -39,6 +40,7 @@ public final class ExtensionStoragePaths {
         this.tempDirectory = this.rootDirectory.resolve("temp");
         this.installedDirectory = this.rootDirectory.resolve("installed");
         this.registryDirectory = this.rootDirectory.resolve("registry");
+        this.marketplaceCacheDirectory = this.rootDirectory.resolve("cache").resolve("marketplace");
     }
 
     public static ExtensionStoragePaths defaultPaths() {
@@ -83,6 +85,7 @@ public final class ExtensionStoragePaths {
         Files.createDirectories(tempDirectory);
         Files.createDirectories(installedDirectory);
         Files.createDirectories(registryDirectory);
+        Files.createDirectories(marketplaceCacheDirectory);
     }
 
     public Path installedExtensionRoot(String safeExtensionId) {
@@ -156,5 +159,21 @@ public final class ExtensionStoragePaths {
 
     public Path installedRegistryFile() {
         return registryDirectory.resolve("installed-extensions.json");
+    }
+
+    public Path marketplaceCacheDirectory() {
+        return marketplaceCacheDirectory;
+    }
+
+    public Path marketplaceCacheFile(String safeKey) {
+        if (safeKey == null || safeKey.isBlank()
+            || safeKey.contains("..") || safeKey.contains("/") || safeKey.contains("\\") || safeKey.contains("\0")) {
+            throw new IllegalArgumentException("Unsafe marketplace cache filename: " + safeKey);
+        }
+        Path resolved = marketplaceCacheDirectory.resolve(safeKey).normalize();
+        if (!resolved.startsWith(marketplaceCacheDirectory) || resolved.equals(marketplaceCacheDirectory)) {
+            throw new IllegalArgumentException("Cache path escapes marketplace cache directory: " + safeKey);
+        }
+        return resolved;
     }
 }

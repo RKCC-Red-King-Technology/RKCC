@@ -1,4 +1,4 @@
-# RKCC Studio — Architecture (Milestone 06B)
+# RKCC Studio — Architecture (Milestone 07)
 
 ## 1. Module Isolation & Build Structure
 
@@ -22,7 +22,8 @@ RKCC Studio lives in `modules/studio/` as an independent Maven project (`rkcc.st
 | `rkcc.studio.settings` | Active | `StudioSettings`, `EditorPreferences` (full font/line-spacing/minimap/folding/guides/sticky-scroll settings), `RecentProjectsStore`, `SessionState`, `SessionPersistenceService`. |
 | `rkcc.studio.services` | Active | `ServiceRegistry`, `NotificationService` (real timestamped event log + status updates). |
 | `rkcc.studio.extensions` | Active | `ExtensionDiscoveryService`, `ExtensionCaptureService`, `ExtensionInventoryRepository`, `ExtensionCompatibilityAnalyzer`, `ExtensionSecurityPolicy`, `ExtensionPackageValidator`, `ExtensionTransactionManager`, `ExtensionInstallationService`, `ExtensionLifecycleService`, `ExtensionActivationService`, `ExtensionDependencyResolver`, `ExtensionThemeMapper`, `ExtensionSnippetImporter`, `ExtensionLanguageImporter`, `ExtensionGrammarImporter`, `InstalledExtensionRegistry`, `InstalledExtensionRepository`, `ExtensionRegistry`, `ExtensionSearchService`, `VsixInspectionService`, `ExtensionStoragePaths`, `StudioExtensionContext`. |
-| `rkcc.studio.ui.extensions` | Active | `ExtensionCardListCell`, `ExtensionDetailsPane`, and `ExtensionInstallationPreviewDialog` (preview, version switcher, dependency/compatibility/resource breakdown, and lifecycle actions). |
+| `rkcc.studio.marketplace` | Active | Open VSX integration layer: `MarketplaceModels`, `MarketplaceTargetPlatform`, `MarketplaceRegistryProvider`, `OpenVsxClient`, `MarketplaceHttpClient`, `MarketplaceCacheRepository`, `MarketplaceCompatibilityHelper`, `VsixDownloadService`, and `MarketplaceService`. |
+| `rkcc.studio.ui.extensions` | Active | `ExtensionCardListCell`, `ExtensionDetailsPane`, `MarketplaceCardListCell`, `MarketplaceDetailsPane`, `MarketplaceIconLoader`, `MarketplaceMarkdownRenderer`, and `ExtensionInstallationPreviewDialog` (SHA-256 + dependency/compatibility/resource breakdown & lifecycle controls). |
 | `rkcc.studio.compiler.*` | Active | `capabilities`, `diagnostics`, `artifacts`, `acceleration`, `optimization`, `benchmark`, `configuration`, `toolchain`, `execution` (`CompilerService`, `CompilerProcessManager`), and `provider` (`RkccJavaCompilerProvider`, `RkccBooleanProvider`, `StandardJavaProvider`). |
 | `rkcc.studio.ui.compiler` | Active | `CompilerToolbar`, `CompilerExplorerPane`, `DeveloperDockCompilerTabs`, `CompilerDeveloperToolsPane`, and `NewJavaProjectDialog`. |
 | `rkcc.studio.terminal` | Reserved | Planned future milestone PTY/process terminal integration (M06B ships non-PTY Command Console cleanly in `DeveloperDockCompilerTabs`). |

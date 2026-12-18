@@ -1710,3 +1710,106 @@
 .default-color1.chart-bar {
     -fx-bar-fill: -rkcc-success;
 }
+
+/* Milestone 07 Open VSX Marketplace Styling */
+.ext-card-title-match {
+    -fx-fill: #D8B4FE;
+    -fx-font-size: 13.5px;
+    -fx-font-weight: 700;
+}
+
+.marketplace-list-container {
+    -fx-background-color: -rkcc-bg-editor;
+}
+
+.marketplace-pagination-bar {
+    -fx-background-color: -rkcc-bg-sidebar;
+    -fx-border-color: -rkcc-border transparent transparent transparent;
+    -fx-border-width: 1 0 0 0;
+}
+
+.ext-list-banner {
+    -fx-background-color: rgba(167, 139, 250, 0.10);
+    -fx-border-color: rgba(167, 139, 250, 0.35);
+    -fx-border-width: 0 0 1 0;
+}
+
+.marketplace-markdown {
+    -fx-background-color: transparent;
+}
+
+.marketplace-md-h1 {
+    -fx-fill: -rkcc-text-primary;
+    -fx-font-size: 16.5px;
+    -fx-font-weight: 700;
+}
+
+.marketplace-md-h2 {
+    -fx-fill: -rkcc-accent-secondary;
+    -fx-font-size: 14px;
+    -fx-font-weight: 700;
+}
+
+.marketplace-md-h3 {
+    -fx-fill: -rkcc-text-primary;
+    -fx-font-size: 12.8px;
+    -fx-font-weight: 600;
+}
+
+.marketplace-md-text {
+    -fx-fill: -rkcc-text-primary;
+    -fx-font-size: 12.5px;
+}
+
+.marketplace-md-bold {
+    -fx-fill: -rkcc-text-primary;
+    -fx-font-size: 12.5px;
+    -fx-font-weight: 700;
+}
+
+.marketplace-md-italic {
+    -fx-fill: -rkcc-text-secondary;
+    -fx-font-size: 12.5px;
+    -fx-font-style: italic;
+}
+
+.marketplace-md-inline-code {
+    -fx-fill: #D8B4FE;
+    -fx-font-family: "Consolas", "Cascadia Mono", monospace;
+    -fx-font-size: 11.8px;
+}
+
+.marketplace-md-link {
+    -fx-text-fill: -rkcc-accent-secondary;
+    -fx-underline: true;
+    -fx-padding: 0;
+    -fx-font-size: 12.5px;
+}
+
+.marketplace-md-link:hover {
+    -fx-text-fill: #EDE9FE;
+}
+
+.marketplace-md-bullet {
+    -fx-text-fill: -rkcc-accent-secondary;
+    -fx-font-weight: 700;
+}
+
+.marketplace-md-quote {
+    -fx-border-color: -rkcc-accent-primary;
+    -fx-border-width: 0 0 0 3;
+    -fx-background-color: rgba(167, 139, 250, 0.06);
+    -fx-padding: 6 10 6 10;
+}
+
+.marketplace-md-table {
+    -fx-background-color: #11131A;
+    -fx-border-color: -rkcc-border;
+    -fx-border-width: 1;
+    -fx-border-radius: 4;
+    -fx-background-radius: 4;
+}
+
+.marketplace-md-hr {
+    -fx-opacity: 0.4;
+}

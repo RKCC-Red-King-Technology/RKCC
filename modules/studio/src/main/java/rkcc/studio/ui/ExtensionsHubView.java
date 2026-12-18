@@ -1,5 +1,6 @@
 package rkcc.studio.ui;
 
+import javafx.animation.PauseTransition;
 import javafx.application.Platform;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -28,6 +29,7 @@ import javafx.scene.layout.VBox;
 import javafx.stage.DirectoryChooser;
 import javafx.stage.FileChooser;
 import javafx.stage.Window;
+import javafx.util.Duration;
 import javafx.util.StringConverter;
 import org.kordamp.ikonli.codicons.Codicons;
 import org.kordamp.ikonli.javafx.FontIcon;
@@ -44,11 +46,21 @@ import rkcc.studio.extensions.ExtensionSearchService;
 import rkcc.studio.extensions.ExtensionSource;
 import rkcc.studio.extensions.InstalledExtension;
 import rkcc.studio.extensions.VsixInspectionService;
+import rkcc.studio.marketplace.MarketplaceCacheRepository;
+import rkcc.studio.marketplace.MarketplaceHttpClient;
+import rkcc.studio.marketplace.MarketplaceModels;
+import rkcc.studio.marketplace.MarketplaceService;
+import rkcc.studio.marketplace.MarketplaceTargetPlatform;
+import rkcc.studio.marketplace.OpenVsxClient;
+import rkcc.studio.marketplace.VsixDownloadService;
 import rkcc.studio.services.NotificationService;
 import rkcc.studio.settings.EditorPreferences;
 import rkcc.studio.ui.extensions.ExtensionCardListCell;
 import rkcc.studio.ui.extensions.ExtensionDetailsPane;
 import rkcc.studio.ui.extensions.ExtensionInstallationPreviewDialog;
+import rkcc.studio.ui.extensions.MarketplaceCardListCell;
+import rkcc.studio.ui.extensions.MarketplaceDetailsPane;
+import rkcc.studio.ui.extensions.MarketplaceIconLoader;
 
 import java.awt.Desktop;
 import java.io.File;
@@ -63,6 +75,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Functional Midnight Violet Extensions Hub supporting local VSIX installation, local extension
@@ -73,7 +88,9 @@ public final class ExtensionsHubView extends BorderPane {
 
     public enum HubSection {
         CAPTURED("All Extensions"),
+        MARKETPLACE("Marketplace"),
         INSTALLED("Installed"),
+        UPDATES("Updates"),
         ENABLED("Enabled"),
         DISABLED("Disabled"),
         DISCOVER("Discover Sources"),
@@ -93,6 +110,7 @@ public final class ExtensionsHubView extends BorderPane {
 
     private final ExtensionCatalogService catalogService;
     private final ExtensionDiscoveryService discoveryService;
+    private final MarketplaceService marketplaceService;
     private final NotificationService notificationService;
     private final EditorPreferences preferences;
 
@@ -100,6 +118,10 @@ public final class ExtensionsHubView extends BorderPane {
     private final ComboBox<ExtensionSearchService.Filter> filterCombo = new ComboBox<>();
     private final ComboBox<String> sourceCombo = new ComboBox<>();
     private final ComboBox<ExtensionSearchService.SortOrder> sortCombo = new ComboBox<>();
+    private final ComboBox<String> mktCategoryCombo = new ComboBox<>();
+    private final ComboBox<MarketplaceModels.SortBy> mktSortCombo = new ComboBox<>();
+    private final ComboBox<MarketplaceModels.SortDirection> mktDirectionCombo = new ComboBox<>();
+    private final ComboBox<MarketplaceModels.CompatibilityFilter> mktCompatibilityCombo = new ComboBox<>();
     private final Label resultCountLabel = new Label("Showing 0 of 0");
     private final Label statusSummaryLabel = new Label("Ready.");
     private final Label countersBadge = new Label("Installed: 0  ·  Enabled: 0");
@@ -114,27 +136,69 @@ public final class ExtensionsHubView extends BorderPane {
     private final Button scanFolderBtn = new Button("Scan Folder...");
     private final Button cancelBtn = new Button("Cancel");
     private final Button clearFiltersBtn = new Button("Clear Filters");
+    private final Button mktRefreshBtn = new Button("Refresh Marketplace");
+    private final Button mktCheckUpdatesBtn = new Button("Check Updates");
+    private final Button mktUpdateAllBtn = new Button("Update All (0)");
+    private final Button mktLoadMoreBtn = new Button("Load More Results");
 
     private final ToggleGroup sectionGroup = new ToggleGroup();
     private final Map<HubSection, ToggleButton> sectionButtons = new LinkedHashMap<>();
     private final ObservableList<ExtensionDescriptor> displayedItems = FXCollections.observableArrayList();
     private final ListView<ExtensionDescriptor> extensionListView = new ListView<>(displayedItems);
+
+    private final ObservableList<MarketplaceModels.ExtensionSummary> displayedMarketplaceItems =
+        FXCollections.observableArrayList();
+    private final ListView<MarketplaceModels.ExtensionSummary> marketplaceListView =
+        new ListView<>(displayedMarketplaceItems);
+    private final List<MarketplaceModels.ExtensionSummary> loadedMarketplaceResults = new ArrayList<>();
+    private final Map<String, MarketplaceModels.ExtensionSummary> marketplaceSummaryById = new LinkedHashMap<>();
+    private final Map<String, MarketplaceModels.CompatibilityAssessment> inspectedCompatibilityById =
+        new ConcurrentHashMap<>();
+    private final Map<String, AtomicBoolean> activeMarketplaceCancels = new ConcurrentHashMap<>();
+    private final AtomicLong uiSearchSequence = new AtomicLong(0);
+    private final AtomicLong uiDetailsSequence = new AtomicLong(0);
+    private final PauseTransition marketplaceSearchDebounce = new PauseTransition(Duration.millis(320));
+
+    private final HBox marketplaceStatusBanner = new HBox(10);
+    private final Label marketplaceBannerLabel = new Label();
+    private final Button marketplaceBannerActionBtn = new Button("Retry");
+    private final StackPane marketplaceCenterHolder = new StackPane();
+    private final VBox marketplaceListContainer = new VBox(6);
+    private final HBox marketplacePaginationBar = new HBox(8);
     private final StackPane listHolder = new StackPane();
     private final VBox rightOverviewContainer = new VBox(12);
     private final ExtensionDetailsPane detailsPane;
+    private final MarketplaceIconLoader iconLoader;
+    private final MarketplaceDetailsPane marketplaceDetailsPane;
 
     private HubSection activeSection = HubSection.CAPTURED;
     private VsixInspectionService.VsixInspectionReport latestVsixReport;
+    private MarketplaceModels.Pagination lastMarketplacePagination = new MarketplaceModels.Pagination(0, 20, 0);
+    private boolean marketplaceInitialLoaded = false;
+    private boolean marketplaceLoading = false;
+    private boolean marketplaceHasMore = false;
+    private MarketplaceModels.RegistryError lastMarketplaceError = null;
+    private boolean lastMarketplaceFromCache = false;
+    private boolean suppressSearchDebounce = false;
 
     public ExtensionsHubView(
         ExtensionCatalogService catalogService,
         NotificationService notificationService
     ) {
-        this(catalogService, notificationService, null);
+        this(catalogService, null, notificationService, null);
     }
 
     public ExtensionsHubView(
         ExtensionCatalogService catalogService,
+        NotificationService notificationService,
+        EditorPreferences preferences
+    ) {
+        this(catalogService, null, notificationService, preferences);
+    }
+
+    public ExtensionsHubView(
+        ExtensionCatalogService catalogService,
+        MarketplaceService marketplaceService,
         NotificationService notificationService,
         EditorPreferences preferences
     ) {
@@ -143,6 +207,64 @@ public final class ExtensionsHubView extends BorderPane {
         this.notificationService = Objects.requireNonNull(
             notificationService, "notificationService must not be null");
         this.preferences = preferences;
+        this.marketplaceService = marketplaceService != null
+            ? marketplaceService
+            : createDefaultMarketplaceService(discoveryService, preferences);
+        this.iconLoader = new MarketplaceIconLoader(this.marketplaceService.httpClient());
+
+        this.marketplaceDetailsPane = new MarketplaceDetailsPane(
+            notificationService,
+            iconLoader,
+            new MarketplaceDetailsPane.ActionHandler() {
+                @Override
+                public void onVersionOrPlatformSelected(
+                    MarketplaceModels.ExtensionId id,
+                    String version,
+                    MarketplaceTargetPlatform platform
+                ) {
+                    loadMarketplaceDetailsById(id, version, platform, true, false);
+                }
+
+                @Override
+                public void onInstallOrUpdate(
+                    MarketplaceModels.ExtensionSummary summary,
+                    String version,
+                    MarketplaceTargetPlatform platform
+                ) {
+                    startMarketplaceInstallFlow(summary.id(), version, platform);
+                }
+
+                @Override
+                public void onCancelInstall(MarketplaceModels.ExtensionId id) {
+                    cancelMarketplaceOperation(id.canonicalId());
+                }
+
+                @Override
+                public void onEnable(InstalledExtension installed) {
+                    enableExtensionDirect(installed.extensionId());
+                }
+
+                @Override
+                public void onDisable(InstalledExtension installed) {
+                    disableExtensionDirect(installed.extensionId());
+                }
+
+                @Override
+                public void onUninstall(InstalledExtension installed) {
+                    confirmAndUninstall(installed);
+                }
+
+                @Override
+                public void onSwitchInstalledVersion(InstalledExtension installed, String version) {
+                    switchVersionDirect(installed.extensionId(), version);
+                }
+
+                @Override
+                public void onRetryDetails(MarketplaceModels.ExtensionId id) {
+                    loadMarketplaceDetailsById(id, "", MarketplaceTargetPlatform.detectHostPlatform(), true, true);
+                }
+            }
+        );
 
         this.detailsPane = new ExtensionDetailsPane(
             notificationService,
@@ -200,9 +322,50 @@ public final class ExtensionsHubView extends BorderPane {
         discoveryService.operatingProperty().addListener((obs, oldV, running) -> runOnFx(this::updateBusyUi));
         discoveryService.statusMessageProperty().addListener((obs, o, msg) -> runOnFx(() -> statusSummaryLabel.setText(msg)));
 
+        marketplaceSearchDebounce.setOnFinished(e -> triggerMarketplaceSearch(true, false));
+
         selectSection(HubSection.CAPTURED);
         updateBusyUi();
         refreshListAndOverview(true);
+    }
+
+    private static MarketplaceService createDefaultMarketplaceService(
+        ExtensionDiscoveryService discoveryService,
+        EditorPreferences preferences
+    ) {
+        MarketplaceHttpClient http = new MarketplaceHttpClient();
+        MarketplaceCacheRepository cache = new MarketplaceCacheRepository(discoveryService.storagePaths());
+        java.util.function.Supplier<String> urlSup = preferences != null
+            ? preferences::marketplaceRegistryUrl
+            : () -> OpenVsxClient.DEFAULT_REGISTRY_URL;
+        java.util.function.Supplier<java.time.Duration> ttlSup = preferences != null
+            ? () -> java.time.Duration.ofHours(Math.max(1, preferences.marketplaceCacheTtlHours()))
+            : () -> MarketplaceCacheRepository.DEFAULT_TTL;
+        OpenVsxClient client = new OpenVsxClient(http, cache, urlSup, ttlSup);
+        VsixDownloadService downloader = new VsixDownloadService(discoveryService.storagePaths(), http);
+        return new MarketplaceService(discoveryService, http, cache, client, downloader);
+    }
+
+    public MarketplaceService marketplaceService() {
+        return marketplaceService;
+    }
+
+    public void openMarketplaceSection() {
+        selectSection(HubSection.MARKETPLACE);
+    }
+
+    public void openUpdatesSection() {
+        selectSection(HubSection.UPDATES);
+        triggerCheckForUpdates(false);
+    }
+
+    public void shutdownMarketplace() {
+        marketplaceSearchDebounce.stop();
+        for (AtomicBoolean cancel : activeMarketplaceCancels.values()) {
+            cancel.set(true);
+        }
+        iconLoader.shutdown();
+        marketplaceService.shutdown();
     }
 
     public ExtensionDiscoveryService discoveryService() {
@@ -231,7 +394,15 @@ public final class ExtensionsHubView extends BorderPane {
         if (btn != null) {
             btn.setSelected(true);
         }
-        refreshListAndOverview(false);
+        updateModeVisibility();
+        if (section == HubSection.MARKETPLACE && !marketplaceInitialLoaded && !marketplaceLoading) {
+            triggerMarketplaceSearch(true, false);
+        } else if (section == HubSection.UPDATES && marketplaceService.lastDiscoveredUpdates().isEmpty()) {
+            refreshListAndOverview(false);
+            triggerCheckForUpdates(false);
+        } else {
+            refreshListAndOverview(false);
+        }
     }
 
     public void setSearchQuery(String query) {
@@ -251,7 +422,24 @@ public final class ExtensionsHubView extends BorderPane {
     }
 
     public void clearFilters() {
-        searchField.clear();
+        suppressSearchDebounce = true;
+        try {
+            searchField.clear();
+        } finally {
+            suppressSearchDebounce = false;
+        }
+        if (isMarketplaceSection()) {
+            mktCategoryCombo.getSelectionModel().select("All Categories");
+            mktSortCombo.getSelectionModel().select(MarketplaceModels.SortBy.DOWNLOAD_COUNT);
+            mktDirectionCombo.getSelectionModel().select(MarketplaceModels.SortDirection.DESC);
+            mktCompatibilityCombo.getSelectionModel().select(MarketplaceModels.CompatibilityFilter.ALL);
+            if (activeSection == HubSection.MARKETPLACE) {
+                triggerMarketplaceSearch(true, false);
+            } else {
+                refreshMarketplaceView();
+            }
+            return;
+        }
         filterCombo.getSelectionModel().select(ExtensionSearchService.Filter.ALL);
         sourceCombo.getSelectionModel().select("All Sources");
         sortCombo.getSelectionModel().select(ExtensionSearchService.SortOrder.NAME);
@@ -705,18 +893,59 @@ public final class ExtensionsHubView extends BorderPane {
 
         cancelBtn.setGraphic(new FontIcon(Codicons.DEBUG_STOP));
         cancelBtn.getStyleClass().add("secondary-button");
-        cancelBtn.setOnAction(e -> triggerCancelDiscovery());
+        cancelBtn.setOnAction(e -> {
+            if (isMarketplaceSection()) {
+                marketplaceService.cancelActiveSearch();
+                for (AtomicBoolean cancel : activeMarketplaceCancels.values()) {
+                    cancel.set(true);
+                }
+                marketplaceLoading = false;
+                updateBusyUi();
+            } else {
+                triggerCancelDiscovery();
+            }
+        });
+
+        mktRefreshBtn.setGraphic(new FontIcon(Codicons.REFRESH));
+        mktRefreshBtn.getStyleClass().add("secondary-button");
+        mktRefreshBtn.setOnAction(e -> {
+            if (activeSection == HubSection.UPDATES) {
+                triggerCheckForUpdates(true);
+            } else {
+                triggerMarketplaceSearch(true, true);
+            }
+        });
+
+        mktCheckUpdatesBtn.setGraphic(new FontIcon(Codicons.SYNC));
+        mktCheckUpdatesBtn.getStyleClass().add("secondary-button");
+        mktCheckUpdatesBtn.setOnAction(e -> triggerCheckForUpdates(true));
+
+        mktUpdateAllBtn.setGraphic(new FontIcon(Codicons.CLOUD_DOWNLOAD));
+        mktUpdateAllBtn.getStyleClass().add("primary-button");
+        mktUpdateAllBtn.setOnAction(e -> triggerUpdateAll());
 
         FlowPane actionsPane = new FlowPane(8, 6,
             installVsixBtn, importLocalSelectedBtn, discoverBtn, refreshBtn,
-            importInventoryBtn, inspectVsixBtn, scanFolderBtn, cancelBtn);
+            importInventoryBtn, inspectVsixBtn, scanFolderBtn,
+            mktRefreshBtn, mktCheckUpdatesBtn, mktUpdateAllBtn, cancelBtn);
         actionsPane.setAlignment(Pos.CENTER_LEFT);
 
         searchField.setPromptText("Search by extension name, ID, publisher, category, or contribution point...");
         searchField.getStyleClass().add("studio-input");
         searchField.setPrefWidth(260);
         searchField.setMinWidth(180);
-        searchField.textProperty().addListener((obs, o, n) -> refreshListAndOverview(false));
+        searchField.textProperty().addListener((obs, o, n) -> {
+            if (suppressSearchDebounce) {
+                return;
+            }
+            if (activeSection == HubSection.MARKETPLACE) {
+                marketplaceSearchDebounce.playFromStart();
+            } else if (activeSection == HubSection.UPDATES) {
+                refreshMarketplaceView();
+            } else {
+                refreshListAndOverview(false);
+            }
+        });
 
         configureFilterControls();
 
@@ -726,7 +955,10 @@ public final class ExtensionsHubView extends BorderPane {
         resultCountLabel.getStyleClass().add("status-item-accent");
 
         FlowPane searchAndFilters = new FlowPane(8, 6,
-            searchField, filterCombo, sourceCombo, sortCombo, clearFiltersBtn, resultCountLabel);
+            searchField,
+            filterCombo, sourceCombo, sortCombo,
+            mktCategoryCombo, mktSortCombo, mktDirectionCombo, mktCompatibilityCombo,
+            clearFiltersBtn, resultCountLabel);
         searchAndFilters.setAlignment(Pos.CENTER_LEFT);
 
         operationProgress.getStyleClass().add("ext-progress-bar");
@@ -738,8 +970,10 @@ public final class ExtensionsHubView extends BorderPane {
 
         FlowPane tabsRow = new FlowPane(
             6, 6,
+            sectionTab(HubSection.MARKETPLACE),
             sectionTab(HubSection.CAPTURED),
             sectionTab(HubSection.INSTALLED),
+            sectionTab(HubSection.UPDATES),
             sectionTab(HubSection.ENABLED),
             sectionTab(HubSection.DISABLED),
             sectionTab(HubSection.LOCAL_VSCODE),
@@ -801,6 +1035,57 @@ public final class ExtensionsHubView extends BorderPane {
         sortCombo.getStyleClass().add("studio-combo");
         sortCombo.getSelectionModel().select(ExtensionSearchService.SortOrder.NAME);
         sortCombo.setOnAction(e -> refreshListAndOverview(false));
+
+        mktCategoryCombo.setItems(FXCollections.observableArrayList(
+            marketplaceService.registryProvider().supportedCategories()
+        ));
+        mktCategoryCombo.getStyleClass().add("studio-combo");
+        mktCategoryCombo.getSelectionModel().selectFirst();
+        mktCategoryCombo.setOnAction(e -> {
+            if (activeSection == HubSection.MARKETPLACE) {
+                triggerMarketplaceSearch(true, false);
+            }
+        });
+
+        mktSortCombo.setItems(FXCollections.observableArrayList(MarketplaceModels.SortBy.values()));
+        mktSortCombo.setConverter(new StringConverter<>() {
+            @Override
+            public String toString(MarketplaceModels.SortBy s) {
+                return s == null ? "" : "Sort: " + s.label();
+            }
+
+            @Override
+            public MarketplaceModels.SortBy fromString(String string) {
+                return MarketplaceModels.SortBy.DOWNLOAD_COUNT;
+            }
+        });
+        mktSortCombo.getStyleClass().add("studio-combo");
+        mktSortCombo.getSelectionModel().select(MarketplaceModels.SortBy.DOWNLOAD_COUNT);
+        mktSortCombo.setOnAction(e -> {
+            if (activeSection == HubSection.MARKETPLACE) {
+                triggerMarketplaceSearch(true, false);
+            }
+        });
+
+        mktDirectionCombo.setItems(FXCollections.observableArrayList(MarketplaceModels.SortDirection.values()));
+        mktDirectionCombo.getStyleClass().add("studio-combo");
+        mktDirectionCombo.getSelectionModel().select(MarketplaceModels.SortDirection.DESC);
+        mktDirectionCombo.setOnAction(e -> {
+            if (activeSection == HubSection.MARKETPLACE) {
+                triggerMarketplaceSearch(true, false);
+            }
+        });
+
+        mktCompatibilityCombo.setItems(FXCollections.observableArrayList(
+            MarketplaceModels.CompatibilityFilter.values()
+        ));
+        mktCompatibilityCombo.getStyleClass().add("studio-combo");
+        mktCompatibilityCombo.getSelectionModel().select(MarketplaceModels.CompatibilityFilter.ALL);
+        mktCompatibilityCombo.setOnAction(e -> {
+            if (isMarketplaceSection()) {
+                refreshMarketplaceView();
+            }
+        });
     }
 
     private SplitPane buildBody() {
@@ -835,10 +1120,74 @@ public final class ExtensionsHubView extends BorderPane {
             detailsPane.showDescriptor(newSel, latestVsixReport);
         });
 
+        marketplaceListView.getStyleClass().add("ext-list-view");
+        marketplaceListView.setCellFactory(lv -> new MarketplaceCardListCell(
+            searchField::getText,
+            iconLoader,
+            id -> discoveryService.installedRegistry().findById(id),
+            id -> activeMarketplaceCancels.containsKey(id.toLowerCase(Locale.ROOT)),
+            new MarketplaceCardListCell.CardActionHandler() {
+                @Override
+                public void onInstallOrUpdate(MarketplaceModels.ExtensionSummary item) {
+                    String preferredVer = item.version();
+                    if (activeSection == HubSection.UPDATES) {
+                        for (var u : marketplaceService.lastDiscoveredUpdates()) {
+                            if (u.id().canonicalId().equalsIgnoreCase(item.id().canonicalId())) {
+                                preferredVer = u.availableVersion();
+                                break;
+                            }
+                        }
+                    }
+                    startMarketplaceInstallFlow(item.id(), preferredVer, MarketplaceTargetPlatform.detectHostPlatform());
+                }
+
+                @Override
+                public void onCancelInstall(MarketplaceModels.ExtensionSummary item) {
+                    cancelMarketplaceOperation(item.id().canonicalId());
+                }
+            }
+        ));
+        marketplaceListView.getSelectionModel().selectedItemProperty().addListener((obs, oldSel, newSel) -> {
+            if (newSel != null) {
+                loadMarketplaceDetailsForSummary(newSel, false);
+            } else {
+                marketplaceDetailsPane.showEmpty();
+            }
+        });
+
+        marketplaceBannerLabel.getStyleClass().add("empty-state-body");
+        marketplaceBannerLabel.setWrapText(true);
+        HBox.setHgrow(marketplaceBannerLabel, Priority.ALWAYS);
+        marketplaceBannerActionBtn.getStyleClass().add("secondary-button");
+        marketplaceStatusBanner.getStyleClass().add("ext-list-banner");
+        marketplaceStatusBanner.setAlignment(Pos.CENTER_LEFT);
+        marketplaceStatusBanner.setPadding(new Insets(8, 12, 8, 12));
+        marketplaceStatusBanner.getChildren().setAll(marketplaceBannerLabel, marketplaceBannerActionBtn);
+        marketplaceStatusBanner.setVisible(false);
+        marketplaceStatusBanner.setManaged(false);
+
+        mktLoadMoreBtn.getStyleClass().add("secondary-button");
+        mktLoadMoreBtn.setMaxWidth(Double.MAX_VALUE);
+        mktLoadMoreBtn.setOnAction(e -> triggerLoadMoreMarketplace());
+        marketplacePaginationBar.getStyleClass().add("marketplace-pagination-bar");
+        marketplacePaginationBar.setAlignment(Pos.CENTER);
+        marketplacePaginationBar.setPadding(new Insets(8, 12, 10, 12));
+        marketplacePaginationBar.getChildren().setAll(mktLoadMoreBtn);
+        HBox.setHgrow(mktLoadMoreBtn, Priority.ALWAYS);
+        marketplacePaginationBar.setVisible(false);
+        marketplacePaginationBar.setManaged(false);
+
+        VBox.setVgrow(marketplaceCenterHolder, Priority.ALWAYS);
+        marketplaceCenterHolder.getChildren().setAll(marketplaceListView);
+        marketplaceListContainer.getStyleClass().add("marketplace-list-container");
+        marketplaceListContainer.getChildren().setAll(
+            marketplaceStatusBanner, marketplaceCenterHolder, marketplacePaginationBar
+        );
+
         listHolder.getChildren().add(extensionListView);
         listHolder.setMinWidth(320);
 
-        VBox rightRoot = new VBox(12, rightOverviewContainer, detailsPane);
+        VBox rightRoot = new VBox(12, rightOverviewContainer, detailsPane, marketplaceDetailsPane);
         rightRoot.setPadding(new Insets(14, 20, 16, 16));
 
         ScrollPane detailsScroll = new ScrollPane(rightRoot);
@@ -862,14 +1211,58 @@ public final class ExtensionsHubView extends BorderPane {
         return btn;
     }
 
+    private boolean isMarketplaceSection() {
+        return activeSection == HubSection.MARKETPLACE || activeSection == HubSection.UPDATES;
+    }
+
+    private void updateModeVisibility() {
+        boolean mkt = isMarketplaceSection();
+
+        setVisibleManaged(filterCombo, !mkt);
+        setVisibleManaged(sourceCombo, !mkt);
+        setVisibleManaged(sortCombo, !mkt);
+        setVisibleManaged(discoverBtn, !mkt);
+        setVisibleManaged(refreshBtn, !mkt);
+        setVisibleManaged(importInventoryBtn, !mkt);
+        setVisibleManaged(scanFolderBtn, !mkt);
+        setVisibleManaged(importLocalSelectedBtn, !mkt);
+
+        setVisibleManaged(mktCategoryCombo, activeSection == HubSection.MARKETPLACE);
+        setVisibleManaged(mktSortCombo, activeSection == HubSection.MARKETPLACE);
+        setVisibleManaged(mktDirectionCombo, activeSection == HubSection.MARKETPLACE);
+        setVisibleManaged(mktCompatibilityCombo, mkt);
+        setVisibleManaged(mktRefreshBtn, mkt);
+        setVisibleManaged(mktCheckUpdatesBtn, mkt);
+        setVisibleManaged(mktUpdateAllBtn, activeSection == HubSection.UPDATES);
+
+        setVisibleManaged(rightOverviewContainer, !mkt);
+        setVisibleManaged(detailsPane, !mkt);
+        setVisibleManaged(marketplaceDetailsPane, mkt);
+
+        searchField.setPromptText(mkt
+            ? "Search Open VSX Marketplace (name, publisher.name, category, keywords)..."
+            : "Search by extension name, ID, publisher, category, or contribution point...");
+    }
+
+    private static void setVisibleManaged(javafx.scene.Node node, boolean visible) {
+        node.setVisible(visible);
+        node.setManaged(visible);
+    }
+
     private void updateBusyUi() {
-        boolean busy = discoveryService.isDiscovering() || discoveryService.isOperating();
+        boolean busy = discoveryService.isDiscovering()
+            || discoveryService.isOperating()
+            || marketplaceLoading
+            || !activeMarketplaceCancels.isEmpty();
         operationProgress.setVisible(busy);
         operationProgress.setManaged(busy);
         cancelBtn.setDisable(!busy);
         discoverBtn.setDisable(busy);
         refreshBtn.setDisable(busy);
         installVsixBtn.setDisable(busy);
+        mktRefreshBtn.setDisable(marketplaceLoading);
+        mktCheckUpdatesBtn.setDisable(marketplaceLoading);
+        mktUpdateAllBtn.setDisable(marketplaceLoading || marketplaceService.lastDiscoveredUpdates().isEmpty());
         updateImportSelectedButtonState(extensionListView.getSelectionModel().getSelectedItem());
     }
 
@@ -902,7 +1295,10 @@ public final class ExtensionsHubView extends BorderPane {
     private void refreshListAndOverview(boolean resetSelectionIfMissing) {
         var installedList = discoveryService.installedRegistry().allInstalled();
         var enabledList = discoveryService.installedRegistry().enabledExtensions();
-        countersBadge.setText("Installed: " + installedList.size() + "  ·  Enabled: " + enabledList.size());
+        int updateCount = marketplaceService.lastDiscoveredUpdates().size();
+        countersBadge.setText("Installed: " + installedList.size()
+            + "  ·  Enabled: " + enabledList.size()
+            + (updateCount > 0 ? "  ·  Updates: " + updateCount : ""));
 
         ToggleButton instBtn = sectionButtons.get(HubSection.INSTALLED);
         if (instBtn != null) {
@@ -911,6 +1307,17 @@ public final class ExtensionsHubView extends BorderPane {
         ToggleButton enBtn = sectionButtons.get(HubSection.ENABLED);
         if (enBtn != null) {
             enBtn.setText("Enabled (" + enabledList.size() + ")");
+        }
+        ToggleButton updBtn = sectionButtons.get(HubSection.UPDATES);
+        if (updBtn != null) {
+            updBtn.setText(updateCount > 0 ? "Updates (" + updateCount + ")" : "Updates");
+        }
+        mktUpdateAllBtn.setText("Update All (" + updateCount + ")");
+        mktUpdateAllBtn.setDisable(marketplaceLoading || updateCount == 0);
+
+        if (isMarketplaceSection()) {
+            refreshMarketplaceView();
+            return;
         }
 
         List<ExtensionDescriptor> basePool = switch (activeSection) {
@@ -926,7 +1333,7 @@ public final class ExtensionsHubView extends BorderPane {
                     || d.installationSource() == ExtensionSource.Kind.VSCODE_INSIDERS_DIR
                     || d.installationSource() == ExtensionSource.Kind.VSCODE_CLI)
                 .toList();
-            case CAPTURED, DISCOVER, COMPATIBILITY -> mergedAllPool();
+            case CAPTURED, DISCOVER, COMPATIBILITY, MARKETPLACE, UPDATES -> mergedAllPool();
         };
 
         ExtensionSource.Kind explicitSource = resolveSelectedSourceFilter();
@@ -973,6 +1380,489 @@ public final class ExtensionsHubView extends BorderPane {
         }
 
         refreshOverviewBannerOnly();
+    }
+
+    public void triggerMarketplaceSearch(boolean resetOffset, boolean forceRefresh) {
+        String category = mktCategoryCombo.getValue();
+        if (category == null || "All Categories".equalsIgnoreCase(category)) {
+            category = "";
+        }
+        int offset = resetOffset ? 0 : loadedMarketplaceResults.size();
+        MarketplaceModels.SearchRequest req = new MarketplaceModels.SearchRequest(
+            searchField.getText(),
+            category,
+            mktSortCombo.getValue(),
+            mktDirectionCombo.getValue(),
+            MarketplaceTargetPlatform.detectHostPlatform(),
+            offset,
+            20,
+            false
+        );
+
+        long seq = uiSearchSequence.incrementAndGet();
+        marketplaceLoading = true;
+        statusSummaryLabel.setText(resetOffset ? "Searching Open VSX Registry..." : "Loading more Open VSX results...");
+        updateBusyUi();
+
+        marketplaceService.searchAsync(req, forceRefresh).whenComplete((response, err) -> runOnFx(() -> {
+            if (seq < uiSearchSequence.get() || seq < marketplaceService.latestSearchSequence()) {
+                return;
+            }
+            marketplaceLoading = false;
+            marketplaceInitialLoaded = true;
+            updateBusyUi();
+
+            if (err != null) {
+                lastMarketplaceError = new MarketplaceModels.RegistryError(
+                    MarketplaceModels.ErrorCategory.NETWORK, 0, 0, err.getMessage(), true);
+                lastMarketplaceFromCache = false;
+                statusSummaryLabel.setText("Marketplace search error: " + err.getMessage());
+                if (activeSection == HubSection.MARKETPLACE) {
+                    refreshMarketplaceView();
+                }
+                return;
+            }
+            if (response == null) {
+                return;
+            }
+
+            if (resetOffset) {
+                loadedMarketplaceResults.clear();
+            }
+            if (response.isSuccess() || !response.extensions().isEmpty()) {
+                Map<String, MarketplaceModels.ExtensionSummary> merged = new LinkedHashMap<>();
+                for (var ex : loadedMarketplaceResults) {
+                    merged.put(ex.id().canonicalId().toLowerCase(Locale.ROOT), ex);
+                }
+                for (var item : response.extensions()) {
+                    merged.put(item.id().canonicalId().toLowerCase(Locale.ROOT), item);
+                    marketplaceSummaryById.put(item.id().canonicalId().toLowerCase(Locale.ROOT), item);
+                }
+                loadedMarketplaceResults.clear();
+                loadedMarketplaceResults.addAll(merged.values());
+            }
+
+            lastMarketplacePagination = response.pagination();
+            marketplaceHasMore = response.pagination().hasMore() && !response.extensions().isEmpty();
+            lastMarketplaceError = response.error();
+            lastMarketplaceFromCache = response.fromCache();
+
+            if (response.error() != null) {
+                statusSummaryLabel.setText(response.error().message());
+            } else if (response.fromCache()) {
+                statusSummaryLabel.setText("Loaded " + loadedMarketplaceResults.size() + " Open VSX results (cached).");
+            } else {
+                statusSummaryLabel.setText("Loaded " + loadedMarketplaceResults.size()
+                    + " of " + Math.max(loadedMarketplaceResults.size(), response.pagination().totalSize())
+                    + " Open VSX extensions.");
+            }
+            if (activeSection == HubSection.MARKETPLACE) {
+                refreshMarketplaceView();
+            }
+        }));
+    }
+
+    private void triggerLoadMoreMarketplace() {
+        if (!marketplaceLoading && marketplaceHasMore) {
+            triggerMarketplaceSearch(false, false);
+        }
+    }
+
+    public void triggerCheckForUpdates(boolean forceRefresh) {
+        boolean includePreReleases = preferences != null && preferences.isMarketplaceIncludePreReleases();
+        marketplaceLoading = true;
+        statusSummaryLabel.setText("Checking installed extensions against Open VSX...");
+        updateBusyUi();
+
+        marketplaceService.checkForUpdatesAsync(includePreReleases, forceRefresh, () -> false)
+            .whenComplete((updates, err) -> runOnFx(() -> {
+                marketplaceLoading = false;
+                updateBusyUi();
+                if (err != null) {
+                    notificationService.notify(
+                        NotificationService.Level.WARNING,
+                        "Update check failed cleanly: " + err.getMessage()
+                    );
+                } else {
+                    int count = updates != null ? updates.size() : 0;
+                    statusSummaryLabel.setText(count == 0
+                        ? "All installed extensions match latest Open VSX releases."
+                        : count + " extension update(s) available from Open VSX.");
+                    if (activeSection == HubSection.UPDATES || count > 0) {
+                        notificationService.notify(
+                            count > 0 ? NotificationService.Level.INFO : NotificationService.Level.SUCCESS,
+                            count > 0 ? count + " extension update(s) available." : "All extensions are up to date."
+                        );
+                    }
+                }
+                refreshListAndOverview(false);
+            }));
+    }
+
+    private void triggerUpdateAll() {
+        List<MarketplaceModels.UpdateCandidate> updates = new ArrayList<>(marketplaceService.lastDiscoveredUpdates());
+        if (updates.isEmpty()) {
+            notificationService.notify(NotificationService.Level.INFO, "No extension updates queued.");
+            return;
+        }
+        startSequentialUpdateChain(updates, 0);
+    }
+
+    private void startSequentialUpdateChain(List<MarketplaceModels.UpdateCandidate> queue, int index) {
+        if (index >= queue.size()) {
+            triggerCheckForUpdates(true);
+            notificationService.notify(NotificationService.Level.SUCCESS, "Completed batch extension updates.");
+            return;
+        }
+        MarketplaceModels.UpdateCandidate candidate = queue.get(index);
+        startMarketplaceInstallFlowInternal(
+            candidate.id(),
+            candidate.availableVersion(),
+            candidate.targetPlatform(),
+            () -> startSequentialUpdateChain(queue, index + 1)
+        );
+    }
+
+    private void refreshMarketplaceView() {
+        boolean updatesTab = activeSection == HubSection.UPDATES;
+        List<MarketplaceModels.ExtensionSummary> sourceList;
+        if (updatesTab) {
+            sourceList = marketplaceService.lastDiscoveredUpdates().stream()
+                .map(this::summaryFromUpdateCandidate)
+                .toList();
+        } else {
+            sourceList = loadedMarketplaceResults;
+        }
+
+        String q = searchField.getText() == null ? "" : searchField.getText().trim().toLowerCase(Locale.ROOT);
+        List<MarketplaceModels.ExtensionSummary> afterQuery = updatesTab && !q.isBlank()
+            ? sourceList.stream()
+                .filter(s -> s.id().canonicalId().toLowerCase(Locale.ROOT).contains(q)
+                    || s.displayName().toLowerCase(Locale.ROOT).contains(q)
+                    || s.description().toLowerCase(Locale.ROOT).contains(q))
+                .toList()
+            : sourceList;
+
+        MarketplaceModels.CompatibilityFilter compatFilter = mktCompatibilityCombo.getValue();
+        List<MarketplaceModels.ExtensionSummary> filtered = marketplaceService
+            .applyLocalCompatibilityFilter(afterQuery, compatFilter);
+
+        MarketplaceModels.ExtensionSummary prevSelected = marketplaceListView.getSelectionModel().getSelectedItem();
+        displayedMarketplaceItems.setAll(filtered);
+        marketplaceListView.refresh();
+
+        if (updatesTab) {
+            resultCountLabel.setText(filtered.size() + " update(s) available");
+        } else if (compatFilter != null && compatFilter != MarketplaceModels.CompatibilityFilter.ALL) {
+            resultCountLabel.setText("Showing " + filtered.size() + " of " + sourceList.size()
+                + " loaded (filtered locally)");
+        } else {
+            int total = Math.max(sourceList.size(), lastMarketplacePagination.totalSize());
+            resultCountLabel.setText("Showing " + filtered.size() + " of " + total);
+        }
+
+        updateMarketplaceStatusBanner(updatesTab);
+        boolean showMore = !updatesTab && marketplaceHasMore;
+        setVisibleManaged(marketplacePaginationBar, showMore);
+
+        listHolder.getChildren().setAll(marketplaceListContainer);
+        if (filtered.isEmpty()) {
+            marketplaceCenterHolder.getChildren().setAll(buildMarketplaceEmptyState(updatesTab, sourceList.isEmpty()));
+            if (lastMarketplaceError != null && !updatesTab) {
+                marketplaceDetailsPane.showEmpty();
+            }
+        } else {
+            marketplaceCenterHolder.getChildren().setAll(marketplaceListView);
+            if (prevSelected != null) {
+                filtered.stream()
+                    .filter(s -> s.id().canonicalId().equalsIgnoreCase(prevSelected.id().canonicalId()))
+                    .findFirst()
+                    .ifPresentOrElse(
+                        match -> marketplaceListView.getSelectionModel().select(match),
+                        () -> marketplaceListView.getSelectionModel().selectFirst()
+                    );
+            } else {
+                marketplaceListView.getSelectionModel().selectFirst();
+            }
+        }
+    }
+
+    private void updateMarketplaceStatusBanner(boolean updatesTab) {
+        if (!updatesTab && lastMarketplaceError != null) {
+            marketplaceBannerLabel.setText("Registry notice (" + lastMarketplaceError.category().label()
+                + "): " + lastMarketplaceError.message());
+            marketplaceBannerActionBtn.setText("Retry");
+            marketplaceBannerActionBtn.setOnAction(e -> triggerMarketplaceSearch(true, true));
+            setVisibleManaged(marketplaceStatusBanner, true);
+        } else if (!updatesTab && lastMarketplaceFromCache) {
+            marketplaceBannerLabel.setText("Showing cached Open VSX metadata (TTL cache or offline fallback).");
+            marketplaceBannerActionBtn.setText("Refresh Live");
+            marketplaceBannerActionBtn.setOnAction(e -> triggerMarketplaceSearch(true, true));
+            setVisibleManaged(marketplaceStatusBanner, true);
+        } else {
+            setVisibleManaged(marketplaceStatusBanner, false);
+        }
+    }
+
+    private VBox buildMarketplaceEmptyState(boolean updatesTab, boolean poolEmpty) {
+        VBox box = new VBox(10);
+        box.getStyleClass().add("surface-panel");
+        box.setPadding(new Insets(18));
+
+        String heading;
+        String message;
+        if (marketplaceLoading) {
+            heading = updatesTab ? "Checking Open VSX for Updates..." : "Querying Open VSX Registry...";
+            message = "Connecting to "
+                + (preferences != null ? preferences.marketplaceRegistryUrl() : OpenVsxClient.DEFAULT_REGISTRY_URL)
+                + ".";
+        } else if (updatesTab) {
+            heading = "All Installed Extensions Up to Date";
+            message = "Click \"Check Updates\" to query Open VSX for newer releases compatible with your platform.";
+        } else if (lastMarketplaceError != null && poolEmpty) {
+            heading = "Open VSX Registry Unavailable";
+            message = lastMarketplaceError.message() + " You can retry or install validated local .vsix packages offline.";
+        } else {
+            heading = "No Matching Marketplace Extensions";
+            message = "No Open VSX extensions matched your search or local compatibility filter.";
+        }
+
+        Label title = new Label(heading);
+        title.getStyleClass().add("empty-state-title");
+        Label body = new Label(message);
+        body.getStyleClass().add("empty-state-body");
+        body.setWrapText(true);
+
+        HBox buttons = new HBox(8);
+        if (updatesTab) {
+            Button checkBtn = new Button("Check Updates");
+            checkBtn.getStyleClass().add("primary-button");
+            checkBtn.setOnAction(e -> triggerCheckForUpdates(true));
+            buttons.getChildren().add(checkBtn);
+        } else if (lastMarketplaceError != null && poolEmpty) {
+            Button retryBtn = new Button("Retry Search");
+            retryBtn.getStyleClass().add("primary-button");
+            retryBtn.setOnAction(e -> triggerMarketplaceSearch(true, true));
+            Button offlineVsix = new Button("Install Local VSIX...");
+            offlineVsix.getStyleClass().add("secondary-button");
+            offlineVsix.setOnAction(e -> triggerInstallVsixDialog());
+            buttons.getChildren().addAll(retryBtn, offlineVsix);
+        } else if (!marketplaceLoading) {
+            Button resetBtn = new Button("Clear Filters");
+            resetBtn.getStyleClass().add("secondary-button");
+            resetBtn.setOnAction(e -> clearFilters());
+            buttons.getChildren().add(resetBtn);
+        }
+
+        box.getChildren().addAll(title, body, buttons);
+        VBox wrapper = new VBox(box);
+        wrapper.setPadding(new Insets(14, 14, 14, 18));
+        return wrapper;
+    }
+
+    private MarketplaceModels.ExtensionSummary summaryFromUpdateCandidate(MarketplaceModels.UpdateCandidate upd) {
+        MarketplaceModels.ExtensionSummary cached = marketplaceSummaryById.get(
+            upd.id().canonicalId().toLowerCase(Locale.ROOT));
+        if (cached != null) {
+            return cached;
+        }
+        return new MarketplaceModels.ExtensionSummary(
+            upd.id(),
+            upd.displayName(),
+            "Installed v" + upd.installedVersion() + " -> Update v" + upd.availableVersion(),
+            upd.availableVersion(),
+            upd.targetPlatform(),
+            "",
+            0,
+            null,
+            null,
+            upd.releaseMetadata() != null ? upd.releaseMetadata().timestamp() : "",
+            List.of(),
+            false,
+            false,
+            "",
+            Map.of(),
+            upd.releaseMetadata() != null ? upd.releaseMetadata().assets() : null,
+            null
+        );
+    }
+
+    private void loadMarketplaceDetailsForSummary(MarketplaceModels.ExtensionSummary summary, boolean forceRefresh) {
+        if (summary == null) {
+            marketplaceDetailsPane.showEmpty();
+            return;
+        }
+        loadMarketplaceDetailsById(
+            summary.id(),
+            summary.version(),
+            summary.targetPlatform(),
+            true,
+            forceRefresh
+        );
+    }
+
+    private void loadMarketplaceDetailsById(
+        MarketplaceModels.ExtensionId id,
+        String preferredVersion,
+        MarketplaceTargetPlatform targetPlatform,
+        boolean fetchDocs,
+        boolean forceRefresh
+    ) {
+        long seq = uiDetailsSequence.incrementAndGet();
+        MarketplaceModels.ExtensionSummary baseSummary = marketplaceSummaryById.get(
+            id.canonicalId().toLowerCase(Locale.ROOT));
+        Optional<InstalledExtension> installedOpt = discoveryService.installedRegistry().findById(id.canonicalId());
+        if (baseSummary != null) {
+            marketplaceDetailsPane.showLoading(baseSummary, installedOpt.orElse(null));
+        }
+
+        marketplaceService.fetchDetailsAsync(
+            id, preferredVersion, targetPlatform, fetchDocs, forceRefresh, () -> seq < uiDetailsSequence.get()
+        ).whenComplete((details, err) -> runOnFx(() -> {
+            if (seq < uiDetailsSequence.get()) {
+                return;
+            }
+            Optional<InstalledExtension> currentInst = discoveryService.installedRegistry().findById(id.canonicalId());
+            if (err != null || details == null) {
+                if (baseSummary != null) {
+                    marketplaceDetailsPane.showError(
+                        baseSummary,
+                        err != null ? err.getMessage() : "Unable to load extension metadata.",
+                        currentInst.orElse(null)
+                    );
+                }
+                return;
+            }
+            marketplaceSummaryById.put(id.canonicalId().toLowerCase(Locale.ROOT), details.summary());
+            MarketplaceModels.CompatibilityAssessment inspected =
+                inspectedCompatibilityById.get(id.canonicalId().toLowerCase(Locale.ROOT));
+            marketplaceDetailsPane.showDetails(details, currentInst.orElse(null), inspected);
+        }));
+    }
+
+    private void startMarketplaceInstallFlow(
+        MarketplaceModels.ExtensionId id,
+        String version,
+        MarketplaceTargetPlatform platform
+    ) {
+        startMarketplaceInstallFlowInternal(id, version, platform, null);
+    }
+
+    private void startMarketplaceInstallFlowInternal(
+        MarketplaceModels.ExtensionId id,
+        String version,
+        MarketplaceTargetPlatform platform,
+        Runnable afterSuccessCallback
+    ) {
+        String key = id.canonicalId().toLowerCase(Locale.ROOT);
+        if (activeMarketplaceCancels.containsKey(key)) {
+            notificationService.notify(
+                NotificationService.Level.INFO,
+                "Operation already active for " + id.canonicalId() + "."
+            );
+            return;
+        }
+        AtomicBoolean cancelFlag = new AtomicBoolean(false);
+        activeMarketplaceCancels.put(key, cancelFlag);
+        updateBusyUi();
+        marketplaceListView.refresh();
+
+        java.util.function.Consumer<MarketplaceModels.OperationProgress> progressSink = prog -> runOnFx(() -> {
+            statusSummaryLabel.setText(prog.message());
+            Optional<InstalledExtension> inst = discoveryService.installedRegistry().findById(id.canonicalId());
+            marketplaceDetailsPane.updateProgress(prog, inst.orElse(null));
+        });
+
+        marketplaceService.prepareInstallAsync(id, version, platform, progressSink, cancelFlag::get)
+            .whenComplete((prepared, err) -> runOnFx(() -> {
+                if (err != null || prepared == null) {
+                    cleanupActiveInstall(key, id);
+                    String msg = err != null ? err.getMessage() : "Preparation failed.";
+                    notificationService.notify(
+                        cancelFlag.get() ? NotificationService.Level.WARNING : NotificationService.Level.ERROR,
+                        "Marketplace preparation failed for " + id.canonicalId() + ": " + msg
+                    );
+                    return;
+                }
+
+                inspectedCompatibilityById.put(key, prepared.compatibility());
+                if (prepared.installationPlan() == null) {
+                    cleanupActiveInstall(key, id);
+                    notificationService.notify(
+                        NotificationService.Level.ERROR,
+                        "Installation blocked: " + prepared.compatibility().summary()
+                    );
+                    return;
+                }
+
+                ExtensionInstallationPreviewDialog.MarketplaceConfirmationChoice choice =
+                    ExtensionInstallationPreviewDialog.showAndConfirmMarketplace(prepared, windowOwner());
+                if (!choice.confirmed()) {
+                    cleanupTempSafely(prepared);
+                    cleanupActiveInstall(key, id);
+                    notificationService.notify(NotificationService.Level.INFO, "Installation cancelled by user.");
+                    return;
+                }
+
+                marketplaceService.commitPreparedInstallAsync(
+                    prepared, choice.installDependencies(), true, progressSink, cancelFlag::get
+                ).whenComplete((outcome, commitErr) -> runOnFx(() -> {
+                    cleanupActiveInstall(key, id);
+                    if (commitErr != null || outcome == null) {
+                        notificationService.notify(
+                            NotificationService.Level.ERROR,
+                            "Installation failed cleanly: " + (commitErr != null ? commitErr.getMessage() : "Unknown error")
+                        );
+                    } else if (outcome.cancelled()) {
+                        notificationService.notify(NotificationService.Level.WARNING, outcome.message());
+                    } else if (outcome.success()) {
+                        if (preferences != null) {
+                            preferences.setSelectedThemeId(discoveryService.themeManager().activeThemeId());
+                        }
+                        notificationService.notify(NotificationService.Level.SUCCESS, outcome.message());
+                        MarketplaceModels.ExtensionSummary sel = marketplaceListView.getSelectionModel().getSelectedItem();
+                        if (sel != null && sel.id().canonicalId().equalsIgnoreCase(id.canonicalId())) {
+                            loadMarketplaceDetailsForSummary(sel, false);
+                        }
+                        if (afterSuccessCallback != null) {
+                            afterSuccessCallback.run();
+                        }
+                    } else {
+                        notificationService.notify(NotificationService.Level.ERROR, outcome.message());
+                    }
+                    refreshListAndOverview(false);
+                }));
+            }));
+    }
+
+    private void cleanupActiveInstall(String key, MarketplaceModels.ExtensionId id) {
+        activeMarketplaceCancels.remove(key);
+        updateBusyUi();
+        marketplaceListView.refresh();
+        Optional<InstalledExtension> inst = discoveryService.installedRegistry().findById(id.canonicalId());
+        marketplaceDetailsPane.updateProgress(
+            new MarketplaceModels.OperationProgress(
+                MarketplaceModels.OperationState.IDLE, id.canonicalId(), "Ready.", 0, 0, false),
+            inst.orElse(null)
+        );
+    }
+
+    private static void cleanupTempSafely(MarketplaceService.PreparedInstall prepared) {
+        try {
+            if (prepared != null && prepared.downloadResult() != null
+                && prepared.downloadResult().tempVsixFile() != null) {
+                Files.deleteIfExists(prepared.downloadResult().tempVsixFile());
+            }
+        } catch (IOException ignored) {
+        }
+    }
+
+    private void cancelMarketplaceOperation(String canonicalId) {
+        AtomicBoolean flag = activeMarketplaceCancels.get(canonicalId.toLowerCase(Locale.ROOT));
+        if (flag != null) {
+            flag.set(true);
+            statusSummaryLabel.setText("Cancelling operation for " + canonicalId + "...");
+        }
     }
 
     private void refreshOverviewBannerOnly() {

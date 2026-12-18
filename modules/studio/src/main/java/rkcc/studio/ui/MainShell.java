@@ -150,11 +150,13 @@ public final class MainShell extends StackPane {
         );
         this.extensionsHubView = new ExtensionsHubView(
             services.extensionCatalogService(),
+            services.marketplaceService(),
             notifications,
             services.preferences()
         );
         this.settingsView = new SettingsView(services.preferences(), services.themeManager());
         this.settingsView.setCompilerSettingsAction(() -> openSidebarSection(ActivityRail.Section.COMPILER_TOOLS));
+        this.settingsView.setMarketplaceClearCacheAction(this::clearMarketplaceCacheAction);
 
         this.editorWorkspace = new EditorWorkspacePane(
             documentManager,
@@ -406,6 +408,7 @@ public final class MainShell extends StackPane {
             fileWatcherService.close();
         }
         services.compilerService().shutdown();
+        extensionsHubView.shutdownMarketplace();
         watchSuppressionScheduler.shutdownNow();
         return true;
     }
@@ -419,6 +422,12 @@ public final class MainShell extends StackPane {
         updateExtensionsSidebarSummary();
         for (String warning : restoreWarnings) {
             notifications.notify(NotificationService.Level.WARNING, warning);
+        }
+        if (state.editorPrefs().marketplaceAutoCheckUpdates()
+            && !services.extensionDiscoveryService().installedRegistry().allInstalled().isEmpty()) {
+            services.marketplaceService().checkForUpdatesAsync(
+                state.editorPrefs().marketplaceIncludePreReleases(), false, () -> false
+            ).thenAccept(ignored -> Platform.runLater(this::updateExtensionsSidebarSummary));
         }
         if (targetStage != null && state.windowWidth() >= 640 && state.windowHeight() >= 480) {
             targetStage.setWidth(state.windowWidth());
@@ -769,6 +778,9 @@ public final class MainShell extends StackPane {
             }));
         reg.register(cmd(StudioCommands.EXTENSIONS_BROWSE, "Extensions", "Browse Captured Extensions", "Browse Extensions Hub",
             "", () -> true, () -> openExtensionsTab(ExtensionEntry.Status.AVAILABLE)));
+        reg.register(cmd(StudioCommands.EXTENSIONS_MARKETPLACE, "Extensions", "Open VSX Marketplace",
+            "Browse and install compatible extensions from the live Open VSX Registry",
+            "", () -> true, () -> openExtensionsSection(ExtensionsHubView.HubSection.MARKETPLACE)));
         reg.register(cmd(StudioCommands.EXTENSIONS_INSTALLED, "Extensions", "Installed Extensions", "View extensions installed inside RKCC Studio",
             "", () -> true, () -> openExtensionsTab(ExtensionEntry.Status.INSTALLED)));
         reg.register(cmd(StudioCommands.EXTENSIONS_ENABLED, "Extensions", "Enabled Extensions", "View currently active installed extensions",
@@ -777,8 +789,22 @@ public final class MainShell extends StackPane {
             "", () -> true, () -> openExtensionsSection(ExtensionsHubView.HubSection.DISABLED)));
         reg.register(cmd(StudioCommands.EXTENSIONS_RECOMMENDED, "Extensions", "Recommended Extensions", "View declarative import candidate extensions",
             "", () -> true, () -> openExtensionsTab(ExtensionEntry.Status.RECOMMENDED)));
-        reg.register(cmd(StudioCommands.EXTENSIONS_UPDATES, "Extensions", "Check Extension Updates", "Review captured extensions and compatibility status",
-            "", () -> true, () -> openExtensionsTab(ExtensionEntry.Status.UPDATE_AVAILABLE)));
+        reg.register(cmd(StudioCommands.EXTENSIONS_UPDATES, "Extensions", "Extension Updates",
+            "View extensions with newer Open VSX versions available",
+            "", () -> true, () -> {
+                showExtensionsWorkspacePane();
+                extensionsHubView.openUpdatesSection();
+            }));
+        reg.register(cmd(StudioCommands.EXTENSIONS_CHECK_UPDATES, "Extensions", "Check Extension Updates (Open VSX)",
+            "Query Open VSX Registry for newer compatible versions of installed extensions",
+            "", () -> true, () -> {
+                showExtensionsWorkspacePane();
+                extensionsHubView.openUpdatesSection();
+                extensionsHubView.triggerCheckForUpdates(true);
+            }));
+        reg.register(cmd(StudioCommands.EXTENSIONS_CLEAR_MARKETPLACE_CACHE, "Extensions", "Clear Marketplace Cache",
+            "Purge locally cached Open VSX search and metadata JSON responses",
+            "", () -> true, this::clearMarketplaceCacheAction));
         reg.register(cmd(StudioCommands.EXTENSIONS_INSTALL_VSIX, "Extensions", "Install Extension from VSIX...",
             "Validate, preview, and install a local .vsix package",
             "", () -> true, () -> {
@@ -1295,14 +1321,33 @@ public final class MainShell extends StackPane {
         activityRail.setActiveSection(ActivityRail.Section.EXTENSIONS, sidebarVisible);
     }
 
+    private void clearMarketplaceCacheAction() {
+        try {
+            int removed = services.marketplaceService().cacheRepository().clearAll();
+            notifications.notify(
+                NotificationService.Level.INFO,
+                removed > 0
+                    ? "Cleared " + removed + " cached Open VSX metadata file(s)."
+                    : "Marketplace metadata cache is already empty."
+            );
+        } catch (IOException ex) {
+            notifications.notify(
+                NotificationService.Level.ERROR,
+                "Unable to clear Marketplace cache: " + ex.getMessage()
+            );
+        }
+    }
+
     private void updateExtensionsSidebarSummary() {
         var inv = services.extensionDiscoveryService().registry().currentInventory();
         var installed = services.extensionDiscoveryService().installedRegistry().allInstalled();
         long enabledCount = installed.stream().filter(ext -> ext.enabled()).count();
+        int updateCount = services.marketplaceService().lastDiscoveredUpdates().size();
         sidebarPane.setExtensionsSummaryText(
             "Captured: " + inv.summary().totalDiscovered()
                 + " (" + inv.summary().importCandidates() + " import candidates) · Installed: "
                 + installed.size() + " · Enabled: " + enabledCount
+                + (updateCount > 0 ? " · Updates: " + updateCount : "")
         );
     }
 
@@ -1860,6 +1905,10 @@ public final class MainShell extends StackPane {
         prefs.setSelectedThemeId(adv.selectedThemeId());
         prefs.setExtensionNotificationsEnabled(adv.extensionNotificationsEnabled());
         prefs.setExtensionCompatibilityWarningsEnabled(adv.extensionCompatibilityWarningsEnabled());
+        prefs.setMarketplaceRegistryUrl(adv.marketplaceRegistryUrl());
+        prefs.setMarketplaceCacheTtlHours(adv.marketplaceCacheTtlHours());
+        prefs.setMarketplaceIncludePreReleases(adv.marketplaceIncludePreReleases());
+        prefs.setMarketplaceAutoCheckUpdates(adv.marketplaceAutoCheckUpdates());
     }
 
     private void restoreSessionWorkspaceIfIdle(SessionState state) {

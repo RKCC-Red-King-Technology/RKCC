@@ -321,6 +321,10 @@ public final class StudioMenuBar extends MenuBar {
     private Menu buildExtensionsMenu() {
         Menu extensions = new Menu("Extensions");
         extensions.getItems().addAll(
+            commandItem("Open VSX Marketplace", StudioCommands.EXTENSIONS_MARKETPLACE),
+            commandItem("Check Extension Updates...", StudioCommands.EXTENSIONS_CHECK_UPDATES),
+            commandItem("Available Updates", StudioCommands.EXTENSIONS_UPDATES),
+            new SeparatorMenuItem(),
             commandItem("Install from VSIX...", StudioCommands.EXTENSIONS_INSTALL_VSIX),
             commandItem("Import Local Extension...", StudioCommands.EXTENSIONS_IMPORT_LOCAL),
             commandItem("Inspect VSIX Package (Read-Only)...", StudioCommands.EXTENSIONS_INSPECT_VSIX),
@@ -337,6 +341,7 @@ public final class StudioMenuBar extends MenuBar {
             new SeparatorMenuItem(),
             commandItem("Manage Extension Themes...", StudioCommands.EXTENSIONS_MANAGE_THEMES),
             commandItem("Open Extension Storage Folder", StudioCommands.EXTENSIONS_OPEN_DIRECTORY),
+            commandItem("Clear Marketplace Cache", StudioCommands.EXTENSIONS_CLEAR_MARKETPLACE_CACHE),
             commandItem("Open Extension Settings", StudioCommands.EXTENSIONS_SETTINGS),
             commandItem("Manage Extensions", StudioCommands.OPEN_EXTENSIONS)
         );
