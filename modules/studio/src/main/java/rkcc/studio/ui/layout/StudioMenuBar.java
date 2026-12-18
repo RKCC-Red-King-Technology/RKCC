@@ -194,7 +194,7 @@ public final class StudioMenuBar extends MenuBar {
             commandItem("Find", StudioCommands.FIND),
             commandItem("Replace", StudioCommands.REPLACE),
             commandItem("Find in Files...", StudioCommands.FIND_IN_FILES),
-            pendingItem("Replace in Files", "Milestone 05"),
+            commandItem("Replace in Files...", StudioCommands.REPLACE_IN_FILES),
             new SeparatorMenuItem(),
             commandItem("Toggle Line Comment", StudioCommands.TOGGLE_LINE_COMMENT),
             commandItem("Toggle Block Comment", StudioCommands.TOGGLE_BLOCK_COMMENT),

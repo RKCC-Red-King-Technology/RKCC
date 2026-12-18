@@ -47,6 +47,7 @@ public final class ShortcutManager {
         bindGlobal(StudioCommands.FIND, new KeyCodeCombination(KeyCode.F, KeyCombination.SHORTCUT_DOWN));
         bindGlobal(StudioCommands.REPLACE, new KeyCodeCombination(KeyCode.H, KeyCombination.SHORTCUT_DOWN));
         bindGlobal(StudioCommands.FIND_IN_FILES, new KeyCodeCombination(KeyCode.F, KeyCombination.SHORTCUT_DOWN, KeyCombination.SHIFT_DOWN));
+        bindGlobal(StudioCommands.REPLACE_IN_FILES, new KeyCodeCombination(KeyCode.H, KeyCombination.SHORTCUT_DOWN, KeyCombination.SHIFT_DOWN));
         bindGlobal(StudioCommands.GO_TO_FILE, new KeyCodeCombination(KeyCode.P, KeyCombination.SHORTCUT_DOWN));
         bindGlobal(StudioCommands.GO_TO_LINE, new KeyCodeCombination(KeyCode.G, KeyCombination.SHORTCUT_DOWN));
         bindGlobal(StudioCommands.GO_TO_SYMBOL, new KeyCodeCombination(KeyCode.O, KeyCombination.SHORTCUT_DOWN, KeyCombination.SHIFT_DOWN));

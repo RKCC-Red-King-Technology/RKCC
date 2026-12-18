@@ -16,6 +16,14 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+
+import javafx.scene.control.Alert;
+import javafx.scene.control.ButtonType;
+import javafx.scene.control.CheckBox;
+import java.util.LinkedHashSet;
+import java.util.Optional;
+import java.util.Set;
+import java.util.List;
 import org.kordamp.ikonli.codicons.Codicons;
 import org.kordamp.ikonli.javafx.FontIcon;
 import rkcc.studio.search.WorkspaceSearchService;
@@ -62,8 +70,14 @@ public final class WorkspaceSearchPane extends VBox {
     private final ProgressBar progressBar = new ProgressBar(0);
     private final Label statusLabel = new Label("Enter text to search across workspace files.");
     private final TreeView<SearchNode> resultsTree = new TreeView<>();
+    private final TextField replaceField = new TextField();
+    private final Button replaceSelectedButton = new Button("Replace Selected");
+    private final Button replaceAllButton = new Button("Replace All");
 
+    private final Set<WorkspaceSearchService.MatchTarget> selectedMatches = new LinkedHashSet<>();
+    private WorkspaceSearchService.OpenBufferAdapter openBufferAdapter;
     private AtomicBoolean activeCancellation;
+
 
     public WorkspaceSearchPane(
         WorkspaceSearchService searchService,
@@ -103,11 +117,32 @@ public final class WorkspaceSearchPane extends VBox {
         cancelButton.setDisable(true);
         cancelButton.setOnAction(e -> cancelActiveSearch());
 
-        Label replacePending = new Label("Workspace Replace: Pending (safe preview planned)");
-        replacePending.getStyleClass().add("find-match-label");
+        replaceField.setPromptText("Replace with...");
+        replaceField.getStyleClass().add("studio-input");
+        replaceField.setOnKeyPressed(e -> {
+            if (e.getCode() == KeyCode.ENTER) {
+                confirmAndReplace(false);
+                e.consume();
+            }
+        });
 
-        HBox actionRow = new HBox(6, searchButton, cancelButton);
-        actionRow.setAlignment(Pos.CENTER_LEFT);
+        replaceSelectedButton.getStyleClass().add("header-action-button");
+        replaceSelectedButton.setDisable(true);
+        replaceSelectedButton.setOnAction(e -> confirmAndReplace(false));
+
+        replaceAllButton.getStyleClass().add("primary-button");
+        replaceAllButton.setDisable(true);
+        replaceAllButton.setOnAction(e -> confirmAndReplace(true));
+
+       HBox searchRow = new HBox(6, searchButton, cancelButton);
+        searchRow.setAlignment(Pos.CENTER_LEFT);
+
+        HBox replaceRow = new HBox(6, replaceSelectedButton, replaceAllButton);
+        replaceRow.setAlignment(Pos.CENTER_LEFT);
+
+        for (Button b : List.of(searchButton, cancelButton, replaceSelectedButton, replaceAllButton)) {
+            b.setMinWidth(Region.USE_PREF_SIZE);
+        }
 
         progressBar.setMaxWidth(Double.MAX_VALUE);
         progressBar.setVisible(false);
@@ -142,13 +177,14 @@ public final class WorkspaceSearchPane extends VBox {
 
         getChildren().addAll(
             queryRow,
+            replaceField,
             includeField,
             excludeField,
-            actionRow,
+            searchRow,
+            replaceRow,
             progressBar,
             statusLabel,
-            resultsTree,
-            replacePending
+            resultsTree
         );
     }
 
@@ -164,12 +200,16 @@ public final class WorkspaceSearchPane extends VBox {
         if (workspace.isEmpty()) {
             statusLabel.setText("Open a workspace folder before searching across files.");
             resultsTree.setRoot(null);
+            selectedMatches.clear();
+            updateReplaceButtonStates();
             return;
         }
         String query = queryField.getText();
         if (query == null || query.isEmpty()) {
             statusLabel.setText("Enter a search query.");
             resultsTree.setRoot(null);
+            selectedMatches.clear();
+            updateReplaceButtonStates();
             return;
         }
 
@@ -205,10 +245,23 @@ public final class WorkspaceSearchPane extends VBox {
             .supplyAsync(() -> searchService.search(
                 workspace,
                 options,
+                openBufferAdapter,
                 cancelFlag,
                 progress -> Platform.runLater(() -> progressBar.setProgress(progress))
             ))
-            .thenAccept(report -> Platform.runLater(() -> applyReport(report, cancelFlag)));
+            .thenAccept(report -> Platform.runLater(() -> applyReport(report, cancelFlag)))
+            .exceptionally(ex -> {
+                Platform.runLater(() -> {
+                    if (activeCancellation == cancelFlag) {
+                        searchButton.setDisable(false);
+                        cancelButton.setDisable(true);
+                        progressBar.setVisible(false);
+                        progressBar.setManaged(false);
+                        statusLabel.setText("Search failed: " + ex.getMessage());
+                    }
+                });
+                return null;
+            });
     }
 
     public void cancelActiveSearch() {
@@ -236,17 +289,118 @@ public final class WorkspaceSearchPane extends VBox {
                 report.totalMatchCount() + " result(s) in " + report.fileResults().size() + " file(s)" + suffix);
         }
 
+        selectedMatches.clear();
         TreeItem<SearchNode> root = new TreeItem<>();
         for (var fileResult : report.fileResults()) {
             TreeItem<SearchNode> fileItem = new TreeItem<>(
                 new FileGroupNode(fileResult.file(), fileResult.relativePath(), fileResult.matches().size()));
             fileItem.setExpanded(true);
             for (var match : fileResult.matches()) {
+                var target = new WorkspaceSearchService.MatchTarget(
+                    fileResult.file(), match.lineNumber(), match.column(), match.matchLength());
+                 selectedMatches.add(target);
                 fileItem.getChildren().add(new TreeItem<>(new LineMatchNode(fileResult.file(), match)));
             }
             root.getChildren().add(fileItem);
         }
         resultsTree.setRoot(root);
+        updateReplaceButtonStates();
+    }
+
+    private void updateReplaceButtonStates() {
+        boolean hasAnyMatches = !selectedMatches.isEmpty()
+            || (resultsTree.getRoot() != null && !resultsTree.getRoot().getChildren().isEmpty());
+        replaceAllButton.setDisable(!hasAnyMatches);
+        replaceSelectedButton.setDisable(selectedMatches.isEmpty());
+    }
+
+    private void confirmAndReplace(boolean replaceAll) {
+        WorkspaceModel workspace = workspaceManager.currentWorkspace();
+        String query = queryField.getText();
+        if (workspace.isEmpty() || query == null || query.isEmpty()) {
+            return;
+        }
+
+        int targetCount = replaceAll ? countTotalMatchesInTree() : selectedMatches.size();
+        if (!replaceAll && targetCount == 0) {
+            statusLabel.setText("Select at least one match to replace.");
+            return;
+        }
+
+        String replacement = replaceField.getText() != null ? replaceField.getText() : "";
+        String scopeText = replaceAll ? "All matches in workspace" : "Selected matches only";
+
+        Alert alert = new Alert(Alert.AlertType.CONFIRMATION);
+        alert.setTitle("Confirm Replace in Files");
+        alert.setHeaderText("Replace " + targetCount + " occurrence(s)?");
+        alert.setContentText(
+            "Scope: " + scopeText + "\n"
+                + "Find: " + query + "\n"
+                + "Replace with: " + replacement
+        );
+
+        Optional<ButtonType> choice = alert.showAndWait();
+        if (choice.isEmpty() || choice.get() != ButtonType.OK) {
+            return;
+        }
+
+        var searchOptions = new WorkspaceSearchService.SearchOptions(
+            query,
+            caseToggle.isSelected(),
+            wordToggle.isSelected(),
+            regexToggle.isSelected(),
+            includeField.getText(),
+            excludeField.getText()
+        );
+        var replaceOptions = new WorkspaceSearchService.ReplaceOptions(
+            searchOptions,
+            replacement,
+            replaceAll,
+            replaceAll ? Set.of() : Set.copyOf(selectedMatches)
+        );
+
+        replaceSelectedButton.setDisable(true);
+        replaceAllButton.setDisable(true);
+        statusLabel.setText("Replacing across workspace...");
+
+        CompletableFuture
+            .supplyAsync(() -> searchService.replaceInFiles(
+                workspace,
+                replaceOptions,
+                openBufferAdapter,
+                new AtomicBoolean(false)
+            ))
+            .thenAccept(report -> Platform.runLater(() -> {
+                String errorNote = report.errors().isEmpty()
+                    ? ""
+                    : " Errors: " + report.errors().size();
+                statusLabel.setText(
+                    "Replaced " + report.replacementsApplied() + " occurrence(s) in "
+                        + report.filesModified() + " file(s) ("
+                        + report.openBuffersUpdated() + " open buffer(s), "
+                        + report.filesWrittenToDisk() + " written to disk)." + errorNote
+                );
+                startSearch();
+            }))
+            .exceptionally(ex -> {
+                Platform.runLater(() -> {
+                    updateReplaceButtonStates();
+                    statusLabel.setText("Replace failed: " + ex.getMessage());
+                });
+                return null;
+            });
+    }
+
+    private int countTotalMatchesInTree() {
+        TreeItem<SearchNode> root = resultsTree.getRoot();
+        if (root == null) {
+            return 0;
+        }
+        int total = 0;
+        for (TreeItem<SearchNode> fileItem : root.getChildren()) {
+            total += fileItem.getChildren().size();
+        }
+        return total;
     }
 
     private void openSelectedMatch() {
@@ -264,7 +418,7 @@ public final class WorkspaceSearchPane extends VBox {
         }
     }
 
-    private static final class SearchResultCell extends TreeCell<SearchNode> {
+    private final class SearchResultCell extends TreeCell<SearchNode> {
         @Override
         protected void updateItem(SearchNode item, boolean empty) {
             super.updateItem(item, empty);
@@ -284,14 +438,40 @@ public final class WorkspaceSearchPane extends VBox {
                 box.setAlignment(Pos.CENTER_LEFT);
                 setGraphic(box);
             } else if (item instanceof LineMatchNode line) {
+
+                var target = new WorkspaceSearchService.MatchTarget(
+                    line.file(), line.match().lineNumber(), line.match().column(), line.match().matchLength());
+                CheckBox checkBox = new CheckBox();
+                checkBox.setSelected(selectedMatches.contains(target));
+                checkBox.setOnAction(e -> {
+                    if (checkBox.isSelected()) {
+                        selectedMatches.add(target);
+                    } else {
+                        selectedMatches.remove(target);
+                    }
+                    updateReplaceButtonStates();
+                    e.consume();
+                });
+
                 Label ln = new Label(line.match().lineNumber() + ":");
                 ln.getStyleClass().add("command-category-label");
                 Label preview = new Label(line.match().linePreview());
                 preview.getStyleClass().add("recent-entry-path");
-                HBox box = new HBox(6, new FontIcon(Codicons.SEARCH), ln, preview);
+                HBox box = new HBox(6, checkBox, new FontIcon(Codicons.SEARCH), ln, preview);
                 box.setAlignment(Pos.CENTER_LEFT);
                 setGraphic(box);
             }
         }
+    }
+
+    public void setOpenBufferAdapter(WorkspaceSearchService.OpenBufferAdapter openBufferAdapter) {
+        this.openBufferAdapter = openBufferAdapter;
+    }
+
+    public void focusReplaceInput() {
+        Platform.runLater(() -> {
+            replaceField.requestFocus();
+            replaceField.selectAll();
+        });
     }
 }

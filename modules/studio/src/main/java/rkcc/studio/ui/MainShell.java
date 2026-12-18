@@ -64,6 +64,7 @@ import rkcc.studio.workspace.RecentEntry;
 import rkcc.studio.workspace.WorkspaceModel;
 import rkcc.studio.workspace.WorkspaceSummary;
 import rkcc.studio.editor.NavigationHistory;
+import rkcc.studio.search.WorkspaceSearchService;
 
 import java.io.File;
 import java.io.IOException;
@@ -205,6 +206,8 @@ public final class MainShell extends StackPane {
             services.workspaceManager(),
             this::openSearchMatch
         );
+
+        this.workspaceSearchPane.setOpenBufferAdapter(createOpenBufferAdapter());
         this.sidebarPane.attachWorkspaceViews(explorerTreeView, workspaceSearchPane);
 
         this.developerDock = new DeveloperDock(notifications, this::toggleDeveloperDock);
@@ -575,6 +578,10 @@ public final class MainShell extends StackPane {
         reg.register(cmd(StudioCommands.FIND_IN_FILES, "Edit", "Find in Files...", "Search text across all workspace files",
             shortcuts.displayTextFor(StudioCommands.FIND_IN_FILES),
             () -> true, this::openWorkspaceSearch));
+
+        reg.register(cmd(StudioCommands.REPLACE_IN_FILES, "Edit", "Replace in Files...", "Search and replace text across all workspace files",
+            shortcuts.displayTextFor(StudioCommands.REPLACE_IN_FILES),
+            () -> true, this::openWorkspaceReplace));
         reg.register(cmd(StudioCommands.EXPLORER_RENAME, "Explorer", "Rename Selected Item", "Rename selected file or folder in Explorer",
             "F2", this::isExplorerFocused, () -> explorerTreeView.renameSelected()));
         reg.register(cmd(StudioCommands.EXPLORER_DELETE, "Explorer", "Delete Selected Item", "Delete selected file or folder in Explorer",
@@ -1452,6 +1459,13 @@ public final class MainShell extends StackPane {
         sidebarPane.focusWorkspaceSearch();
     }
 
+    private void openWorkspaceReplace() {
+        openWorkspaceSearch();
+        if (workspaceSearchPane != null) {
+            workspaceSearchPane.focusReplaceInput();
+        }
+    }
+
     private boolean hasActivePopup() {
         return commandPalette.isVisible()
             || quickFileSearchOverlay.isVisible()
@@ -1822,6 +1836,56 @@ stage.setTitle(doc.displayName() + dirtySuffix + " — " + StudioMetadata.APP_NA
         } catch (IOException ex) {
             reportError("Unable to open search result", ex);
         }
+    }
+
+    private WorkspaceSearchService.OpenBufferAdapter createOpenBufferAdapter() {
+        return new WorkspaceSearchService.OpenBufferAdapter() {
+            @Override
+            public Optional<String> readOpenBuffer(Path file) {
+                if (Platform.isFxApplicationThread()) {
+                    return documentManager.findByPath(file).map(DocumentModel::currentText);
+                }
+                java.util.concurrent.CompletableFuture<Optional<String>> future =
+                    new java.util.concurrent.CompletableFuture<>();
+                Platform.runLater(() -> {
+                    try {
+                        future.complete(documentManager.findByPath(file).map(DocumentModel::currentText));
+                    } catch (Throwable ex) {
+                        future.completeExceptionally(ex);
+                    }
+                });
+                return future.join();
+            }
+
+            @Override
+            public boolean applyToOpenBuffer(Path file, String updatedLfText, int replacementsInFile) {
+                Runnable applyTask = () -> documentManager.findByPath(file).ifPresent(doc -> {
+                    doc.updateText(updatedLfText, "replaceInFiles");
+                    syncShellState();
+                });
+                if (Platform.isFxApplicationThread()) {
+                    boolean exists = documentManager.findByPath(file).isPresent();
+                    if (exists) {
+                        applyTask.run();
+                    }
+                    return exists;
+                }
+                java.util.concurrent.CompletableFuture<Boolean> future =
+                    new java.util.concurrent.CompletableFuture<>();
+                Platform.runLater(() -> {
+                    try {
+                        boolean exists = documentManager.findByPath(file).isPresent();
+                        if (exists) {
+                            applyTask.run();
+                        }
+                        future.complete(exists);
+                    } catch (Throwable ex) {
+                        future.completeExceptionally(ex);
+                    }
+                });
+                return future.join();
+            }
+        };
     }
 
     private boolean hasUnsavedDocumentsUnder(Path target) {

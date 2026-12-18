@@ -30,6 +30,7 @@ public final class StudioCommands {
     public static final String FIND = "studio.edit.find";
     public static final String REPLACE = "studio.edit.replace";
     public static final String FIND_IN_FILES = "studio.edit.findInFiles";
+    public static final String REPLACE_IN_FILES = "studio.edit.replaceInFiles";
     public static final String TOGGLE_LINE_COMMENT = "studio.edit.toggleLineComment";
     public static final String TOGGLE_BLOCK_COMMENT = "studio.edit.toggleBlockComment";
     public static final String DELETE_LINE = "studio.edit.deleteLine";
