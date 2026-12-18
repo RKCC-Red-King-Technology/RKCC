@@ -135,6 +135,21 @@ if(BUILD_TESTING)
     rkcc_add_unit_test(steensgaard_validator_test tests/steensgaard_validator_test.cpp)
     rkcc_add_unit_test(steensgaard_integration_test tests/steensgaard_integration_test.cpp)
     rkcc_add_unit_test(steensgaard_api_test tests/steensgaard_api_test.cpp)
+    rkcc_add_unit_test(cross_algorithm_focused_test tests/cross_algorithm_focused_test.cpp)
+
+    # Dedicated Phase 12 end-to-end suite compiles strictly against PUBLIC include/ only.
+    add_executable(cross_algorithm_test tests/end_to_end/cross_algorithm_test.cpp)
+    target_link_libraries(cross_algorithm_test PRIVATE rkcc_alias_analysis)
+    target_include_directories(cross_algorithm_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_compile_definitions(cross_algorithm_test PRIVATE
+        RKCC_E2E_CASES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/end_to_end/cases"
+    )
+    if(MSVC)
+        target_compile_options(cross_algorithm_test PRIVATE /W4)
+    else()
+        target_compile_options(cross_algorithm_test PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME cross_algorithm_test COMMAND cross_algorithm_test)
 
     # External consumer test compiles strictly against PUBLIC include/ only (no src/ access).
     add_executable(external_consumer_test

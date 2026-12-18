@@ -13,7 +13,8 @@
 - **Phase 9 (Core Alias Analysis & Public Header — Core Milestone):** Completed (`8d67bf2`).
 - **Phase 10 (Andersen's Inclusion-Based Analysis):** Completed (`ConstraintBuilder`, `ConstraintGraph`, `AndersenSolver`, `AndersenAnalysis`, `AndersenValidator`, `AnalysisAlgorithm::Andersen` + differential/15-scenario tests).
 - **Phase 11 (Steensgaard's Unification-Based Analysis):** Completed (`DisjointSet`, `SteensgaardSolver`, `SteensgaardAnalysis`, `SteensgaardValidator`, `SteensgaardPrinter`, `AnalysisAlgorithm::Steensgaard`, `equivalenceClasses()`, 3-algorithm comparison + connected-components oracle/15-scenario tests).
-- **Phases 12–15 & Deferred Extensions:** Not Started.
+- **Phase 12 (Comprehensive 15-Case E2E & Cross-Algorithm Verification):** Completed (15 independent fixture cases x 3 algorithms = 45 primary executions via public `alias_analysis.h`, focused edge/differential tests, Release & Debug `42/42` CTest verification).
+- **Phases 13–15 & Deferred Extensions:** Not Started.
 
 ## 2. Core Deliverable Milestone
 **Phase 9** delivers the first complete, mentor-ready milestone: an external C++ program including `"alias_analysis.h"` analyzes real Tier-1 C/C++ programs, emits deterministic TAC, computes straight-line points-to sets, classifies `MustAlias` / `MayAlias` / `NoAlias`, and passes all acceptance cases (`TC-E2E-001` through `TC-NEG-005`).
@@ -36,7 +37,7 @@
 | **Phase 9** | Core Alias Analysis | Mandatory | Phase 6, 8 | `AliasAnalysis`, `include/alias_analysis.h`, `rkcc_alias_analysis` lib, full E2E acceptance suite (`Completed`) |
 | **Phase 10** | Andersen's Pointer Analysis | Core Ext. | Phase 9 | Constraint extractor, inclusion graph, monotone worklist solver, uncertainty overlay, 15 scenarios + differential oracle (`Completed`) |
 | **Phase 11** | Steensgaard's Pointer Analysis | Core Ext. | Phase 9 | Union-find unification solver + Sequential vs. Andersen vs. Steensgaard comparison (`Completed`) |
-| **Phase 12** | Comprehensive 15-Case E2E Verification | Mandatory | Phase 10, 11 | Full 15-case cross-algorithm end-to-end verification suite |
+| **Phase 12** | Comprehensive 15-Case E2E Verification | Mandatory | Phase 10, 11 | Full 15-case cross-algorithm end-to-end verification suite (`Completed`) |
 | **Phase 13** | Bug Fixing and Regression Testing | Mandatory | Phase 12 | Edge-case resolution, sanitizer/Debug verification, regression hardening |
 | **Phase 14** | Final Documentation and Demonstration | Mandatory | Phase 13 | Complete docs sync, side-by-side demos, mentor walkthrough prep |
 | **Phase 15** | Pull Request and Mentor Review | Mandatory | Phase 14 | Upstream compatibility check, PR preparation, and mentor review |
