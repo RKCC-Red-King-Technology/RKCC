@@ -61,6 +61,7 @@ import rkcc.studio.workspace.FileWatcherService;
 import rkcc.studio.workspace.RecentEntry;
 import rkcc.studio.workspace.WorkspaceModel;
 import rkcc.studio.workspace.WorkspaceSummary;
+import rkcc.studio.editor.NavigationHistory;
 
 import java.io.File;
 import java.io.IOException;
@@ -110,6 +111,8 @@ public final class MainShell extends StackPane {
     private final LanguagePickerOverlay languagePickerOverlay;
     private final SnippetPickerOverlay snippetPickerOverlay;
     private final FileWatcherService fileWatcherService;
+    private final NavigationHistory navigationHistory = new NavigationHistory();
+
     private final Set<Path> suppressedWatchPaths = Collections.synchronizedSet(new HashSet<>());
     private final ScheduledExecutorService watchSuppressionScheduler = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "rkcc-watch-suppression");
@@ -127,6 +130,7 @@ public final class MainShell extends StackPane {
     private double savedSidebarDivider = 0.23;
     private double savedDockDivider = 0.68;
     private double savedExplorerDivider = 0.64;
+    private boolean navigatingFromHistory = false;
 
     public MainShell(Stage stage, ServiceRegistry services) {
         this.stage = stage;
@@ -745,6 +749,14 @@ public final class MainShell extends StackPane {
         reg.register(cmd(StudioCommands.GO_TO_LINE, "Go", "Go to Line...", "Jump cursor to a specific line number",
             shortcuts.displayTextFor(StudioCommands.GO_TO_LINE),
             () -> activeSurface().isPresent(), editorWorkspace::openGoToLine));
+   
+        reg.register(cmd(StudioCommands.NAVIGATE_BACK, "Go", "Navigate Back", "Return to the previous editor location",
+            shortcuts.displayTextFor(StudioCommands.NAVIGATE_BACK),
+            navigationHistory::canGoBack, () -> navigateHistory(true)));
+        reg.register(cmd(StudioCommands.NAVIGATE_FORWARD, "Go", "Navigate Forward", "Move to the next editor location",
+            shortcuts.displayTextFor(StudioCommands.NAVIGATE_FORWARD),
+            navigationHistory::canGoForward, () -> navigateHistory(false)));
+
         reg.register(cmd(StudioCommands.SWITCH_DOCUMENT, "Go", "Switch Document", "Cycle to the next open document tab",
             "Ctrl+Tab", () -> documentManager.openDocuments().size() > 1, editorWorkspace::switchNextDocument));
         reg.register(cmd(StudioCommands.CLOSE_POPUP, "View", "Close Active Popup", "Close Command Palette or Find/Go to Line overlay",
@@ -975,8 +987,10 @@ public final class MainShell extends StackPane {
 
     public void openFilePath(Path filePath) {
         try {
+            saveCurrentPosition();
             DocumentModel doc = documentManager.openFile(filePath);
             editorWorkspace.openOrSelectDocument(doc);
+            Platform.runLater(() -> recordLocation(true));
             if (doc.filePath() != null && doc.filePath().getParent() != null) {
                 fileWatcherService.watchDirectory(doc.filePath().getParent());
             }
@@ -1435,6 +1449,7 @@ public final class MainShell extends StackPane {
         if (menuBar == null || sidebarPane == null) {
             return;
         }
+        recordLocation(false);
         menuBar.syncStates(stage.isFullScreen());
         sidebarPane.refresh();
 
@@ -1755,8 +1770,10 @@ stage.setTitle(doc.displayName() + dirtySuffix + " — " + StudioMetadata.APP_NA
 
     private void openSearchMatch(Path file, int oneBasedLine, int oneBasedColumn, int matchLength) {
         try {
+            saveCurrentPosition();
             DocumentModel doc = documentManager.openFile(file);
             editorWorkspace.jumpToLocation(doc, oneBasedLine, oneBasedColumn, matchLength);
+            Platform.runLater(() -> recordLocation(true));
             if (doc.filePath() != null && doc.filePath().getParent() != null && fileWatcherService != null) {
                 fileWatcherService.watchDirectory(doc.filePath().getParent());
             }
@@ -1954,29 +1971,85 @@ stage.setTitle(doc.displayName() + dirtySuffix + " — " + StudioMetadata.APP_NA
             return;
         }
         try {
+            saveCurrentPosition();
             DocumentModel doc = documentManager.openFile(filePath);
             if (line > 0) {
                 editorWorkspace.jumpToLocation(doc, line, Math.max(1, col), 0);
             } else {
                 editorWorkspace.openOrSelectDocument(doc);
             }
+            Platform.runLater(() -> recordLocation(true));
             refreshRecentProjects();
         } catch (IOException ex) {
             reportError("Unable to open diagnostic location", ex);
         }
     }
 
-    private void newJavaProjectAction() {
-        NewJavaProjectDialog.showAndCreate(stage, services.compilerService())
-            .ifPresent(created -> {
-                openFolderPath(created.projectDirectory());
-                openFilePath(created.mainSourceFile());
-                notifications.notify(
-                    NotificationService.Level.SUCCESS,
-                    "Created project '" + created.projectDirectory().getFileName() + "'"
-                );
-            });
+    private Optional<NavigationHistory.Location> currentLocation() {
+    return activeSurface()
+        .filter(s -> s.document().filePath() != null)
+        .map(s -> new NavigationHistory.Location(
+            s.document().filePath(), s.currentLine(), s.currentColumn()));
+}
+
+/** Records the caret position. Small moves in the same file only update the current entry. */
+    private void recordLocation(boolean force) {
+        if (navigatingFromHistory) {
+            return;
+        }
+        currentLocation().ifPresent(loc -> {
+            var cur = navigationHistory.current();
+            if (force || cur.isEmpty()
+                || !cur.get().file().equals(loc.file())
+                || Math.abs(cur.get().line() - loc.line()) >= 10) {
+                navigationHistory.record(loc);
+            } else {
+                navigationHistory.updateCurrent(loc);
+            }
+        });
     }
+
+    /** Saves where the user is right now, so Back/Forward can return here. */
+    private void saveCurrentPosition() {
+        if (!navigatingFromHistory) {
+            currentLocation().ifPresent(navigationHistory::updateCurrent);
+        }
+    }
+
+    private void navigateHistory(boolean back) {
+        saveCurrentPosition();
+        Optional<NavigationHistory.Location> target =
+            back ? navigationHistory.back() : navigationHistory.forward();
+        target.ifPresent(loc -> {
+            navigatingFromHistory = true;
+            try {
+                if (!Files.isRegularFile(loc.file())) {
+                    notifications.notify(NotificationService.Level.WARNING,
+                        "File no longer exists: " + loc.file().getFileName());
+                    return;
+                }
+                DocumentModel doc = documentManager.openFile(loc.file());
+                editorWorkspace.jumpToLocation(doc, loc.line(), Math.max(1, loc.column()), 0);
+            } catch (IOException ex) {
+                reportError("Unable to navigate", ex);
+            } finally {
+                Platform.runLater(() -> navigatingFromHistory = false);
+            }
+        });
+        syncShellState();
+    }
+
+        private void newJavaProjectAction() {
+            NewJavaProjectDialog.showAndCreate(stage, services.compilerService())
+                .ifPresent(created -> {
+                    openFolderPath(created.projectDirectory());
+                    openFilePath(created.mainSourceFile());
+                    notifications.notify(
+                        NotificationService.Level.SUCCESS,
+                        "Created project '" + created.projectDirectory().getFileName() + "'"
+                    );
+                });
+        }
 
     private Optional<Path> prepareActiveSourceForBuild() {
         Optional<DocumentModel> docOpt = activeEditorDoc();

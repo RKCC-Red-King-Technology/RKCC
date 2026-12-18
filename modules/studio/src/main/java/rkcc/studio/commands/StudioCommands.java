@@ -101,6 +101,8 @@ public final class StudioCommands {
 
     public static final String GO_TO_FILE = "studio.go.file";
     public static final String GO_TO_LINE = "studio.go.line";
+    public static final String NAVIGATE_BACK = "studio.go.navigateBack";
+    public static final String NAVIGATE_FORWARD = "studio.go.navigateForward";
     public static final String SWITCH_DOCUMENT = "studio.go.switchDocument";
     public static final String CLOSE_POPUP = "studio.view.closePopup";
 

@@ -50,6 +50,8 @@ public final class StudioMenuBar extends MenuBar {
     private final MenuItem saveAllItem;
     private final MenuItem closeEditorItem;
     private final MenuItem closeFolderItem;
+    private final MenuItem navBackItem;
+    private final MenuItem navForwardItem;
 
     public StudioMenuBar(
         CommandRegistry commands,
@@ -78,6 +80,8 @@ public final class StudioMenuBar extends MenuBar {
         this.copyItem = commandItem("Copy", StudioCommands.COPY);
         this.pasteItem = commandItem("Paste", StudioCommands.PASTE);
         this.selectAllItem = commandItem("Select All", StudioCommands.SELECT_ALL);
+        this.navBackItem = commandItem("Navigate Back", StudioCommands.NAVIGATE_BACK);
+        this.navForwardItem = commandItem("Navigate Forward", StudioCommands.NAVIGATE_FORWARD);
 
         getMenus().addAll(
             buildFileMenu(),
@@ -105,6 +109,9 @@ public final class StudioMenuBar extends MenuBar {
         copyItem.setDisable(!isCommandAvailable(StudioCommands.COPY));
         pasteItem.setDisable(!isCommandAvailable(StudioCommands.PASTE));
         selectAllItem.setDisable(!isCommandAvailable(StudioCommands.SELECT_ALL));
+
+        navBackItem.setDisable(!isCommandAvailable(StudioCommands.NAVIGATE_BACK));
+        navForwardItem.setDisable(!isCommandAvailable(StudioCommands.NAVIGATE_FORWARD));
 
         autoSaveItem.setSelected(preferences.isAutoSave());
         focusModeItem.setSelected(preferences.isFocusMode());
@@ -278,8 +285,8 @@ public final class StudioMenuBar extends MenuBar {
             pendingItem("Go to Definition", "Milestone 05"),
             pendingItem("Go to References", "Milestone 05"),
             new SeparatorMenuItem(),
-            pendingItem("Navigate Back", "Milestone 05"),
-            pendingItem("Navigate Forward", "Milestone 05")
+            navBackItem,
+            navForwardItem
         );
         return go;
     }
