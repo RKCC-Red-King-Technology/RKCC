@@ -1,75 +1,123 @@
 # RKCC Alias Analysis Engine
 
-## Overview
+## 1. Overview
 
-`modules/alias_analysis/` is an independent C++17 module inside the Red King Compiler Collection (RKCC) for static Alias Analysis and Three-Address Code (TAC) generation.
+`modules/alias_analysis/` is a standalone C++17 static program analysis module and reusable C++ library inside the Red King Compiler Collection (RKCC). Given supported Tier-1 C/C++ source code (file or string), it emits canonical **Three-Address Code (TAC)**, models stack abstract memory locations, computes points-to sets under three selectable algorithms (**Sequential**, **Andersen**, and **Steensgaard**), answers conservative `MustAlias`, `MayAlias`, and `NoAlias` queries, and provides source-located diagnostics through `include/alias_analysis.h`.
 
-## Original Mentor Requirements
+## 2. Supported Features & Analysis Algorithms
 
-1. Implement Alias Analysis in C/C++.
-2. Provide a reusable `#include` header file (`alias_analysis.h`) callable from C++ programs.
-3. Generate Three-Address Code (TAC) as output.
+- **Tier-1 Language Scope:** Single-function `int main() { ... }` with scalar `int` and single-level `int*` locals, declarations, initializers, address-of (`&var`), dereference load/store (`*p`), unary `+`/`-`, binary `+ - * / %`, comments (`//`, `/* */`), nested `{ }` lexical blocks with variable shadowing, and `return`.
+- **Sequential (`AnalysisAlgorithm::Sequential`, Default):** Program-point-sensitive forward analysis over straight-line control flow with strong updates and exact `BeforeInstruction` / `AfterInstruction` queries.
+- **Andersen (`AnalysisAlgorithm::Andersen`):** Flow-insensitive, directional inclusion-based solver (`PointsTo(src) <= PointsTo(dst)`) using a directed constraint graph and monotone worklist propagation.
+- **Steensgaard (`AnalysisAlgorithm::Steensgaard`):** Flow-insensitive, unification-based solver using Disjoint Set Union (union-by-rank, iterative path compression) specialized for Tier-1 `int`/`int*` pointer equivalence classes `C1..Ck` (not full recursive multi-level C++ type unification).
 
-## Current Development Status
+Flow-insensitive modes share an auxiliary sequential validity/lifetime overlay so uninitialized copies and expired stack targets remain conservative without modifying solved target sets.
 
-**Phase 13 — Final Correctness Audit & Regression Hardening (Completed)**
+## 3. Directory Structure
 
-- **Implemented:** Full Tier-1 pipeline (`Sequential` straight-line flow-sensitive default, `Andersen` flow-insensitive inclusion-based solver, **and** `Steensgaard` flow-insensitive unification-based Disjoint-Set solver), deterministic TAC generation, CFG/Memory/Points-to/Andersen/Steensgaard validators, `MustAlias`/`MayAlias`/`NoAlias` classification, public `#include "alias_analysis.h"` + `rkcc_alias_analysis` (`rkcc::alias_analysis`) library, 15-case / 45-execution E2E verification, and full correctness audit (`42/42` Release & Debug CTest suites, GCC `-fanalyzer` clean).
-- **Not Yet Implemented:** Phases 14–15 final walkthrough & PR prep, native Linux/sanitizer verification, general CFG branching/loop joins, multi-level pointers (`int**`), `nullptr`, structs/arrays, heap allocation, and interprocedural calls (deferred extensions).
+```text
+modules/alias_analysis/
+├── include/alias_analysis.h    # Public C++17 header (consumer entry point)
+├── src/                        # Private compiler stages, solvers, validators, API impl
+├── tests/                      # Unit, integration, solver-oracle, E2E & consumer suites
+├── examples/                   # External CMake consumer demo & input.cpp
+├── docs/                       # Consolidated technical & verification documentation
+├── CMakeLists.txt
+└── README.md
+```
 
-## Architecture & Design Documentation
+## 4. Build, Run & Demonstration Instructions
 
-- [Requirements Specification](docs/requirements.md) — Mentor requirements, `FR-*` / `NFR-*` specs, and Phase 9 Core Milestone criteria
-- [Language, Lexical & Grammar Specification](docs/language_specification.md) — Supported C/C++ subset, token categories, EBNF grammar, and precedence
-- [System Architecture](docs/architecture.md) — RKCC assessment, pipeline diagram, component contracts, AST, Symbol Table, and CFG design
-- [Lexical Analysis Implementation](docs/lexical_analysis.md) — SourceManager, DiagnosticEngine, Token, and Lexer design
-- [Syntax Analysis & AST Implementation](docs/syntax_analysis.md) — Recursive Descent Parser, AST nodes, precedence, and error recovery
-- [Semantic Analysis & Symbol Table](docs/semantic_analysis.md) — Semantic types, `SymbolId`, scoping, type checking, and diagnostics
-- [Intermediate Representation Implementation](docs/intermediate_representation.md) — Typed non-SSA IR, operands, lowering, scope events, and validator
-- [Three-Address Code Generation](docs/three_address_code.md) — Deterministic TAC formatter, collision-free naming, and line metadata mapping
-- [Control Flow Graph Construction](docs/control_flow_graph.md) — Basic blocks, directed edges, BFS reachability, CFG validator invariants, and DOT export
-- [Abstract Memory Model](docs/abstract_memory_model.md) — `MemoryLocationId`, `AbstractObject`, symbol/scope mapping, and deterministic builder
-- [Points-to Analysis Implementation](docs/points_to_analysis.md) — `PointsToSet`, conservative `PointerState`, straight-line transfers, snapshots, and validation
-- [Core Alias Analysis](docs/alias_analysis.md) — `MustAlias` / `MayAlias` / `NoAlias` decision rules, soundness invariants, and complexity
-- [Andersen's Inclusion Analysis](docs/andersen_analysis.md) — Flow-insensitive constraints, inclusion graph, worklist fixed-point solver, and complexity
-- [Steensgaard's Unification Analysis](docs/steensgaard_analysis.md) — Flow-insensitive Disjoint-Set unification solver, 3-algorithm comparison, and complexity
-- [Public API & Integration Guide](docs/public_api_usage.md) — `#include "alias_analysis.h"`, `Analyzer`, `AnalysisResult`, and external CMake linking
-- [IR & Three-Address Code Specification](docs/ir_and_tac_specification.md) — Structured IR opcodes, temporary naming, and TAC formatting rules
-- [Memory, Points-to & Alias Analysis Design](docs/analysis_design.md) — Abstract memory model, transfer functions, soundness rules, and alias decision table
-- [Public API & Diagnostics Design](docs/api_design.md) — `#include "alias_analysis.h"` design, structured results, and diagnostics model
-- [Testing Strategy & Acceptance Cases](docs/testing_strategy.md) — CTest/TDD plan, end-to-end acceptance cases, and requirement traceability
-- [Comprehensive Verification Report](docs/comprehensive_testing.md) — 15-case / 45-execution cross-algorithm E2E testing, Release/Debug evidence, and limitations
-- [End-to-End Test Case Matrix](docs/test_case_matrix.md) — Expected vs. actual Sequential, Andersen, and Steensgaard matrix across Cases 01–15
-- [Correctness Audit & Reliability Report](docs/correctness_audit.md) — Systematic invariant audit, static analysis, safety inspection, and regression results
-- [Development Roadmap](docs/roadmap.md) — 21-phase master plan and Phase 9 core milestone targets
+Prerequisites: C++17 compiler, CMake (`>= 3.16`), CTest, and Ninja (verified with GNU C++ `15.2.0` on Windows MSYS2 MinGW64, CMake `4.4.4`, Ninja `1.13.2`). Zero external LLVM/Clang dependencies.
 
-## Proposed Technical Configuration
-
-- **Parent Project:** RKCC
-- **Module Location:** `modules/alias_analysis/`
-- **Language:** C++17
-- **Build System:** CMake (`>= 3.16`) with Ninja generator
-- **Testing:** CTest
-- **Initial Dependencies:** C++ Standard Library only
-
-## Build and Test Instructions
-
-Out-of-source CMake + Ninja + CTest build from the RKCC repository root:
+From the RKCC repository root:
 
 ```bash
-cmake -G Ninja -S modules/alias_analysis -B modules/alias_analysis/build
+cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -S modules/alias_analysis -B modules/alias_analysis/build
 cmake --build modules/alias_analysis/build
-ctest --test-dir modules/alias_analysis/build --output-on-failure
 ```
 
-For multi-configuration generators (such as Visual Studio):
+Run the demonstration CLI in **Git Bash** (or replace `/` with `.\` in **PowerShell**):
 
 ```bash
-cmake --build modules/alias_analysis/build --config Debug
-ctest --test-dir modules/alias_analysis/build -C Debug --output-on-failure
+# Default Sequential mode (builtin original mentor sample)
+./modules/alias_analysis/build/alias_analysis_demo.exe
+
+# Analyze an explicit source file under Sequential, Andersen, or Steensgaard
+./modules/alias_analysis/build/alias_analysis_demo.exe ./modules/alias_analysis/examples/input.cpp
+./modules/alias_analysis/build/alias_analysis_demo.exe ./modules/alias_analysis/examples/input.cpp --andersen
+./modules/alias_analysis/build/alias_analysis_demo.exe ./modules/alias_analysis/examples/input.cpp --steensgaard
+
+# Compare Sequential vs. Andersen (--compare) or all three engines (--compare-all)
+./modules/alias_analysis/build/alias_analysis_demo.exe --compare
+./modules/alias_analysis/build/alias_analysis_demo.exe --compare-all
 ```
 
-## Known Limitations
+Walkthrough order for quick demonstration: inspect `include/alias_analysis.h` -> run `examples/input.cpp` -> compare algorithms with `--compare-all` -> run `cross_algorithm_test.exe` and `ctest`.
 
-- The compiler frontend, IR/TAC pipeline, and alias analysis engine are designed in `docs/` but **not yet implemented**.
-- The current `smoke_test.cpp` validates only the C++17 compiler toolchain and CMake/CTest configuration.
+## 5. Representative Input / Output Example
+
+For [examples/input.cpp](examples/input.cpp):
+
+```cpp
+int main() {
+    int a = 10; int b = 20;
+    int *p = &a; int *q = p; int *r = &b;
+    *p = 50;
+    int c = *q + *r;
+    return 0;
+}
+```
+
+Generated TAC (11 lines, identical across Sequential, Andersen, and Steensgaard):
+
+```text
+a = 10
+b = 20
+p = &a
+q = p
+r = &b
+*p = 50
+t1 = *q
+t2 = *r
+t3 = t1 + t2
+c = t3
+return 0
+```
+
+Points-to & alias output: `p -> {L1: a}`, `q -> {L1: a}`, `r -> {L2: b}`; `p, q : MustAlias (SameKnownSingleton)`, `p, r : NoAlias (DisjointKnownSets)`, `q, r : NoAlias (DisjointKnownSets)`. Scalar `*p = 50` writes through `p` without changing `PointsTo(p)`, and static analysis does not evaluate runtime integer arithmetic.
+
+## 6. External Library Integration Overview
+
+`include/alias_analysis.h` is the public header for the compiled static library target **`rkcc::alias_analysis`** (keep `src/` headers private; not header-only):
+
+```cmake
+add_subdirectory(modules/alias_analysis alias_analysis_build)
+add_executable(my_tool main.cpp)
+target_link_libraries(my_tool PRIVATE rkcc::alias_analysis)
+```
+
+Full API signatures and runnable C++ examples are in [docs/public_api_usage.md](docs/public_api_usage.md).
+
+## 7. Testing Commands
+
+```bash
+ctest --test-dir modules/alias_analysis/build --output-on-failure
+ctest --test-dir modules/alias_analysis/build -N
+./modules/alias_analysis/build/cross_algorithm_test.exe
+./modules/alias_analysis/build/cross_algorithm_focused_test.exe
+```
+
+## 8. Current Limitations
+
+- **Supported Subset Only:** Unsupported constructs (arbitrary C++, `int**`, `nullptr`, arrays, structs, heap allocations, pointer arithmetic, `if`/`while`/`for` branches/loops, function calls, interprocedural analysis, optimizations, full recursive Steensgaard type unification) emit frontend diagnostics with `ok() == false`.
+- **Pending Platform Checks:** Native Linux builds and runtime `ASan`/`UBSan` checks (`-lasan`/`-lubsan`) are **Not Run** on the Windows MinGW host (`clang++` and WSL unavailable).
+
+## 9. Documentation Index
+
+- [Architecture & IR Specification](docs/architecture.md) — End-to-end pipeline, frontend, typed IR, TAC formatting, CFG, and memory model
+- [Analysis Algorithms & Soundness Design](docs/analysis_design.md) — Sequential, Andersen, and Steensgaard solvers, validity overlay, and alias rules
+- [Public API & Integration Guide](docs/public_api_usage.md) — `#include "alias_analysis.h"`, `Analyzer`, `AnalysisResult`, CMake linking, and examples
+- [Language & Grammar Specification](docs/language_specification.md) — Tier-1 subset, EBNF grammar, lexical rules, and deferred syntax
+- [Testing & Verification Report](docs/testing.md) — 15-case / 45-execution E2E matrix, oracles, Release/Debug suites, audit findings, and pending checks
+- [Requirements & Status](docs/requirements.md) — Mentor requirements, `FR`/`NFR` specs, traceability matrix, status, and deferred extensions
