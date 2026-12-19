@@ -51,6 +51,7 @@ import rkcc.studio.ui.components.QuickFileSearchOverlay;
 import rkcc.studio.ui.components.SymbolPickerOverlay;
 import rkcc.studio.ui.components.SnippetPickerOverlay;
 import rkcc.studio.ui.components.StatusBar;
+import rkcc.studio.ui.components.ToastNotificationPane;
 import rkcc.studio.ui.editor.RichTextEditorSurface;
 import rkcc.studio.ui.layout.ActivityRail;
 import rkcc.studio.ui.layout.DeveloperDock;
@@ -118,6 +119,9 @@ public final class MainShell extends StackPane {
     private final FileWatcherService fileWatcherService;
     private final NavigationHistory navigationHistory = new NavigationHistory();
 
+    private final ToastNotificationPane toastPane = new ToastNotificationPane();
+    private boolean quietSave = false;
+
     private final Set<Path> suppressedWatchPaths = Collections.synchronizedSet(new HashSet<>());
     private final ScheduledExecutorService watchSuppressionScheduler = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "rkcc-watch-suppression");
@@ -150,6 +154,14 @@ public final class MainShell extends StackPane {
         this.statusBar = new StatusBar();
         this.statusBar.setOnLanguageClicked(this::openLanguagePicker);
         notifications.setStatusSink((level, msg) -> statusBar.setStatus(mapLevel(level), msg));
+
+        notifications.setToastSink(toast -> {
+        if (Platform.isFxApplicationThread()) {
+            toastPane.show(toast);
+        } else {
+            Platform.runLater(() -> toastPane.show(toast));
+        }
+    });
 
         this.welcomeView = new WelcomeView(
             this::newFileAction,
@@ -221,6 +233,7 @@ public final class MainShell extends StackPane {
             this::navigateToFileLocation
         );
         this.developerDock.attachCompilerTabs(dockCompilerTabs);
+        dockCompilerTabs.setOnConfigureToolchain(() -> openSidebarSection(ActivityRail.Section.COMPILER_TOOLS));
 
         this.compilerExplorerPane = new CompilerExplorerPane(
             services.compilerService(),
@@ -325,7 +338,7 @@ public final class MainShell extends StackPane {
         mainLayout.setCenter(workbenchRow);
         mainLayout.setBottom(statusBar);
 
-        getChildren().addAll(mainLayout, commandPalette, quickFileSearchOverlay, languagePickerOverlay, snippetPickerOverlay, symbolPickerOverlay);
+        getChildren().addAll(mainLayout, commandPalette, quickFileSearchOverlay, languagePickerOverlay, snippetPickerOverlay, symbolPickerOverlay, toastPane);
 
                 
         // sceneProperty().addListener((obs, oldScene, newScene) -> {
@@ -381,6 +394,7 @@ public final class MainShell extends StackPane {
                     res.success() ? NotificationService.Level.SUCCESS : NotificationService.Level.ERROR,
                     res.summaryMessage()
                 );
+                announceCompilation(res);
                 compilerToolbar.refreshStates();
                 syncShellState();
             }));
@@ -1129,7 +1143,7 @@ public final class MainShell extends StackPane {
             documentManager.saveDocument(doc);
             editorWorkspace.markDocumentSaved(doc);
             refreshRecentProjects();
-            notifications.notify(NotificationService.Level.SUCCESS, "Saved file: " + doc.filePath());
+            announceSaved(doc.displayName(), doc.filePath());
             return true;
         } catch (IOException ex) {
             reportError("Unable to save file", ex);
@@ -1180,7 +1194,7 @@ public final class MainShell extends StackPane {
                 fileWatcherService.watchDirectory(target.getParent());
             }
             refreshRecentProjects();
-            notifications.notify(NotificationService.Level.SUCCESS, "Saved file: " + target);
+           announceSaved(target.getFileName().toString(), target);
             return true;
         } catch (IOException ex) {
             reportError("Unable to save file", ex);
@@ -1212,7 +1226,12 @@ public final class MainShell extends StackPane {
         }
         activeEditorDoc().ifPresent(doc -> {
             if (doc.isDirty() && doc.filePath() != null) {
-                saveDocument(doc);
+                quietSave = true;
+                try {
+                    saveDocument(doc);
+                } finally {
+                    quietSave = false;
+                }
             }
         });
     }
@@ -2291,5 +2310,34 @@ stage.setTitle(doc.displayName() + dirtySuffix + " — " + StudioMetadata.APP_NA
             case WARNING -> StatusBar.StatusLevel.WARNING;
             case INFO, SUCCESS -> StatusBar.StatusLevel.READY;
         };
+    }
+
+    private void announceSaved(String fileName, Path path) {
+        if (quietSave) {
+            notifications.notify(NotificationService.Level.SUCCESS, "Saved file: " + path);
+        } else {
+            notifications.showSuccess("File saved successfully", fileName + " has been saved.");
+        }
+    }
+
+    private void announceCompilation(CompilationResult res) {
+        if (res.success()) {
+            notifications.showSuccess("Build completed successfully", "Your project was compiled successfully.");
+            return;
+        }
+        Optional<String> missing = DeveloperDockCompilerTabs.detectMissingTool(res);
+        if (missing.isPresent()) {
+            notifications.showError(
+                "Toolchain not configured",
+                DeveloperDockCompilerTabs.toolchainHintText(missing.get()),
+                new NotificationService.ToastAction("Configure Toolchain",
+                    () -> openSidebarSection(ActivityRail.Section.COMPILER_TOOLS)));
+            return;
+        }
+        notifications.showError(
+            "Compilation failed",
+            "There are errors in your source code. Check the Problems panel.",
+            new NotificationService.ToastAction("Open Problems",
+                () -> openDockTab(DeveloperDock.DockTab.PROBLEMS)));
     }
 }
