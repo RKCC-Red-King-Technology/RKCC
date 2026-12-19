@@ -21,6 +21,7 @@ import org.kordamp.ikonli.codicons.Codicons;
 import org.kordamp.ikonli.javafx.FontIcon;
 import rkcc.studio.commands.CommandRegistry;
 import rkcc.studio.commands.StudioCommands;
+import rkcc.studio.compiler.diagnostics.CompilerDiagnostic;
 import rkcc.studio.editor.DocumentModel;
 import rkcc.studio.editor.LanguageMode;
 import rkcc.studio.language.HighlightingService;
@@ -29,7 +30,10 @@ import rkcc.studio.language.SnippetRegistry;
 import rkcc.studio.settings.EditorPreferences;
 import rkcc.studio.ui.components.FindReplaceBar;
 import rkcc.studio.ui.components.GoToLineBar;
+import rkcc.studio.ui.editor.DiagnosticMarkerHelper;
 import rkcc.studio.ui.editor.RichTextEditorSurface;
+
+import java.nio.file.Path;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -250,6 +254,25 @@ public final class EditorGroupPane extends BorderPane {
             surface.refreshLanguageDetection();
         }
         refreshTabs();
+    }
+
+    public void applyDiagnostics(Path compiledFile, List<CompilerDiagnostic> diagnostics) {
+        for (RichTextEditorSurface surface : surfacesByDocId.values()) {
+            DocumentModel doc = surface.document();
+            if (doc.isDirty() || doc.filePath() == null) {
+                surface.clearDiagnostics();
+                continue;
+            }
+            List<CompilerDiagnostic> matching = DiagnosticMarkerHelper.filterForDocument(
+                doc.filePath(), compiledFile, diagnostics);
+            surface.setDiagnostics(matching);
+        }
+    }
+
+    public void clearAllDiagnostics() {
+        for (RichTextEditorSurface surface : surfacesByDocId.values()) {
+            surface.clearDiagnostics();
+        }
     }
 
     public void removeDocumentView(DocumentModel doc) {

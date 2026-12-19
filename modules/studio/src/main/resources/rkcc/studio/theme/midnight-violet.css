@@ -1792,3 +1792,56 @@
 .command-palette-list .list-cell:selected:hover {
     -fx-background-color: -rkcc-selection;
 }
+
+/* Inline Compiler Diagnostics & Hover Tooltips */
+.studio-code-area .diagnostic-error {
+    -rtfx-background-color: rgba(248, 113, 113, 0.20);
+    -fx-underline: true;
+}
+
+.studio-code-area .diagnostic-warning {
+    -rtfx-background-color: rgba(251, 191, 36, 0.18);
+    -fx-underline: true;
+}
+
+.studio-code-area .diagnostic-info {
+    -rtfx-background-color: rgba(167, 139, 250, 0.18);
+    -fx-underline: true;
+}
+
+.editor-gutter-diag-error {
+    -fx-fill: #F87171;
+}
+
+.editor-gutter-diag-warning {
+    -fx-fill: #FBBF24;
+}
+
+.editor-gutter-diag-info {
+    -fx-fill: #A78BFA;
+}
+
+.diagnostic-hover-tooltip {
+    -fx-background-color: #252833;
+    -fx-text-fill: #E4E4E7;
+    -fx-border-color: #303441;
+    -fx-border-width: 1px;
+    -fx-background-radius: 6;
+    -fx-border-radius: 6;
+    -fx-padding: 6 10 6 10;
+    -fx-font-family: "Segoe UI", system-ui, sans-serif;
+    -fx-font-size: 12px;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.45), 10, 0.15, 0, 3);
+}
+
+.diagnostic-hover-error {
+    -fx-border-color: #F87171;
+}
+
+.diagnostic-hover-warning {
+    -fx-border-color: #FBBF24;
+}
+
+.diagnostic-hover-info {
+    -fx-border-color: #A78BFA;
+}

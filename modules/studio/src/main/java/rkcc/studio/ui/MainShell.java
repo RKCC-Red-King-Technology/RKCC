@@ -27,6 +27,7 @@ import rkcc.studio.compiler.benchmark.BenchmarkRequest;
 import rkcc.studio.compiler.benchmark.CompilationMetrics;
 import rkcc.studio.compiler.capabilities.CompilerCapabilities;
 import rkcc.studio.compiler.capabilities.OptimizationLevel;
+import rkcc.studio.compiler.diagnostics.CompilerDiagnostic;
 import rkcc.studio.compiler.execution.CompilationResult;
 import rkcc.studio.compiler.optimization.OptimizationConfiguration;
 import rkcc.studio.ui.compiler.CompilerDeveloperToolsPane;
@@ -135,6 +136,8 @@ public final class MainShell extends StackPane {
     private double savedDockDivider = 0.68;
     private double savedExplorerDivider = 0.64;
     private boolean navigatingFromHistory = false;
+    private List<CompilerDiagnostic> latestDiagnostics = List.of();
+    private Path latestCompiledFile;
 
     public MainShell(Stage stage, ServiceRegistry services) {
         this.stage = stage;
@@ -361,6 +364,9 @@ public final class MainShell extends StackPane {
         updateExtensionsSidebarSummary();
         services.compilerService().addCompilationListener(res ->
             Platform.runLater(() -> {
+                latestCompiledFile = res.sourceFile();
+                latestDiagnostics = res.diagnostics();
+                editorWorkspace.applyDiagnostics(res.sourceFile(), res.diagnostics());
                 dockCompilerTabs.onCompilationCompleted(res);
                 compilerExplorerPane.updateFromCompilation(res, services.compilerService().activeCapabilities());
                 if (res.assemblyText() != null || !res.tokens().isEmpty() || res.astRoot() != null) {
@@ -1009,6 +1015,9 @@ public final class MainShell extends StackPane {
             saveCurrentPosition();
             DocumentModel doc = documentManager.openFile(filePath);
             editorWorkspace.openOrSelectDocument(doc);
+            if (!latestDiagnostics.isEmpty()) {
+                editorWorkspace.applyDiagnostics(latestCompiledFile, latestDiagnostics);
+            }
             Platform.runLater(() -> recordLocation(true));
             if (doc.filePath() != null && doc.filePath().getParent() != null) {
                 fileWatcherService.watchDirectory(doc.filePath().getParent());
@@ -2205,6 +2214,9 @@ stage.setTitle(doc.displayName() + dirtySuffix + " — " + StudioMetadata.APP_NA
         }
         services.compilerService().cleanBuildAsync(anchor).thenAccept(res ->
             Platform.runLater(() -> {
+                latestDiagnostics = List.of();
+                latestCompiledFile = null;
+                editorWorkspace.clearDiagnostics();
                 notifications.notify(
                     res.success() ? NotificationService.Level.SUCCESS : NotificationService.Level.WARNING,
                     res.summary()
