@@ -12,10 +12,10 @@
 
 ## Current Development Status
 
-**Phase 12 — Comprehensive End-to-End & Cross-Algorithm Verification (Completed)**
+**Phase 13 — Final Correctness Audit & Regression Hardening (Completed)**
 
-- **Implemented:** Full Tier-1 pipeline (`Sequential` straight-line flow-sensitive default, `Andersen` flow-insensitive inclusion-based solver, **and** `Steensgaard` flow-insensitive unification-based Disjoint-Set solver), deterministic TAC generation, CFG/Memory/Points-to/Andersen/Steensgaard validators, `MustAlias`/`MayAlias`/`NoAlias` classification, public `#include "alias_analysis.h"` + `rkcc_alias_analysis` (`rkcc::alias_analysis`) library, and a 15-case / 45-execution cross-algorithm E2E verification corpus (`42/42` CTest suites + external consumer demo).
-- **Not Yet Implemented:** Phases 13–15 hardening/walkthrough/PR prep, general CFG branching/loop joins, multi-level pointers (`int**`), `nullptr`, structs/arrays, heap allocation, and interprocedural calls (deferred extensions).
+- **Implemented:** Full Tier-1 pipeline (`Sequential` straight-line flow-sensitive default, `Andersen` flow-insensitive inclusion-based solver, **and** `Steensgaard` flow-insensitive unification-based Disjoint-Set solver), deterministic TAC generation, CFG/Memory/Points-to/Andersen/Steensgaard validators, `MustAlias`/`MayAlias`/`NoAlias` classification, public `#include "alias_analysis.h"` + `rkcc_alias_analysis` (`rkcc::alias_analysis`) library, 15-case / 45-execution E2E verification, and full correctness audit (`42/42` Release & Debug CTest suites, GCC `-fanalyzer` clean).
+- **Not Yet Implemented:** Phases 14–15 final walkthrough & PR prep, native Linux/sanitizer verification, general CFG branching/loop joins, multi-level pointers (`int**`), `nullptr`, structs/arrays, heap allocation, and interprocedural calls (deferred extensions).
 
 ## Architecture & Design Documentation
 
@@ -40,6 +40,7 @@
 - [Testing Strategy & Acceptance Cases](docs/testing_strategy.md) — CTest/TDD plan, end-to-end acceptance cases, and requirement traceability
 - [Comprehensive Verification Report](docs/comprehensive_testing.md) — 15-case / 45-execution cross-algorithm E2E testing, Release/Debug evidence, and limitations
 - [End-to-End Test Case Matrix](docs/test_case_matrix.md) — Expected vs. actual Sequential, Andersen, and Steensgaard matrix across Cases 01–15
+- [Correctness Audit & Reliability Report](docs/correctness_audit.md) — Systematic invariant audit, static analysis, safety inspection, and regression results
 - [Development Roadmap](docs/roadmap.md) — 21-phase master plan and Phase 9 core milestone targets
 
 ## Proposed Technical Configuration

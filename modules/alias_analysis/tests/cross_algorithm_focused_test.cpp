@@ -318,6 +318,106 @@ void testDeterministicDifferentialSourceCorpus() {
     }
 }
 
+void testReliabilityAndBoundaryStressAcrossAlgorithms() {
+    ++gFocusedCases;
+
+    // 1. Analyzer lifetime independence & empty source handling across all 3 algorithms
+    AnalysisResult savedSeq;
+    AnalysisResult savedAnd;
+    AnalysisResult savedSt;
+    {
+        std::string transientSource =
+            "int main() { int a = 7; int *p = &a; int *q = p; return 0; }\n";
+        Analyzer transientAnalyzer;
+        savedSeq = transientAnalyzer.analyzeSource(transientSource);
+
+        AnalysisOptions andOpts;
+        andOpts.algorithm = AnalysisAlgorithm::Andersen;
+        savedAnd = transientAnalyzer.analyzeSource(transientSource, andOpts);
+
+        AnalysisOptions stOpts;
+        stOpts.algorithm = AnalysisAlgorithm::Steensgaard;
+        savedSt = transientAnalyzer.analyzeSource(transientSource, stOpts);
+
+        for (AnalysisAlgorithm algo :
+             {AnalysisAlgorithm::Sequential, AnalysisAlgorithm::Andersen, AnalysisAlgorithm::Steensgaard}) {
+            AnalysisOptions emptyOpts;
+            emptyOpts.algorithm = algo;
+            const AnalysisResult emptyRes = transientAnalyzer.analyzeSource("", emptyOpts);
+            CHECK(!emptyRes.ok());
+            CHECK(emptyRes.tacLines().empty());
+            CHECK(emptyRes.pointsToSets().empty());
+            CHECK(!emptyRes.diagnostics().empty());
+        }
+        transientSource.assign(transientSource.size(), 'X');
+    }
+    CHECK(savedSeq.ok() && savedAnd.ok() && savedSt.ok());
+    CHECK(*savedSeq.queryAlias("p", "q").kind == AliasKind::MustAlias);
+    CHECK(*savedAnd.queryAlias("p", "q").kind == AliasKind::MustAlias);
+    CHECK(*savedSt.queryAlias("p", "q").kind == AliasKind::MustAlias);
+    CHECK(savedSeq.queryAlias("p", "q", "missing_fn").status == AliasQueryStatus::UnknownFunction);
+
+    // 2. Bounded 60-variable copy chain across all 3 algorithms
+    std::string chainSrc = "int main() {\n    int a = 1;\n    int *p0 = &a;\n";
+    for (int i = 1; i <= 59; ++i) {
+        chainSrc += "    int *p" + std::to_string(i) + " = p" + std::to_string(i - 1) + ";\n";
+    }
+    chainSrc += "    return 0;\n}\n";
+
+    Analyzer analyzer;
+    for (AnalysisAlgorithm algo :
+         {AnalysisAlgorithm::Sequential, AnalysisAlgorithm::Andersen, AnalysisAlgorithm::Steensgaard}) {
+        AnalysisOptions opts;
+        opts.algorithm = algo;
+        const AnalysisResult r = analyzer.analyzeSource(chainSrc, opts);
+        CHECK(r.ok());
+        CHECK(r.pointsToSets().size() == 60);
+        CHECK(*r.queryAlias("p0", "p59").kind == AliasKind::MustAlias);
+        if (algo == AnalysisAlgorithm::Steensgaard) {
+            CHECK(r.equivalenceClasses().size() == 1);
+            CHECK(r.equivalenceClasses()[0].pointerNames.size() == 60);
+        }
+    }
+
+    // 3. Multiple nested scope exits & expired target followed by valid reassignment
+    const std::string nestedExpiredThenValid =
+        "int main() {\n"
+        "    int a = 1;\n"
+        "    int *p = &a;\n"
+        "    {\n"
+        "        {\n"
+        "            int b = 2;\n"
+        "            p = &b;\n"
+        "        }\n"
+        "    }\n"
+        "    p = &a;\n"
+        "    return 0;\n"
+        "}\n";
+    {
+        const AnalysisResult seq = analyzer.analyzeSource(nestedExpiredThenValid);
+        AnalysisOptions andOpts;
+        andOpts.algorithm = AnalysisAlgorithm::Andersen;
+        const AnalysisResult andR = analyzer.analyzeSource(nestedExpiredThenValid, andOpts);
+        AnalysisOptions stOpts;
+        stOpts.algorithm = AnalysisAlgorithm::Steensgaard;
+        const AnalysisResult stR = analyzer.analyzeSource(nestedExpiredThenValid, stOpts);
+
+        CHECK(seq.ok() && andR.ok() && stR.ok());
+        const auto seqPts = seq.pointsToSets();
+        const auto andPts = andR.pointsToSets();
+        const auto stPts = stR.pointsToSets();
+        const PointsToEntry* seqP = findByName(seqPts, "p");
+        const PointsToEntry* andP = findByName(andPts, "p");
+        const PointsToEntry* stP = findByName(stPts, "p");
+        CHECK(seqP != nullptr && !seqP->mayPointToExpired);
+        CHECK(targetSet(seqP) == std::set<std::string>{"a"});
+        CHECK(andP != nullptr && andP->mayPointToExpired);
+        CHECK(targetSet(andP) == (std::set<std::string>{"a", "b"}));
+        CHECK(stP != nullptr && stP->mayPointToExpired);
+        CHECK(targetSet(stP) == (std::set<std::string>{"a", "b"}));
+    }
+}
+
 } // namespace
 
 int main() {
@@ -326,6 +426,7 @@ int main() {
     testEmptyGraphSeedlessCyclesDisconnectedDsuAndInvalidIds();
     testAllNegativeAndInvalidQueryEdgeCasesAcrossAlgorithms();
     testDeterministicDifferentialSourceCorpus();
+    testReliabilityAndBoundaryStressAcrossAlgorithms();
 
     std::cout << "cross_algorithm_focused_test summary: cases=" << gFocusedCases
               << ", total_assertions=" << gTotalAssertions

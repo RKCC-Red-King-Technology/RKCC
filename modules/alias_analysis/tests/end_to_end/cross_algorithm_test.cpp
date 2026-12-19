@@ -41,6 +41,8 @@ const PointsToEntry* findEntry(const std::vector<PointsToEntry>& entries,
     return nullptr;
 }
 
+const PointsToEntry* findEntry(std::vector<PointsToEntry>&&, const std::string&) = delete;
+
 std::vector<std::string> sortedCopy(std::vector<std::string> v) {
     std::sort(v.begin(), v.end());
     return v;
@@ -190,10 +192,12 @@ void verifyCaseSpecialChecks(const PrimaryCaseSpec& spec,
         // Outer 'a' and inner 'a' must have distinct concrete MemoryLocationIds.
         // At LastReachableState, Sequential only keeps active 'p', while Andersen and
         // Steensgaard retain both 'p' and 'q' function-wide with distinct targetLocationIds.
-        const auto* andP = findEntry(andRes.pointsToSets("main"), "p");
-        const auto* andQ = findEntry(andRes.pointsToSets("main"), "q");
-        const auto* stP = findEntry(stRes.pointsToSets("main"), "p");
-        const auto* stQ = findEntry(stRes.pointsToSets("main"), "q");
+        const auto andEntries = andRes.pointsToSets("main");
+        const auto stEntries = stRes.pointsToSets("main");
+        const auto* andP = findEntry(andEntries, "p");
+        const auto* andQ = findEntry(andEntries, "q");
+        const auto* stP = findEntry(stEntries, "p");
+        const auto* stQ = findEntry(stEntries, "q");
         CHECK_CTX(ctx, andP != nullptr && andQ != nullptr);
         CHECK_CTX(ctx, stP != nullptr && stQ != nullptr);
         if (andP && andQ && !andP->targetLocationIds.empty() && !andQ->targetLocationIds.empty()) {
@@ -242,7 +246,8 @@ void verifyCaseSpecialChecks(const PrimaryCaseSpec& spec,
         }
     } else if (spec.testId == "CASE-11") {
         // Distinct target location IDs (a vs b) remain preserved even when unified in Steensgaard
-        const auto* stP = findEntry(stRes.pointsToSets("main"), "p");
+        const auto stEntries = stRes.pointsToSets("main");
+        const auto* stP = findEntry(stEntries, "p");
         CHECK_CTX(ctx, stP != nullptr && stP->targetLocationIds.size() == 2 &&
                            stP->targetLocationIds[0] != stP->targetLocationIds[1]);
         CHECK_CTX(ctx, seqRes.queryAlias("p", "q").kind == AliasKind::MayAlias);
