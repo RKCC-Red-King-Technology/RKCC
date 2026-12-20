@@ -1945,3 +1945,62 @@
 .ext-manifest-code {
     -fx-prompt-text-fill: -rkcc-text-secondary;
 }
+
+/* ===== Day 7: Keyboard Shortcuts overlay ===== */
+.shortcuts-overlay-box {
+    -fx-background-color: -rkcc-bg-toolbar;
+    -fx-border-color: -rkcc-accent-primary;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.5), 18, 0.2, 0, 6);
+}
+
+.shortcuts-overlay-title {
+    -fx-text-fill: -rkcc-text-primary;
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+}
+
+.shortcuts-overlay-count {
+    -fx-text-fill: -rkcc-text-secondary;
+    -fx-font-size: 11px;
+}
+
+.shortcuts-close-button {
+    -fx-background-color: transparent;
+    -fx-padding: 3;
+    -fx-cursor: hand;
+}
+
+.shortcuts-close-button .ikonli-font-icon {
+    -fx-icon-color: -rkcc-text-secondary;
+    -fx-icon-size: 12px;
+}
+
+.shortcuts-close-button:hover {
+    -fx-background-color: -rkcc-bg-elevated;
+    -fx-background-radius: 3;
+}
+
+.shortcuts-close-button:hover .ikonli-font-icon {
+    -fx-icon-color: -rkcc-text-primary;
+}
+
+.shortcuts-overlay-list .list-cell:hover {
+    -fx-background-color: -rkcc-bg-elevated;
+}
+
+.shortcuts-overlay-list .list-cell:selected {
+    -fx-background-color: -rkcc-selection;
+}
+
+.shortcut-overlay-action {
+    -fx-text-fill: -rkcc-text-primary;
+    -fx-font-size: 12.5px;
+}
+
+.shortcut-overlay-category {
+    -fx-text-fill: -rkcc-accent-secondary;
+    -fx-font-size: 10.5px;
+    -fx-background-color: -rkcc-bg-elevated;
+    -fx-background-radius: 8;
+    -fx-padding: 1 7 1 7;
+}

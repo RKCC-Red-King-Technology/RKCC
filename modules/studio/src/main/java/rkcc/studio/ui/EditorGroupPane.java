@@ -9,6 +9,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.SeparatorMenuItem;
+import javafx.scene.control.Tooltip;
 import javafx.scene.input.MouseButton;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
@@ -455,12 +456,19 @@ public final class EditorGroupPane extends BorderPane {
         });
 
         tab.getChildren().addAll(icon, nameLabel, dirtyDot, closeBtn);
+        Tooltip.install(tab, new Tooltip(tabTooltipText(doc)));
+        tab.addEventFilter(javafx.scene.input.MouseEvent.MOUSE_PRESSED, e -> {
+            if (e.getButton() == MouseButton.MIDDLE) {
+                e.consume();
+                Window owner = getScene() != null ? getScene().getWindow() : null;
+                javafx.application.Platform.runLater(() -> host.closeDocumentFromGroup(this, doc, owner));
+            }
+        });
+
         tab.setOnMouseClicked(e -> {
             host.onGroupFocused(this);
             if (e.getButton() == MouseButton.PRIMARY) {
                 openOrSelectDocument(doc);
-            } else if (e.getButton() == MouseButton.MIDDLE) {
-                host.closeDocumentFromGroup(this, doc, getScene() != null ? getScene().getWindow() : null);
             }
         });
 
@@ -477,9 +485,11 @@ public final class EditorGroupPane extends BorderPane {
         openSideItem.setOnAction(e -> host.openDocumentToSide(doc));
         MenuItem moveNextItem = new MenuItem("Move to Next Group");
         moveNextItem.setOnAction(e -> host.moveDocumentToNextGroup(this, doc));
+        MenuItem closeSavedItem = new MenuItem("Close Saved");
+        closeSavedItem.setOnAction(e -> closeSavedDocuments());
 
         tabMenu.getItems().addAll(
-            closeItem, closeOthersItem, closeAllItem,
+            closeItem, closeOthersItem, closeAllItem, closeSavedItem,
             new SeparatorMenuItem(),
             openSideItem, moveNextItem,
             new SeparatorMenuItem(),
@@ -551,5 +561,22 @@ public final class EditorGroupPane extends BorderPane {
             case MARKDOWN -> Codicons.BOOK;
             default -> Codicons.FILE;
         };
+    }
+
+    private static String tabTooltipText(DocumentModel doc) {
+    String path = doc.filePath() != null
+        ? doc.filePath().toString()
+        : doc.displayName() + " (not saved to disk)";
+    return "File: " + path + "\nStatus: " + (doc.isDirty() ? "Unsaved Changes" : "Saved");
+    }
+
+    /** Closes only clean tabs. Dirty tabs are never touched. */
+    private void closeSavedDocuments() {
+        Window owner = getScene() != null ? getScene().getWindow() : null;
+        for (DocumentModel d : new ArrayList<>(groupDocs)) {
+            if (!d.isDirty()) {
+                host.closeDocumentFromGroup(this, d, owner);
+            }
+        }
     }
 }

@@ -67,6 +67,8 @@ import rkcc.studio.workspace.WorkspaceModel;
 import rkcc.studio.workspace.WorkspaceSummary;
 import rkcc.studio.editor.NavigationHistory;
 import rkcc.studio.search.WorkspaceSearchService;
+import rkcc.studio.ui.components.KeyboardShortcutsOverlay;
+import java.util.ArrayList;
 
 import java.io.File;
 import java.io.IOException;
@@ -116,6 +118,7 @@ public final class MainShell extends StackPane {
     private final LanguagePickerOverlay languagePickerOverlay;
     private final SnippetPickerOverlay snippetPickerOverlay;
     private final SymbolPickerOverlay symbolPickerOverlay;
+    private final KeyboardShortcutsOverlay shortcutsOverlay;
     private final FileWatcherService fileWatcherService;
     private final NavigationHistory navigationHistory = new NavigationHistory();
 
@@ -260,6 +263,11 @@ public final class MainShell extends StackPane {
             this::newJavaProjectAction,
             () -> openSidebarSection(ActivityRail.Section.COMPILER_TOOLS)
         );
+        this.welcomeView.setQuickStartActions(
+            this::createJavaFileAction,
+            this::openSampleJavaAction,
+            this::openShortcutsOverlay
+        );
         this.activityRail = new ActivityRail(this::handleActivityRailSelection);
 
         this.menuBar = new StudioMenuBar(
@@ -307,6 +315,10 @@ public final class MainShell extends StackPane {
             this::goToSymbol, // or your jump-to-symbol method
             () -> editorWorkspace.activeEditorSurface().ifPresent(RichTextEditorSurface::requestEditorFocus)
         );
+        this.shortcutsOverlay = new KeyboardShortcutsOverlay(
+            this::collectShortcutEntries,
+            () -> editorWorkspace.activeEditorSurface().ifPresent(RichTextEditorSurface::requestEditorFocus)
+        );
         this.fileWatcherService = createFileWatcher();
 
         stage.fullScreenProperty().addListener((obs, wasFull, isFull) -> {
@@ -338,7 +350,7 @@ public final class MainShell extends StackPane {
         mainLayout.setCenter(workbenchRow);
         mainLayout.setBottom(statusBar);
 
-        getChildren().addAll(mainLayout, commandPalette, quickFileSearchOverlay, languagePickerOverlay, snippetPickerOverlay, symbolPickerOverlay, toastPane);
+        getChildren().addAll(mainLayout, commandPalette, quickFileSearchOverlay, languagePickerOverlay, snippetPickerOverlay, symbolPickerOverlay, shortcutsOverlay, toastPane);
 
                 
         // sceneProperty().addListener((obs, oldScene, newScene) -> {
@@ -891,7 +903,7 @@ public final class MainShell extends StackPane {
         reg.register(cmd(StudioCommands.HELP_GETTING_STARTED, "Help", "Getting Started", "Show RKCC Studio getting started guide",
             "", () -> true, this::showGettingStartedDialog));
         reg.register(cmd(StudioCommands.HELP_KEYBOARD_SHORTCUTS, "Help", "Keyboard Shortcuts", "View supported keyboard shortcuts",
-            "", () -> true, this::showShortcutsDialog));
+            "", () -> true, this::openShortcutsOverlay));
         reg.register(cmd(StudioCommands.HELP_DOCUMENTATION, "Help", "Documentation", "Open studio documentation overview",
             "", () -> true, this::showDocumentationDialog));
         reg.register(cmd(StudioCommands.HELP_REPORT_ISSUE, "Help", "Report an Issue", "View RKCC repository issue reporting info",
@@ -1499,7 +1511,9 @@ public final class MainShell extends StackPane {
             || quickFileSearchOverlay.isVisible()
             || languagePickerOverlay.isVisible()
             || snippetPickerOverlay.isVisible()
-            || editorWorkspace.activeEditorSurface().isPresent();
+            || editorWorkspace.activeEditorSurface().isPresent()
+            || symbolPickerOverlay.isVisible()
+            || shortcutsOverlay.isVisible();
     }
 
     private boolean closeActivePopups() {
@@ -1521,6 +1535,10 @@ public final class MainShell extends StackPane {
         }
         if (symbolPickerOverlay.isVisible()) {
             symbolPickerOverlay.hideOverlay();
+            return true;
+        }
+        if (shortcutsOverlay.isVisible()) {
+            shortcutsOverlay.hideOverlay();
             return true;
         }
         return editorWorkspace.closeActivePopup();
@@ -2340,4 +2358,121 @@ stage.setTitle(doc.displayName() + dirtySuffix + " — " + StudioMetadata.APP_NA
             new NotificationService.ToastAction("Open Problems",
                 () -> openDockTab(DeveloperDock.DockTab.PROBLEMS)));
     }
+
+    private void openShortcutsOverlay() {
+    commandPalette.hidePalette();
+    quickFileSearchOverlay.hideOverlay();
+    languagePickerOverlay.hideOverlay();
+    snippetPickerOverlay.hideOverlay();
+    symbolPickerOverlay.hideOverlay();
+    shortcutsOverlay.openOverlay();
+}
+
+private List<KeyboardShortcutsOverlay.Entry> collectShortcutEntries() {
+    CommandRegistry reg = services.commandRegistry();
+    List<KeyboardShortcutsOverlay.Entry> out = new ArrayList<>();
+    for (var e : services.shortcutManager().allBindings().entrySet()) {
+        String id = e.getKey();
+        if (StudioCommands.REDO_ALT.equals(id)) {
+            continue; // alias of Redo
+        }
+        // Open Folder lost Ctrl+Shift+O to Go to Symbol; the chord still works.
+        String keys = StudioCommands.OPEN_FOLDER.equals(id) ? "Ctrl+K, O" : e.getValue().getDisplayText();
+        out.add(shortcutEntry(reg, id, keys));
+    }
+    out.add(shortcutEntry(reg, StudioCommands.SAVE_ALL, "Ctrl+K, S"));
+    return out;
+}
+
+private static KeyboardShortcutsOverlay.Entry shortcutEntry(CommandRegistry reg, String id, String keys) {
+    var cmd = reg.find(id);
+    String title = cmd.map(StudioCommand::title).orElseGet(() -> humanizeCommandId(id));
+    String category = cmd.map(StudioCommand::category).orElse("General");
+    return new KeyboardShortcutsOverlay.Entry(title, category, keys);
+}
+
+private static String humanizeCommandId(String id) {
+    String last = id.substring(id.lastIndexOf('.') + 1);
+    return Character.toUpperCase(last.charAt(0)) + last.substring(1).replaceAll("([A-Z])", " $1");
+}
+
+private static final String JAVA_TEMPLATE = """
+    public class %s {
+        public static void main(String[] args) {
+            System.out.println("Hello, RKCC Studio!");
+        }
+    }
+    """;
+
+private static final String SAMPLE_JAVA = """
+    public class HelloWorld {
+        public static void main(String[] args) {
+            String name = "RKCC Studio";
+            System.out.println("Hello, " + name + "!");
+            for (int i = 1; i <= 3; i++) {
+                System.out.println("Count: " + i);
+            }
+        }
+    }
+    """;
+
+public void createJavaFileAction() {
+    FileChooser chooser = new FileChooser();
+    chooser.setTitle("Create Java File — " + StudioMetadata.APP_NAME);
+    chooser.setInitialFileName("Main.java");
+    chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("Java source (*.java)", "*.java"));
+    services.workspaceService().activeWorkspace()
+        .map(WorkspaceSummary::rootPath)
+        .map(Path::toFile)
+        .filter(File::isDirectory)
+        .ifPresent(chooser::setInitialDirectory);
+
+    File selected = chooser.showSaveDialog(stage);
+    if (selected == null) {
+        return;
+    }
+    Path target = selected.toPath().toAbsolutePath().normalize();
+    String fileName = target.getFileName().toString();
+    if (!fileName.toLowerCase(java.util.Locale.ROOT).endsWith(".java")) {
+        target = target.resolveSibling(fileName + ".java");
+    }
+    if (Files.exists(target)) {
+        notifications.notify(NotificationService.Level.WARNING,
+            target.getFileName() + " already exists. Opening it without changes.");
+        openFilePath(target);
+        return;
+    }
+    try {
+        Files.writeString(target, JAVA_TEMPLATE.formatted(javaClassNameFor(target)));
+        if (target.getParent() != null) {
+            explorerTreeView.refreshDirectory(target.getParent());
+        }
+        openFilePath(target);
+    } catch (IOException ex) {
+        reportError("Unable to create Java file", ex);
+    }
+}
+
+private static String javaClassNameFor(Path file) {
+    String base = file.getFileName().toString().replaceFirst("(?i)\\.java$", "");
+    base = base.replaceAll("[^A-Za-z0-9_$]", "_");
+    if (base.isEmpty() || Character.isDigit(base.charAt(0))) {
+        base = "_" + base;
+    }
+    return base;
+}
+
+public void openSampleJavaAction() {
+    try {
+        Path dir = Path.of(System.getProperty("user.home"), ".rkcc-studio", "samples");
+        Files.createDirectories(dir);
+        Path sample = dir.resolve("HelloWorld.java");
+        if (!Files.exists(sample)) {
+            Files.writeString(sample, SAMPLE_JAVA); // never overwrite the user's edits
+        }
+        openFilePath(sample);
+    } catch (IOException ex) {
+        reportError("Unable to open sample file", ex);
+    }
+}
 }
