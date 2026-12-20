@@ -1946,7 +1946,6 @@
     -fx-prompt-text-fill: -rkcc-text-secondary;
 }
 
-/* ===== Day 7: Keyboard Shortcuts overlay ===== */
 .shortcuts-overlay-box {
     -fx-background-color: -rkcc-bg-toolbar;
     -fx-border-color: -rkcc-accent-primary;
@@ -2003,4 +2002,19 @@
     -fx-background-color: -rkcc-bg-elevated;
     -fx-background-radius: 8;
     -fx-padding: 1 7 1 7;
+}
+
+.status-loading-bar {
+    -fx-accent: -rkcc-accent-primary;
+}
+
+.compiler-toolbar-scroll {
+    -fx-background-color: transparent;
+    -fx-background: transparent;
+    -fx-padding: 0;
+    -fx-border-color: transparent;
+}
+
+.compiler-toolbar-scroll > .viewport {
+    -fx-background-color: transparent;
 }

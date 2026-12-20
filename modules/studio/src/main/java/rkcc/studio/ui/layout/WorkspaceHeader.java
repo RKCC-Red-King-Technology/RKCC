@@ -90,6 +90,12 @@ public final class WorkspaceHeader extends HBox {
         exitFullScreenBtn.setOnAction(e -> onExitFullScreen.run());
         setFullScreen(false);
 
+        activeFileLabel.setMaxWidth(220);
+        activeFileLabel.setTextOverrun(javafx.scene.control.OverrunStyle.ELLIPSIS); 
+        workspaceNameLabel.setMaxWidth(160);
+        workspaceNameLabel.setTextOverrun(javafx.scene.control.OverrunStyle.ELLIPSIS);
+        paletteBtn.setMinWidth(Region.USE_PREF_SIZE);
+
         getChildren().addAll(
             smallLogo,
             menuBar,

@@ -330,17 +330,21 @@ public final class EditorGroupPane extends BorderPane {
     }
 
     public boolean closeActivePopup() {
-        boolean closed = false;
-        if (findReplaceBar.isVisible()) {
-            findReplaceBar.hideBar();
-            closed = true;
-        }
-        if (goToLineBar.isVisible()) {
-            goToLineBar.hideBar();
-            closed = true;
-        }
-        return closed;
+    boolean closed = false;
+    if (findReplaceBar.isVisible()) {
+        findReplaceBar.hideBar();
+        closed = true;
     }
+    if (goToLineBar.isVisible()) {
+        goToLineBar.hideBar();
+        closed = true;
+    }
+    if (closed) {
+        // Focus the editor that is active right now, not the one that was active when the bar opened.
+        activeEditorSurface().ifPresent(RichTextEditorSurface::requestEditorFocus);
+    }
+    return closed;
+}
 
     public void markDocumentSaved(DocumentModel doc) {
         RichTextEditorSurface surface = surfacesByDocId.get(doc.id());

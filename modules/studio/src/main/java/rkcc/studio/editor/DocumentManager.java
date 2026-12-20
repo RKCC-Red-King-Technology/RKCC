@@ -43,20 +43,32 @@ public final class DocumentManager {
                 return existing;
             }
         }
-        FileDocumentData loaded = workspaceService.readFileDocument(normalized);
-        DocumentModel doc = new DocumentModel(
-            loaded.filePath(),
-            loaded.filePath().getFileName() != null
-                ? loaded.filePath().getFileName().toString()
-                : loaded.filePath().toString(),
-            loaded.normalizedText(),
-            loaded.lineEnding()
-        );
-        doc.setEncoding(loaded.encoding());
-        openDocuments.add(doc);
-        activeDocument = doc;
-        return doc;
+        return openLoaded(workspaceService.readFileDocument(normalized));
     }
+
+    /** Registers a file that was already read (possibly on a background thread). Call on the FX thread. */
+    public DocumentModel openLoaded(FileDocumentData loaded) {
+        Objects.requireNonNull(loaded, "loaded must not be null");
+        Path normalized = loaded.filePath().toAbsolutePath().normalize();
+        for (DocumentModel existing : openDocuments) {
+            if (normalized.equals(existing.filePath())) {
+                activeDocument = existing;
+                return existing;
+            }
+        }
+    DocumentModel doc = new DocumentModel(
+        loaded.filePath(),
+        loaded.filePath().getFileName() != null
+            ? loaded.filePath().getFileName().toString()
+            : loaded.filePath().toString(),
+        loaded.normalizedText(),
+        loaded.lineEnding()
+    );
+    doc.setEncoding(loaded.encoding());
+    openDocuments.add(doc);
+    activeDocument = doc;
+    return doc;
+}
 
     public void saveDocument(DocumentModel doc) throws IOException {
         Objects.requireNonNull(doc, "doc must not be null");

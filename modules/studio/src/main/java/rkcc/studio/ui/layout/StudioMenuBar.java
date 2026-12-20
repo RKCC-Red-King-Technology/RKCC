@@ -128,8 +128,9 @@ public final class StudioMenuBar extends MenuBar {
 
     private Menu buildFileMenu() {
         Menu file = new Menu("File");
+        
         openRecentMenu.setOnShowing(e -> populateRecentMenu());
-
+        populateRecentMenu();
         autoSaveItem.setSelected(preferences.isAutoSave());
         autoSaveItem.setOnAction(e -> commands.execute(StudioCommands.TOGGLE_AUTO_SAVE));
 
@@ -175,7 +176,10 @@ public final class StudioMenuBar extends MenuBar {
             MenuItem item = new MenuItem(entry.displayName() + "  —  " + entry.path());
             item.setGraphic(new FontIcon(
                 entry.kind() == RecentEntry.EntryKind.FOLDER ? Codicons.FOLDER : Codicons.FILE_CODE));
-            item.setOnAction(e -> onOpenRecent.accept(entry));
+              item.setOnAction(e -> {
+                System.out.println("recent menu item clicked: " + entry);
+                onOpenRecent.accept(entry);
+            });
             openRecentMenu.getItems().add(item);
         }
     }

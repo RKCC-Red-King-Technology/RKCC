@@ -16,6 +16,8 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import javafx.animation.PauseTransition;
+import javafx.util.Duration;
 
 import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonType;
@@ -77,6 +79,7 @@ public final class WorkspaceSearchPane extends VBox {
     private final Set<WorkspaceSearchService.MatchTarget> selectedMatches = new LinkedHashSet<>();
     private WorkspaceSearchService.OpenBufferAdapter openBufferAdapter;
     private AtomicBoolean activeCancellation;
+    private final PauseTransition searchDebounce = new PauseTransition(Duration.millis(350));
 
 
     public WorkspaceSearchPane(
@@ -174,6 +177,11 @@ public final class WorkspaceSearchPane extends VBox {
                 e.consume();
             }
         });
+        searchDebounce.setOnFinished(e -> startSearch());
+        queryField.textProperty().addListener((obs, o, n) -> scheduleSearch());
+        caseToggle.selectedProperty().addListener((obs, o, n) -> scheduleSearch());
+        wordToggle.selectedProperty().addListener((obs, o, n) -> scheduleSearch());
+        regexToggle.selectedProperty().addListener((obs, o, n) -> scheduleSearch());
 
         getChildren().addAll(
             queryRow,
@@ -196,12 +204,11 @@ public final class WorkspaceSearchPane extends VBox {
     }
 
     public void startSearch() {
+        searchDebounce.stop();
         WorkspaceModel workspace = workspaceManager.currentWorkspace();
         if (workspace.isEmpty()) {
             statusLabel.setText("Open a workspace folder before searching across files.");
-            resultsTree.setRoot(null);
-            selectedMatches.clear();
-            updateReplaceButtonStates();
+            invalidateActiveSearch();
             return;
         }
         String query = queryField.getText();
@@ -247,8 +254,11 @@ public final class WorkspaceSearchPane extends VBox {
                 options,
                 openBufferAdapter,
                 cancelFlag,
-                progress -> Platform.runLater(() -> progressBar.setProgress(progress))
-            ))
+                progress -> Platform.runLater(() -> {
+                if (activeCancellation == cancelFlag) {
+                    progressBar.setProgress(progress);
+                }
+            }) ))
             .thenAccept(report -> Platform.runLater(() -> applyReport(report, cancelFlag)))
             .exceptionally(ex -> {
                 Platform.runLater(() -> {
@@ -473,5 +483,33 @@ public final class WorkspaceSearchPane extends VBox {
             replaceField.requestFocus();
             replaceField.selectAll();
         });
+    }
+    private void scheduleSearch() {
+    String q = queryField.getText();
+    if (q == null || q.length() < 2) {
+        searchDebounce.stop();
+        invalidateActiveSearch();
+        if (q == null || q.isEmpty()) {
+            statusLabel.setText("Enter text to search across workspace files.");
+        }
+        return;
+    }
+    if (workspaceManager.currentWorkspace().isEmpty()) {
+        return;
+    }
+    searchDebounce.playFromStart();
+}
+
+    /** Cancels the running search and makes sure its results can never be applied. */
+    private void invalidateActiveSearch() {
+        cancelActiveSearch();
+        activeCancellation = null;
+        searchButton.setDisable(false);
+        cancelButton.setDisable(true);
+        progressBar.setVisible(false);
+        progressBar.setManaged(false);
+        resultsTree.setRoot(null);
+        selectedMatches.clear();
+        updateReplaceButtonStates();
     }
 }

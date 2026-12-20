@@ -84,6 +84,12 @@ import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import javafx.concurrent.Task;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
+import javafx.scene.control.ScrollPane;
+import javafx.scene.layout.Region;
 
 /**
  * Complete Midnight Violet IDE shell coordinating menus, activity rail, collapsible/resizable
@@ -145,6 +151,14 @@ public final class MainShell extends StackPane {
     private boolean navigatingFromHistory = false;
     private List<CompilerDiagnostic> latestDiagnostics = List.of();
     private Path latestCompiledFile;
+    private static final long LARGE_FILE_BYTES = 2L * 1024 * 1024;
+    private static final long SHOW_LOADING_BYTES = 256L * 1024; // smaller files load silently
+    private final Set<Path> pendingLoads = new HashSet<>();
+    private final ExecutorService fileLoadExecutor = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "rkcc-file-loader");
+        t.setDaemon(true);
+        return t;
+    });
 
     public MainShell(Stage stage, ServiceRegistry services) {
         this.stage = stage;
@@ -343,7 +357,21 @@ public final class MainShell extends StackPane {
         HBox workbenchRow = new HBox(activityRail, horizontalSplit);
         HBox.setHgrow(horizontalSplit, Priority.ALWAYS);
 
-        VBox topHeaderStack = new VBox(header, compilerToolbar);
+        ScrollPane toolbarScroll = new ScrollPane(compilerToolbar);
+
+        toolbarScroll.setFitToWidth(true);
+        toolbarScroll.setFitToHeight(false);
+
+        toolbarScroll.setPrefViewportHeight(44);
+        toolbarScroll.setMinHeight(Region.USE_PREF_SIZE);
+        toolbarScroll.setMaxHeight(Region.USE_PREF_SIZE);
+
+        toolbarScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        toolbarScroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        toolbarScroll.getStyleClass().add("compiler-toolbar-scroll");
+
+        VBox topHeaderStack = new VBox(header, toolbarScroll);
+        topHeaderStack.setSpacing(0);
 
         BorderPane mainLayout = new BorderPane();
         mainLayout.setTop(topHeaderStack);
@@ -472,6 +500,7 @@ public final class MainShell extends StackPane {
         }
         services.compilerService().shutdown();
         watchSuppressionScheduler.shutdownNow();
+        fileLoadExecutor.shutdownNow();
         return true;
     }
 
@@ -1037,24 +1066,82 @@ public final class MainShell extends StackPane {
     }
 
     public void openFilePath(Path filePath) {
-        try {
-            saveCurrentPosition();
-            DocumentModel doc = documentManager.openFile(filePath);
-            editorWorkspace.openOrSelectDocument(doc);
-            if (!latestDiagnostics.isEmpty()) {
-                editorWorkspace.applyDiagnostics(latestCompiledFile, latestDiagnostics);
-            }
-            Platform.runLater(() -> recordLocation(true));
-            if (doc.filePath() != null && doc.filePath().getParent() != null) {
-                fileWatcherService.watchDirectory(doc.filePath().getParent());
-            }
-            refreshRecentProjects();
-            notifications.notify(NotificationService.Level.INFO, "Opened file: " + doc.filePath());
-        } catch (IOException ex) {
-            reportError("Unable to open file", ex);
+    openFilePath(filePath, null);
+}
+
+/** Reads off the FX thread, then updates the UI. onFinished gets empty if loading failed or was skipped. */
+public void openFilePath(Path filePath, Consumer<Optional<DocumentModel>> onFinished) {
+    Path normalized = filePath.toAbsolutePath().normalize();
+    String name = normalized.getFileName() != null ? normalized.getFileName().toString() : normalized.toString();
+
+    Optional<DocumentModel> already = documentManager.findByPath(normalized);
+    if (already.isPresent()) {
+        saveCurrentPosition();
+        finishOpen(already.get());
+        if (onFinished != null) {
+            onFinished.accept(already);
         }
+        return;
+    }
+    if (!pendingLoads.add(normalized)) {
+        notifications.notify(NotificationService.Level.INFO, "Already loading " + name);
+        if (onFinished != null) {
+            onFinished.accept(Optional.empty());
+        }
+        return;
+    }
+    saveCurrentPosition();
+
+    long size = -1;
+    try {
+        size = Files.size(normalized);
+    } catch (IOException ignored) {
+    }
+    if (size >= SHOW_LOADING_BYTES) {
+        statusBar.showLoading(name, size, size >= LARGE_FILE_BYTES);
     }
 
+    Task<FileDocumentData> task = new Task<>() {
+        @Override
+        protected FileDocumentData call() throws Exception {
+            return services.workspaceService().readFileDocument(normalized);
+        }
+    };
+    task.setOnSucceeded(e -> {
+        pendingLoads.remove(normalized);
+        statusBar.hideLoading();
+        DocumentModel doc = documentManager.openLoaded(task.getValue());
+        finishOpen(doc);
+        if (onFinished != null) {
+            onFinished.accept(Optional.of(doc));
+        }
+    });
+    task.setOnFailed(e -> {
+        pendingLoads.remove(normalized);
+        Throwable ex = task.getException();
+        statusBar.showLoadingError("Could not load " + name);
+        reportError("Unable to open file", ex instanceof IOException io
+            ? io
+            : new IOException(ex != null && ex.getMessage() != null ? ex.getMessage() : "Unexpected error", ex));
+        if (onFinished != null) {
+            onFinished.accept(Optional.empty());
+        }
+    });
+    fileLoadExecutor.execute(task);
+}
+
+private void finishOpen(DocumentModel doc) {
+    editorWorkspace.openOrSelectDocument(doc);
+    if (!latestDiagnostics.isEmpty()) {
+        editorWorkspace.applyDiagnostics(latestCompiledFile, latestDiagnostics);
+    }
+    Platform.runLater(() -> recordLocation(true));
+    if (fileWatcherService != null && doc.filePath() != null && doc.filePath().getParent() != null) {
+        fileWatcherService.watchDirectory(doc.filePath().getParent());
+    }
+    refreshRecentProjects();
+    notifications.notify(NotificationService.Level.INFO, "Opened file: " + doc.filePath());
+}
     public void openFolderPath(Path folderPath) {
         Path normalized = folderPath.toAbsolutePath().normalize();
         WorkspaceModel current = services.workspaceManager().currentWorkspace();
@@ -1249,6 +1336,7 @@ public final class MainShell extends StackPane {
     }
 
     private void openRecentEntry(RecentEntry entry) {
+        System.out.println("openRecentEntry: " + entry.kind() + " " + entry.path());
         if (entry.kind() == RecentEntry.EntryKind.FOLDER) {
             openFolderPath(entry.path());
         } else {
@@ -2060,19 +2148,29 @@ stage.setTitle(doc.displayName() + dirtySuffix + " — " + StudioMetadata.APP_NA
             if (!state.workspaceFolders().isEmpty()) {
                 services.workspaceManager().openFolders(state.workspaceFolders());
             }
-            for (Path file : state.openFiles()) {
-                if (Files.isRegularFile(file)) {
-                    openFilePath(file);
-                    Integer savedOffset = state.cursorOffsets().get(file.toString());
-                    if (savedOffset != null && savedOffset > 0) {
-                        editorWorkspace.activeEditorSurface().ifPresent(surface ->
-                            surface.selectRange(savedOffset, savedOffset));
-                    }
+            List<Path> toOpen = state.openFiles().stream().filter(Files::isRegularFile).toList();
+    Runnable selectActive = () -> {
+        if (state.activeFile() != null && Files.isRegularFile(state.activeFile())) {
+            documentManager.findByPath(state.activeFile()).ifPresent(editorWorkspace::openOrSelectDocument);
+        }
+    };
+    if (toOpen.isEmpty()) {
+        selectActive.run();
+    }
+    AtomicInteger remaining = new AtomicInteger(toOpen.size());
+    for (Path file : toOpen) {
+        openFilePath(file, result -> {
+            result.ifPresent(doc -> {
+                Integer savedOffset = state.cursorOffsets().get(file.toString());
+                if (savedOffset != null && savedOffset > 0) {
+                    editorWorkspace.activeEditorSurface().ifPresent(s -> s.selectRange(savedOffset, savedOffset));
                 }
+            });
+            if (remaining.decrementAndGet() == 0) {
+                selectActive.run();
             }
-            if (state.activeFile() != null && Files.isRegularFile(state.activeFile())) {
-                documentManager.findByPath(state.activeFile()).ifPresent(editorWorkspace::openOrSelectDocument);
-            }
+        });
+}
             setSidebarVisible(state.sidebarVisible());
             if (state.sidebarVisible() && stage.getWidth() > 0) {
                 double ratio = Math.max(0.14, Math.min(0.45, state.sidebarWidth() / stage.getWidth()));
