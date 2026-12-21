@@ -1,4 +1,4 @@
-# RKCC Studio — Feature Matrix (Milestone 06B)
+# RKCC Studio — Feature Matrix (Milestone 07)
 
 Status legend:
 - **IMPLEMENTED**: Complete, interactive, and verified in Milestones 01–04.
@@ -12,10 +12,10 @@ Status legend:
 | | Midnight Violet External CSS Theme & Syntax Palette | IMPLEMENTED | M01–M04 | Core UI tokens + 18 `syn-*` syntax token classes in `midnight-violet.css` |
 | | Multi-Window (`New Window`), Full Screen (`F11`), Focus Mode | IMPLEMENTED | M02 | `StudioApplication.openNewWindow()` |
 | **Menu Bar** | File Menu (New, Open, Add Folder, Recent, Save/As/All, Auto Save, Close, Exit) | IMPLEMENTED | M02/M03 | Multi-root `Add Folder to Workspace...`, `Ctrl+K, S` & `Ctrl+K, Ctrl+O` |
-| | Edit Menu (Undo/Redo, Clipboard, Find/Replace, Find in Files, Comments, Snippets, Trim, Indent) | PARTIALLY IMPLEMENTED | M02–M05 | Line/Block comments, Snippets, Trim/Convert `IMPLEMENTED`; `Replace in Files` `PENDING` (M05) |
+| | Edit Menu (Undo/Redo, Clipboard, Find/Replace, Find in Files, Comments, Snippets, Trim, Indent) | PARTIALLY IMPLEMENTED | M02–M05 | Line/Block comments, Snippets, Trim/Convert `IMPLEMENTED`; `Replace in Files` `IMPLEMENTED` (M07) |
 | | Selection Menu (All, Expand/Shrink, Duplicate, Move Up/Down, Delete Line, Insert Above/Below) | PARTIALLY IMPLEMENTED | M02/M04 | Multi-cursor (`Add Cursor Above/Below`, `Ctrl+D`, `Ctrl+Shift+L`) `PENDING` |
 | | View Menu (Palette, Change Language, Rail/Dock, Split Right/Down, Minimap, Guides, Folding, Zoom) | IMPLEMENTED | M02–M04 | All M04 code views wired to `CommandRegistry` |
-| | Go Menu (`Go to File`, `Go to Line`, `Jump to Matching Bracket`, `Switch Document`) | PARTIALLY IMPLEMENTED | M02–M05 | Bracket jump `IMPLEMENTED`; Symbol/Def/Refs/Nav Back-Fwd `PENDING` (M05) |
+| | Go Menu (`Go to File`, `Go to Line`, `Go to Symbol`, `Jump to Matching Bracket`, `Navigate Back/Forward`, `Switch Document`) | PARTIALLY IMPLEMENTED | M02–M07 | Bracket jump, Go to Symbol and Back/Forward `IMPLEMENTED` (M07); `Go to Definition` / `Go to References` `PENDING` |
 | | Run & Terminal Menus | IMPLEMENTED | M06B | Real `Compile`, `Run`, `Compile & Run`, `Stop`, `Clean`, `Rebuild`, `Benchmark`, `Command Console` & `Compiler Tools` |
 | | Extensions Menu & Help Menu | IMPLEMENTED | M02/M05 | Real Extensions discovery/import/VSIX/directory/compatibility commands + Help dialogs |
 | **Language & Syntax** | Extensible `LanguageRegistry` & 17-Language `LanguageDetector` | IMPLEMENTED | M04 | Extension, filename, shebang detection, manual override, `Plain Text` fallback |
@@ -46,3 +46,12 @@ Status legend:
 | | Capability-Gated Acceleration & Optimization Contracts | UI / CONTRACT READY | M06B | Disabled cleanly when unsupported; unlocks automatically via Schema v1 JSON handshake |
 | | Portable `.rkcc-compiler.json` vs Local Overrides & Safe Cleanup | IMPLEMENTED | M06B | Machine-independent team config vs `~/.rkcc-studio/compiler-local.properties` |
 | | Source Control (`JGit`), `LSP4J`, OS PTY Terminal, Neovim RPC | PENDING | M07–M15 | Planned in `ROADMAP.md`; not claimed until implemented |
+| **UX & Responsiveness (M07)** | Header filename + unsaved `*`, Exit Full Screen button, `F11` | IMPLEMENTED | M07 | `WorkspaceHeader`, `StudioApplication`; verified on desktop |
+| | Navigate Back / Forward (`Alt+Left/Right`) | IMPLEMENTED | M07 | `NavigationHistory` + 8 unit tests; tracks tab switch, Go to Line, Quick Open, Problems, Search |
+| | Go to Symbol (`Ctrl+Shift+O`) | IMPLEMENTED | M07 | `StructureNavigator.listSymbols`, `SymbolPickerOverlay`; shares the key with Open Folder (see PROGRESS) |
+| | Inline Diagnostics & Hover Tooltips | IMPLEMENTED | M07 | `DiagnosticMarkerHelper`, `StyleSpanMerger`; cleared on edit and Clean |
+| | Toast Notifications, Copy Diagnostic, Empty States, Toolchain Hint | IMPLEMENTED | M07 | `ToastNotificationPane`, `NotificationService`, `DeveloperDockCompilerTabs` |
+| | Keyboard Shortcuts Overlay, Tab Close Saved / Tooltips | IMPLEMENTED | M07 | Entries come from `ShortcutManager.allBindings()` |
+| | Welcome Quick-Start (Create Java File, Open Sample) | IMPLEMENTED | M07 | Two clicks to a compilable file |
+| | Async File Loading, Search Debounce, Overlay Focus Restoration | IMPLEMENTED | M07 | `MainShell`, `StatusBar`, `WorkspaceSearchPane`, `EditorGroupPane` |
+| | Keyboard Shortcuts Overlay, Tab Close Saved / Tooltips / Middle-click | IMPLEMENTED | M07 | Entries come from `ShortcutManager.allBindings()` |

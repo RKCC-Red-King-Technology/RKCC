@@ -1336,7 +1336,6 @@ private void finishOpen(DocumentModel doc) {
     }
 
     private void openRecentEntry(RecentEntry entry) {
-        System.out.println("openRecentEntry: " + entry.kind() + " " + entry.path());
         if (entry.kind() == RecentEntry.EntryKind.FOLDER) {
             openFolderPath(entry.path());
         } else {
@@ -2071,7 +2070,7 @@ stage.setTitle(doc.displayName() + dirtySuffix + " — " + StudioMetadata.APP_NA
         WorkspaceModel workspace = services.workspaceManager().currentWorkspace();
         List<Path> openFiles = documentManager.openDocuments().stream()
             .map(DocumentModel::filePath)
-            .filter(java.util.Objects::nonNull)
+            .filter(java.util.Objects::nonNull)  
             .toList();
         Path activeFile = documentManager.activeDocument().map(DocumentModel::filePath).orElse(null);
 

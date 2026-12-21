@@ -237,3 +237,38 @@
 
 ### Known Limitations & Pending Tasks
 - Upstream `modules/javacompiler` is on `upstream/main` (not force-merged locally); host OS lacks `nasm` and installed WSL distro (assembly works cleanly, ELF64 execution awaits WSL/NASM); Ankit acceleration & Janesh optimization CLI flags stay cleanly capability-gated until compiler branches merge; `LSP4J`, `JGit`, PTY Terminal, Neovim RPC, and Multi-Cursor remain deferred to `M07–M15`.
+
+
+---
+
+## Milestone 07 — UI Polish, Navigation, Diagnostics & Responsiveness
+
+- **Milestone**: 07
+- **Branch**: `riya/studio-ux`
+- **Start Time**: `2026-12-01T00:58:07+05:30`
+- **End Time**: `2026-12-21T11:56:41+05:30`
+
+### Implemented Features
+1. Header filename and unsaved indicator, Exit Full Screen button, `F11`, CSS warning fix.
+2. `NavigationHistory` (with `NavigationHistoryTest`), `Alt+Left/Right`, Go menu wiring.
+3. Go to Symbol (`StructureNavigator`, `SymbolPickerOverlay`).
+4. Inline diagnostics and hover tooltips (`DiagnosticMarkerHelper`, `StyleSpanMerger`, `RichTextEditorSurface`).
+5. Toast notifications, Copy Diagnostic, empty states, toolchain hint.
+6. Keyboard Shortcuts overlay, Welcome quick-start, tab Close Saved, tooltips and middle-click close.
+7. Async file loading, search debounce, focus restoration, `1000x650` layout fixes.
+
+### Testing & Verification Results
+- `mvn clean verify`: **Passed** (`117` tests, `34` test classes, `0` failures, `0` errors, `0` skipped, total time `01:20 min`) at `2026-12-21T11:56:25+05:30`.
+- `git diff --check`: clean.
+- Desktop verification at `1440x900`, maximized, `1000x650` and full screen; screenshots in `docs/screenshots/milestone-07/`.
+
+### Bugs Found and Fixed
+- `F11` toggled twice because of a duplicate handler; the duplicate was removed.
+- Compile errors caused by the new `HINT` severity; the switches were updated.
+- `WelcomeView` crashed with duplicate children in the start column; fixed.
+- `Codicons.COPY` does not exist in Ikonli 12.4.0; replaced with `FILES`.
+- `setTextOverflow` does not exist on `Label`; changed to `setTextOverrun`.
+- Middle-click tab close did not respond; moved to a mouse-pressed filter in `EditorGroupPane` and verified on desktop.
+
+### Known Limitations
+- Same as the Pending list in `PROGRESS.md`.

@@ -177,7 +177,6 @@ public final class StudioMenuBar extends MenuBar {
             item.setGraphic(new FontIcon(
                 entry.kind() == RecentEntry.EntryKind.FOLDER ? Codicons.FOLDER : Codicons.FILE_CODE));
               item.setOnAction(e -> {
-                System.out.println("recent menu item clicked: " + entry);
                 onOpenRecent.accept(entry);
             });
             openRecentMenu.getItems().add(item);
