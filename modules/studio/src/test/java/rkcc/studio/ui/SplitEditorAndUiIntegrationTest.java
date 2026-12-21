@@ -34,6 +34,7 @@ final class SplitEditorAndUiIntegrationTest {
             CompletableFuture<Void> ready = new CompletableFuture<>();
             try {
                 Platform.startup(() -> ready.complete(null));
+                Platform.setImplicitExit(false);
             } catch (IllegalStateException alreadyRunning) {
                 ready.complete(null);
             }

@@ -12,6 +12,7 @@ import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.SeparatorMenuItem;
+import javafx.scene.control.Tooltip;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
 import javafx.scene.input.KeyCode;
@@ -21,14 +22,19 @@ import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
+import javafx.scene.shape.Circle;
+import javafx.stage.Popup;
 import org.fxmisc.flowless.VirtualizedScrollPane;
 import org.fxmisc.richtext.CodeArea;
+import org.fxmisc.richtext.event.MouseOverTextEvent;
 import org.fxmisc.richtext.model.StyleSpans;
 import org.fxmisc.richtext.util.UndoUtils;
 import org.kordamp.ikonli.codicons.Codicons;
 import org.kordamp.ikonli.javafx.FontIcon;
 import rkcc.studio.commands.CommandRegistry;
 import rkcc.studio.commands.StudioCommands;
+import rkcc.studio.compiler.diagnostics.CompilerDiagnostic;
+import rkcc.studio.compiler.diagnostics.DiagnosticSeverity;
 import rkcc.studio.editor.DocumentModel;
 import rkcc.studio.editor.EditorSurface;
 import rkcc.studio.editor.LineEnding;
@@ -46,6 +52,7 @@ import rkcc.studio.language.SnippetRegistry;
 import rkcc.studio.language.SyntaxTokenSpan;
 import rkcc.studio.settings.EditorPreferences;
 
+import java.time.Duration;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
@@ -89,6 +96,9 @@ public final class RichTextEditorSurface implements EditorSurface {
     private volatile Map<Integer, FoldingEngine.FoldRegion> foldByStartLine = Collections.emptyMap();
     private List<SearchEngine.SearchMatch> activeSearchMatches = List.of();
     private int activeSearchIndex = -1;
+    private volatile List<DiagnosticMarkerHelper.DiagnosticMarker> activeDiagnostics = List.of();
+    private final Popup diagnosticPopup = new Popup();
+    private final Label diagnosticPopupLabel = new Label();
 
     private boolean applyingExternalSync = false;
     private int expandLevel;
@@ -182,6 +192,7 @@ public final class RichTextEditorSurface implements EditorSurface {
 
         installEditingKeyHandlers();
         installContextMenu(commandRegistry);
+        installDiagnosticHoverTooltip();
 
         scheduleSyntaxAnalysis(true);
     }
@@ -210,6 +221,11 @@ public final class RichTextEditorSurface implements EditorSurface {
         codeArea.textProperty().addListener((obs, oldText, newText) -> {
             if (!applyingExternalSync) {
                 document.updateText(newText, this);
+                if (!activeDiagnostics.isEmpty()) {
+                    activeDiagnostics = List.of();
+                    diagnosticPopup.hide();
+                    rebuildGutter();
+                }
             }
             expandLevel = 0;
             scheduleSyntaxAnalysis(false);
@@ -241,6 +257,7 @@ public final class RichTextEditorSurface implements EditorSurface {
         });
 
         scrollPane.estimatedScrollYProperty().addListener((obs, o, n) -> {
+            diagnosticPopup.hide();
             updateStickyScrollHeader();
             guideCanvas.redraw();
         });
@@ -304,8 +321,70 @@ public final class RichTextEditorSurface implements EditorSurface {
     }
 
     public void dispose() {
+        diagnosticPopup.hide();
         document.removeTextSyncListener(documentSyncListener);
         highlightVersion.incrementAndGet();
+    }
+
+    public void setDiagnostics(List<CompilerDiagnostic> diagnostics) {
+        List<DiagnosticMarkerHelper.DiagnosticMarker> computed =
+            DiagnosticMarkerHelper.computeMarkers(codeArea.getText(), diagnostics);
+        if (computed.equals(this.activeDiagnostics)) {
+            return;
+        }
+        this.activeDiagnostics = computed;
+        diagnosticPopup.hide();
+        applyMergedSpans();
+        rebuildGutter();
+    }
+
+    public void clearDiagnostics() {
+        if (this.activeDiagnostics.isEmpty()) {
+            return;
+        }
+        this.activeDiagnostics = List.of();
+        diagnosticPopup.hide();
+        applyMergedSpans();
+        rebuildGutter();
+    }
+
+    public List<DiagnosticMarkerHelper.DiagnosticMarker> activeDiagnostics() {
+        return activeDiagnostics;
+    }
+
+    private void installDiagnosticHoverTooltip() {
+        diagnosticPopup.setAutoHide(true);
+        diagnosticPopupLabel.getStyleClass().add("diagnostic-hover-tooltip");
+        diagnosticPopupLabel.setWrapText(true);
+        diagnosticPopupLabel.setMaxWidth(460);
+        diagnosticPopup.getContent().add(diagnosticPopupLabel);
+
+        codeArea.setMouseOverTextDelay(Duration.ofMillis(300));
+        codeArea.addEventHandler(MouseOverTextEvent.MOUSE_OVER_TEXT_BEGIN, event -> {
+            Optional<String> tip = DiagnosticMarkerHelper.tooltipAtOffset(
+                activeDiagnostics, event.getCharacterIndex());
+            if (tip.isEmpty() || codeArea.getScene() == null || codeArea.getScene().getWindow() == null) {
+                diagnosticPopup.hide();
+                return;
+            }
+            diagnosticPopupLabel.setText(tip.get());
+            diagnosticPopupLabel.getStyleClass().removeAll(
+                "diagnostic-hover-error", "diagnostic-hover-warning", "diagnostic-hover-info");
+            DiagnosticSeverity sev = DiagnosticMarkerHelper.severityAtOffset(
+                activeDiagnostics, event.getCharacterIndex()).orElse(DiagnosticSeverity.ERROR);
+            switch (sev) {
+                case ERROR -> diagnosticPopupLabel.getStyleClass().add("diagnostic-hover-error");
+                case WARNING -> diagnosticPopupLabel.getStyleClass().add("diagnostic-hover-warning");
+                case INFO -> diagnosticPopupLabel.getStyleClass().add("diagnostic-hover-info");
+            }
+            diagnosticPopup.show(
+                codeArea.getScene().getWindow(),
+                event.getScreenPosition().getX() + 12,
+                event.getScreenPosition().getY() + 16
+            );
+        });
+        codeArea.addEventHandler(MouseOverTextEvent.MOUSE_OVER_TEXT_END, event -> diagnosticPopup.hide());
+        codeArea.setOnMouseExited(event -> diagnosticPopup.hide());
     }
 
     private void syncFromSharedDocument(String newText) {
@@ -314,6 +393,10 @@ public final class RichTextEditorSurface implements EditorSurface {
         }
         applyingExternalSync = true;
         try {
+            if (!activeDiagnostics.isEmpty()) {
+                activeDiagnostics = List.of();
+                diagnosticPopup.hide();
+            }
             int caret = Math.max(0, Math.min(codeArea.getCaretPosition(), newText.length()));
             codeArea.replaceText(newText);
             codeArea.moveTo(caret);
@@ -396,7 +479,8 @@ public final class RichTextEditorSurface implements EditorSurface {
             bracketColors,
             highlightTrailing,
             activeSearchMatches,
-            activeSearchIndex
+            activeSearchIndex,
+            activeDiagnostics
         );
         codeArea.setStyleSpans(0, merged);
     }
@@ -446,6 +530,22 @@ public final class RichTextEditorSurface implements EditorSurface {
         } else {
             foldBtn.setMouseTransparent(true);
             foldBtn.setVisible(false);
+        }
+
+        Optional<DiagnosticSeverity> lineDiagSeverity = DiagnosticMarkerHelper.highestSeverityForLine(
+            activeDiagnostics, paragraphIndex);
+        if (lineDiagSeverity.isPresent()) {
+            Circle diagDot = new Circle(3.5);
+            String dotClass = switch (lineDiagSeverity.get()) {
+                case HINT -> "editor-gutter-diag-hint";
+                case ERROR -> "editor-gutter-diag-error";
+                case WARNING -> "editor-gutter-diag-warning";
+                default -> "editor-gutter-diag-info";
+            };
+            diagDot.getStyleClass().add(dotClass);
+            row.getChildren().add(diagDot);
+            DiagnosticMarkerHelper.tooltipForLine(activeDiagnostics, paragraphIndex)
+                .ifPresent(tip -> Tooltip.install(row, new Tooltip(tip)));
         }
 
         row.getChildren().addAll(lineNumLabel, foldBtn);

@@ -21,6 +21,22 @@
 ## Milestone 06B — RKCC Java Compiler Integration, Acceleration/Optimization Contracts & Benchmarking
 **Status**: Completed (Awaiting supervisor review — local commits on `krishna/editor-workspace`, not pushed)
 
+## Milestone 07 — UI Polish, Navigation, Diagnostics & Responsiveness
+**Status**: Completed (Awaiting review — branch `riya/studio-ux`, PR prepared for Krishna)
+
+### Completed Deliverables (Milestone 07)
+- [x] **Window & Header**: active filename, unsaved `*` indicator, Exit Full Screen button, `F11` toggle with the decorated window preserved.
+- [x] **Navigation**: `NavigationHistory` with Back/Forward (`Alt+Left/Right`) and Go menu state; **Go to Symbol** via `StructureNavigator.listSymbols` and `SymbolPickerOverlay`.
+- [x] **Inline Diagnostics**: `DiagnosticMarkerHelper`, `StyleSpanMerger`, gutter dots and hover tooltips, cleared on edit and Clean.
+- [x] **Notifications & Compiler UX**: `ToastNotificationPane`, Copy Diagnostic, friendly empty states, missing-toolchain hint.
+- [x] **Discoverability**: Keyboard Shortcuts overlay, Welcome quick-start, tab `Close Saved` and tooltips.
+- [x] **Responsiveness**: async file loading with StatusBar indicator, search debounce, Find/Go to Line focus restoration, `1000x650` layout fixes.
+- [x] **Verification**: `117` passing Maven tests (`mvn clean verify`, `34` test classes, `0` failures, `0` errors, `0` skipped, finished `2026-12-21T11:56:25+05:30`) and `9` desktop screenshots under `docs/screenshots/milestone-07/`.
+
+### Pending / Remaining TODO Tasks (Honest Scope Boundaries)
+- [ ] `Ctrl+Shift+O` is bound to both Open Folder and Go to Symbol; Go to Symbol takes the key and Open Folder remains on `Ctrl+K, O`. Needs a team decision.
+- [ ] Very large files still build the editor view on the FX thread (the file read itself is off-thread).
+
 ### Completed Deliverables (Milestone 06B)
 - [x] **Modular Compiler Provider & Contract Layer (`rkcc.studio.compiler.*`)**: `CompilerCapabilities`, `CompilerCapabilityContractParser` (Schema v1), `CompilerContractResultParser` (`CompilerStageJsonExporter` + `javac` + `BoolCompiler`), `RkccJavaCompilerProvider`, `RkccBooleanProvider` (`modules/boolean`), and `StandardJavaProvider` (`javac`/`java`).
 - [x] **Async Process Control, Cancellation & Toolchain Security**: `CompilerProcessManager` (`1 MB` output bounds, `60s` timeout, pre/post-launch cancellation checks & tree kill), `ToolchainDetector` (`java`, `javac`, `rkcc-java`, `rkcc-boolean`, `nasm`, `gcc`, `ld`, `wsl`), `PortableCompilerConfigRepository` (`.rkcc-compiler.json` vs `~/.rkcc-studio/compiler-local.properties`), `SafeBuildCleanupService` (isolated `.rkcc-build`), and `JavaProjectTemplateService`.

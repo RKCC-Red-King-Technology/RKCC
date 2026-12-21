@@ -9,6 +9,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.SeparatorMenuItem;
+import javafx.scene.control.Tooltip;
 import javafx.scene.input.MouseButton;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
@@ -21,6 +22,7 @@ import org.kordamp.ikonli.codicons.Codicons;
 import org.kordamp.ikonli.javafx.FontIcon;
 import rkcc.studio.commands.CommandRegistry;
 import rkcc.studio.commands.StudioCommands;
+import rkcc.studio.compiler.diagnostics.CompilerDiagnostic;
 import rkcc.studio.editor.DocumentModel;
 import rkcc.studio.editor.LanguageMode;
 import rkcc.studio.language.HighlightingService;
@@ -29,7 +31,10 @@ import rkcc.studio.language.SnippetRegistry;
 import rkcc.studio.settings.EditorPreferences;
 import rkcc.studio.ui.components.FindReplaceBar;
 import rkcc.studio.ui.components.GoToLineBar;
+import rkcc.studio.ui.editor.DiagnosticMarkerHelper;
 import rkcc.studio.ui.editor.RichTextEditorSurface;
+
+import java.nio.file.Path;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -252,6 +257,25 @@ public final class EditorGroupPane extends BorderPane {
         refreshTabs();
     }
 
+    public void applyDiagnostics(Path compiledFile, List<CompilerDiagnostic> diagnostics) {
+        for (RichTextEditorSurface surface : surfacesByDocId.values()) {
+            DocumentModel doc = surface.document();
+            if (doc.isDirty() || doc.filePath() == null) {
+                surface.clearDiagnostics();
+                continue;
+            }
+            List<CompilerDiagnostic> matching = DiagnosticMarkerHelper.filterForDocument(
+                doc.filePath(), compiledFile, diagnostics);
+            surface.setDiagnostics(matching);
+        }
+    }
+
+    public void clearAllDiagnostics() {
+        for (RichTextEditorSurface surface : surfacesByDocId.values()) {
+            surface.clearDiagnostics();
+        }
+    }
+
     public void removeDocumentView(DocumentModel doc) {
         int idx = groupDocs.indexOf(doc);
         if (idx < 0) {
@@ -306,17 +330,21 @@ public final class EditorGroupPane extends BorderPane {
     }
 
     public boolean closeActivePopup() {
-        boolean closed = false;
-        if (findReplaceBar.isVisible()) {
-            findReplaceBar.hideBar();
-            closed = true;
-        }
-        if (goToLineBar.isVisible()) {
-            goToLineBar.hideBar();
-            closed = true;
-        }
-        return closed;
+    boolean closed = false;
+    if (findReplaceBar.isVisible()) {
+        findReplaceBar.hideBar();
+        closed = true;
     }
+    if (goToLineBar.isVisible()) {
+        goToLineBar.hideBar();
+        closed = true;
+    }
+    if (closed) {
+        // Focus the editor that is active right now, not the one that was active when the bar opened.
+        activeEditorSurface().ifPresent(RichTextEditorSurface::requestEditorFocus);
+    }
+    return closed;
+}
 
     public void markDocumentSaved(DocumentModel doc) {
         RichTextEditorSurface surface = surfacesByDocId.get(doc.id());
@@ -432,12 +460,19 @@ public final class EditorGroupPane extends BorderPane {
         });
 
         tab.getChildren().addAll(icon, nameLabel, dirtyDot, closeBtn);
+        Tooltip.install(tab, new Tooltip(tabTooltipText(doc)));
+        tab.addEventFilter(javafx.scene.input.MouseEvent.MOUSE_PRESSED, e -> {
+            if (e.getButton() == MouseButton.MIDDLE) {
+                e.consume();
+                Window owner = getScene() != null ? getScene().getWindow() : null;
+                javafx.application.Platform.runLater(() -> host.closeDocumentFromGroup(this, doc, owner));
+            }
+        });
+
         tab.setOnMouseClicked(e -> {
             host.onGroupFocused(this);
             if (e.getButton() == MouseButton.PRIMARY) {
                 openOrSelectDocument(doc);
-            } else if (e.getButton() == MouseButton.MIDDLE) {
-                host.closeDocumentFromGroup(this, doc, getScene() != null ? getScene().getWindow() : null);
             }
         });
 
@@ -454,9 +489,11 @@ public final class EditorGroupPane extends BorderPane {
         openSideItem.setOnAction(e -> host.openDocumentToSide(doc));
         MenuItem moveNextItem = new MenuItem("Move to Next Group");
         moveNextItem.setOnAction(e -> host.moveDocumentToNextGroup(this, doc));
+        MenuItem closeSavedItem = new MenuItem("Close Saved");
+        closeSavedItem.setOnAction(e -> closeSavedDocuments());
 
         tabMenu.getItems().addAll(
-            closeItem, closeOthersItem, closeAllItem,
+            closeItem, closeOthersItem, closeAllItem, closeSavedItem,
             new SeparatorMenuItem(),
             openSideItem, moveNextItem,
             new SeparatorMenuItem(),
@@ -528,5 +565,22 @@ public final class EditorGroupPane extends BorderPane {
             case MARKDOWN -> Codicons.BOOK;
             default -> Codicons.FILE;
         };
+    }
+
+    private static String tabTooltipText(DocumentModel doc) {
+    String path = doc.filePath() != null
+        ? doc.filePath().toString()
+        : doc.displayName() + " (not saved to disk)";
+    return "File: " + path + "\nStatus: " + (doc.isDirty() ? "Unsaved Changes" : "Saved");
+    }
+
+    /** Closes only clean tabs. Dirty tabs are never touched. */
+    private void closeSavedDocuments() {
+        Window owner = getScene() != null ? getScene().getWindow() : null;
+        for (DocumentModel d : new ArrayList<>(groupDocs)) {
+            if (!d.isDirty()) {
+                host.closeDocumentFromGroup(this, d, owner);
+            }
+        }
     }
 }

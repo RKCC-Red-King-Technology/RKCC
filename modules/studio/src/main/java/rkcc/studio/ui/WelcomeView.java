@@ -41,6 +41,9 @@ public final class WelcomeView extends ScrollPane {
     private final Consumer<RecentEntry> onOpenRecent;
     private Runnable onNewJavaProject = () -> {};
     private Runnable onCompilerSetup = () -> {};
+    private Runnable onCreateJavaFile = () -> {};
+    private Runnable onOpenSampleJava = () -> {};
+    private Runnable onShowShortcuts = () -> {};
 
     public WelcomeView(
         Runnable onNewFile,
@@ -85,6 +88,12 @@ public final class WelcomeView extends ScrollPane {
     public void setCompilerActions(Runnable onNewJavaProject, Runnable onCompilerSetup) {
         this.onNewJavaProject = onNewJavaProject != null ? onNewJavaProject : () -> {};
         this.onCompilerSetup = onCompilerSetup != null ? onCompilerSetup : () -> {};
+    }
+
+    public void setQuickStartActions(Runnable onCreateJavaFile, Runnable onOpenSampleJava, Runnable onShowShortcuts) {
+        this.onCreateJavaFile = onCreateJavaFile != null ? onCreateJavaFile : () -> {};
+        this.onOpenSampleJava = onOpenSampleJava != null ? onOpenSampleJava : () -> {};
+        this.onShowShortcuts = onShowShortcuts != null ? onShowShortcuts : () -> {};
     }
 
     private HBox buildHeroSection() {
@@ -200,7 +209,7 @@ public final class WelcomeView extends ScrollPane {
             Codicons.FOLDER_OPENED,
             "Open Folder...",
             "Select a workspace directory",
-            "Ctrl+Shift+O",
+            "Ctrl+k, O",
             true,
             onOpenFolder
         );
@@ -245,9 +254,26 @@ public final class WelcomeView extends ScrollPane {
             null
         );
 
+        ActionRowButton createJavaRow = new ActionRowButton(
+            Codicons.FILE_CODE, "Create Java File",
+            "Pick a name and get a ready-to-run Java class", "", true,
+            () -> onCreateJavaFile.run());
+
+        ActionRowButton sampleJavaRow = new ActionRowButton(
+            Codicons.CODE, "Open Sample Java File",
+            "Open a Hello World example you can compile right away", "", true,
+            () -> onOpenSampleJava.run());
+
+        ActionRowButton shortcutsRow = new ActionRowButton(
+            Codicons.BOOK, "Keyboard Shortcuts",
+            "Search every shortcut in RKCC Studio", "", true,
+            () -> onShowShortcuts.run());
         return new VBox(
             8,
             startHeading,
+            createJavaRow,
+            sampleJavaRow,
+            shortcutsRow,
             newFileRow,
             openFileRow,
             openFolderRow,
@@ -289,13 +315,18 @@ public final class WelcomeView extends ScrollPane {
         panel.getStyleClass().add("surface-panel");
         panel.getChildren().addAll(
             shortcutRow("New File", "Ctrl+N"),
-            shortcutRow("Open File", "Ctrl+O"),
+            shortcutRow("Open File", "Ctrl+K, O"),
             shortcutRow("Open Folder", "Ctrl+Shift+O"),
             shortcutRow("Save Document", "Ctrl+S"),
             shortcutRow("Return to Welcome", "Esc")
         );
-        return panel;
-    }
+
+            Button viewAll = new Button("View All Shortcuts");
+    viewAll.getStyleClass().add("header-action-button");
+    viewAll.setOnAction(e -> onShowShortcuts.run());
+    panel.getChildren().add(viewAll);
+            return panel;
+        }
 
     private static HBox shortcutRow(String labelText, String shortcutText) {
         Label actionLabel = new Label(labelText);

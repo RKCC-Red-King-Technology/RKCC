@@ -35,7 +35,7 @@ public final class ShortcutManager {
     private void registerDefaults() {
         bindGlobal(StudioCommands.NEW_FILE, new KeyCodeCombination(KeyCode.N, KeyCombination.SHORTCUT_DOWN));
         bindGlobal(StudioCommands.OPEN_FILE, new KeyCodeCombination(KeyCode.O, KeyCombination.SHORTCUT_DOWN));
-        bindGlobal(StudioCommands.OPEN_FOLDER, new KeyCodeCombination(KeyCode.O, KeyCombination.SHORTCUT_DOWN, KeyCombination.SHIFT_DOWN));
+        // bindGlobal(StudioCommands.OPEN_FOLDER, new KeyCodeCombination(KeyCode.O, KeyCombination.SHORTCUT_DOWN, KeyCombination.SHIFT_DOWN));
         bindGlobal(StudioCommands.SAVE, new KeyCodeCombination(KeyCode.S, KeyCombination.SHORTCUT_DOWN));
         bindGlobal(StudioCommands.SAVE_AS, new KeyCodeCombination(KeyCode.S, KeyCombination.SHORTCUT_DOWN, KeyCombination.SHIFT_DOWN));
         bindGlobal(StudioCommands.CLOSE_EDITOR, new KeyCodeCombination(KeyCode.W, KeyCombination.SHORTCUT_DOWN));
@@ -47,8 +47,14 @@ public final class ShortcutManager {
         bindGlobal(StudioCommands.FIND, new KeyCodeCombination(KeyCode.F, KeyCombination.SHORTCUT_DOWN));
         bindGlobal(StudioCommands.REPLACE, new KeyCodeCombination(KeyCode.H, KeyCombination.SHORTCUT_DOWN));
         bindGlobal(StudioCommands.FIND_IN_FILES, new KeyCodeCombination(KeyCode.F, KeyCombination.SHORTCUT_DOWN, KeyCombination.SHIFT_DOWN));
+        bindGlobal(StudioCommands.REPLACE_IN_FILES, new KeyCodeCombination(KeyCode.H, KeyCombination.SHORTCUT_DOWN, KeyCombination.SHIFT_DOWN));
         bindGlobal(StudioCommands.GO_TO_FILE, new KeyCodeCombination(KeyCode.P, KeyCombination.SHORTCUT_DOWN));
         bindGlobal(StudioCommands.GO_TO_LINE, new KeyCodeCombination(KeyCode.G, KeyCombination.SHORTCUT_DOWN));
+        bindGlobal(StudioCommands.GO_TO_SYMBOL, new KeyCodeCombination(KeyCode.O, KeyCombination.SHORTCUT_DOWN, KeyCombination.SHIFT_DOWN));
+
+        bindGlobal(StudioCommands.NAVIGATE_BACK, new KeyCodeCombination(KeyCode.LEFT, KeyCombination.ALT_DOWN));
+        bindGlobal(StudioCommands.NAVIGATE_FORWARD, new KeyCodeCombination(KeyCode.RIGHT, KeyCombination.ALT_DOWN));
+
         bindGlobal(StudioCommands.ZOOM_IN, new KeyCodeCombination(KeyCode.EQUALS, KeyCombination.SHORTCUT_DOWN));
         bindGlobal(StudioCommands.ZOOM_OUT, new KeyCodeCombination(KeyCode.MINUS, KeyCombination.SHORTCUT_DOWN));
         bindGlobal(StudioCommands.ZOOM_RESET, new KeyCodeCombination(KeyCode.DIGIT0, KeyCombination.SHORTCUT_DOWN));

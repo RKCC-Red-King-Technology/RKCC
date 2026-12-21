@@ -21,11 +21,13 @@ import rkcc.studio.app.StudioMetadata;
 import rkcc.studio.commands.CommandRegistry;
 import rkcc.studio.commands.StudioCommand;
 import rkcc.studio.commands.StudioCommands;
+import rkcc.studio.language.StructureNavigator;
 import rkcc.studio.compiler.acceleration.AccelerationConfiguration;
 import rkcc.studio.compiler.benchmark.BenchmarkRequest;
 import rkcc.studio.compiler.benchmark.CompilationMetrics;
 import rkcc.studio.compiler.capabilities.CompilerCapabilities;
 import rkcc.studio.compiler.capabilities.OptimizationLevel;
+import rkcc.studio.compiler.diagnostics.CompilerDiagnostic;
 import rkcc.studio.compiler.execution.CompilationResult;
 import rkcc.studio.compiler.optimization.OptimizationConfiguration;
 import rkcc.studio.ui.compiler.CompilerDeveloperToolsPane;
@@ -46,8 +48,10 @@ import rkcc.studio.ui.components.BreadcrumbBar;
 import rkcc.studio.ui.components.CommandPaletteOverlay;
 import rkcc.studio.ui.components.LanguagePickerOverlay;
 import rkcc.studio.ui.components.QuickFileSearchOverlay;
+import rkcc.studio.ui.components.SymbolPickerOverlay;
 import rkcc.studio.ui.components.SnippetPickerOverlay;
 import rkcc.studio.ui.components.StatusBar;
+import rkcc.studio.ui.components.ToastNotificationPane;
 import rkcc.studio.ui.editor.RichTextEditorSurface;
 import rkcc.studio.ui.layout.ActivityRail;
 import rkcc.studio.ui.layout.DeveloperDock;
@@ -61,6 +65,10 @@ import rkcc.studio.workspace.FileWatcherService;
 import rkcc.studio.workspace.RecentEntry;
 import rkcc.studio.workspace.WorkspaceModel;
 import rkcc.studio.workspace.WorkspaceSummary;
+import rkcc.studio.editor.NavigationHistory;
+import rkcc.studio.search.WorkspaceSearchService;
+import rkcc.studio.ui.components.KeyboardShortcutsOverlay;
+import java.util.ArrayList;
 
 import java.io.File;
 import java.io.IOException;
@@ -76,6 +84,12 @@ import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import javafx.concurrent.Task;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
+import javafx.scene.control.ScrollPane;
+import javafx.scene.layout.Region;
 
 /**
  * Complete Midnight Violet IDE shell coordinating menus, activity rail, collapsible/resizable
@@ -109,7 +123,14 @@ public final class MainShell extends StackPane {
     private final QuickFileSearchOverlay quickFileSearchOverlay;
     private final LanguagePickerOverlay languagePickerOverlay;
     private final SnippetPickerOverlay snippetPickerOverlay;
+    private final SymbolPickerOverlay symbolPickerOverlay;
+    private final KeyboardShortcutsOverlay shortcutsOverlay;
     private final FileWatcherService fileWatcherService;
+    private final NavigationHistory navigationHistory = new NavigationHistory();
+
+    private final ToastNotificationPane toastPane = new ToastNotificationPane();
+    private boolean quietSave = false;
+
     private final Set<Path> suppressedWatchPaths = Collections.synchronizedSet(new HashSet<>());
     private final ScheduledExecutorService watchSuppressionScheduler = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "rkcc-watch-suppression");
@@ -127,6 +148,17 @@ public final class MainShell extends StackPane {
     private double savedSidebarDivider = 0.23;
     private double savedDockDivider = 0.68;
     private double savedExplorerDivider = 0.64;
+    private boolean navigatingFromHistory = false;
+    private List<CompilerDiagnostic> latestDiagnostics = List.of();
+    private Path latestCompiledFile;
+    private static final long LARGE_FILE_BYTES = 2L * 1024 * 1024;
+    private static final long SHOW_LOADING_BYTES = 256L * 1024; // smaller files load silently
+    private final Set<Path> pendingLoads = new HashSet<>();
+    private final ExecutorService fileLoadExecutor = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "rkcc-file-loader");
+        t.setDaemon(true);
+        return t;
+    });
 
     public MainShell(Stage stage, ServiceRegistry services) {
         this.stage = stage;
@@ -139,6 +171,14 @@ public final class MainShell extends StackPane {
         this.statusBar = new StatusBar();
         this.statusBar.setOnLanguageClicked(this::openLanguagePicker);
         notifications.setStatusSink((level, msg) -> statusBar.setStatus(mapLevel(level), msg));
+
+        notifications.setToastSink(toast -> {
+        if (Platform.isFxApplicationThread()) {
+            toastPane.show(toast);
+        } else {
+            Platform.runLater(() -> toastPane.show(toast));
+        }
+    });
 
         this.welcomeView = new WelcomeView(
             this::newFileAction,
@@ -198,6 +238,8 @@ public final class MainShell extends StackPane {
             services.workspaceManager(),
             this::openSearchMatch
         );
+
+        this.workspaceSearchPane.setOpenBufferAdapter(createOpenBufferAdapter());
         this.sidebarPane.attachWorkspaceViews(explorerTreeView, workspaceSearchPane);
 
         this.developerDock = new DeveloperDock(notifications, this::toggleDeveloperDock);
@@ -208,6 +250,7 @@ public final class MainShell extends StackPane {
             this::navigateToFileLocation
         );
         this.developerDock.attachCompilerTabs(dockCompilerTabs);
+        dockCompilerTabs.setOnConfigureToolchain(() -> openSidebarSection(ActivityRail.Section.COMPILER_TOOLS));
 
         this.compilerExplorerPane = new CompilerExplorerPane(
             services.compilerService(),
@@ -234,6 +277,11 @@ public final class MainShell extends StackPane {
             this::newJavaProjectAction,
             () -> openSidebarSection(ActivityRail.Section.COMPILER_TOOLS)
         );
+        this.welcomeView.setQuickStartActions(
+            this::createJavaFileAction,
+            this::openSampleJavaAction,
+            this::openShortcutsOverlay
+        );
         this.activityRail = new ActivityRail(this::handleActivityRailSelection);
 
         this.menuBar = new StudioMenuBar(
@@ -248,7 +296,8 @@ public final class MainShell extends StackPane {
             this::openCommandPalette,
             this::toggleSidebar,
             this::toggleDeveloperDock,
-            this::closeActiveFolder
+            this::closeActiveFolder,
+            () -> stage.setFullScreen(false)
         );
         this.commandPalette = new CommandPaletteOverlay(
             services.commandRegistry(),
@@ -275,7 +324,21 @@ public final class MainShell extends StackPane {
             snippet -> activeSurface().ifPresent(s -> s.insertSnippet(snippet)),
             () -> editorWorkspace.activeEditorSurface().ifPresent(RichTextEditorSurface::requestEditorFocus)
         );
+
+        this.symbolPickerOverlay = new SymbolPickerOverlay(
+            this::goToSymbol, // or your jump-to-symbol method
+            () -> editorWorkspace.activeEditorSurface().ifPresent(RichTextEditorSurface::requestEditorFocus)
+        );
+        this.shortcutsOverlay = new KeyboardShortcutsOverlay(
+            this::collectShortcutEntries,
+            () -> editorWorkspace.activeEditorSurface().ifPresent(RichTextEditorSurface::requestEditorFocus)
+        );
         this.fileWatcherService = createFileWatcher();
+
+        stage.fullScreenProperty().addListener((obs, wasFull, isFull) -> {
+            header.setFullScreen(isFull);
+            syncShellState();
+        });
 
         editorExplorerSplit.setOrientation(Orientation.HORIZONTAL);
         editorExplorerSplit.getStyleClass().add("studio-split-pane");
@@ -294,14 +357,40 @@ public final class MainShell extends StackPane {
         HBox workbenchRow = new HBox(activityRail, horizontalSplit);
         HBox.setHgrow(horizontalSplit, Priority.ALWAYS);
 
-        VBox topHeaderStack = new VBox(header, compilerToolbar);
+        ScrollPane toolbarScroll = new ScrollPane(compilerToolbar);
+
+        toolbarScroll.setFitToWidth(true);
+        toolbarScroll.setFitToHeight(false);
+
+        toolbarScroll.setPrefViewportHeight(44);
+        toolbarScroll.setMinHeight(Region.USE_PREF_SIZE);
+        toolbarScroll.setMaxHeight(Region.USE_PREF_SIZE);
+
+        toolbarScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        toolbarScroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        toolbarScroll.getStyleClass().add("compiler-toolbar-scroll");
+
+        VBox topHeaderStack = new VBox(header, toolbarScroll);
+        topHeaderStack.setSpacing(0);
 
         BorderPane mainLayout = new BorderPane();
         mainLayout.setTop(topHeaderStack);
         mainLayout.setCenter(workbenchRow);
         mainLayout.setBottom(statusBar);
 
-        getChildren().addAll(mainLayout, commandPalette, quickFileSearchOverlay, languagePickerOverlay, snippetPickerOverlay);
+        getChildren().addAll(mainLayout, commandPalette, quickFileSearchOverlay, languagePickerOverlay, snippetPickerOverlay, symbolPickerOverlay, shortcutsOverlay, toastPane);
+
+                
+        // sceneProperty().addListener((obs, oldScene, newScene) -> {
+        //     if (newScene != null) {
+        //         newScene.addEventFilter(javafx.scene.input.KeyEvent.KEY_PRESSED, e -> {
+        //             if (e.getCode() == javafx.scene.input.KeyCode.F11) {
+        //                 stage.setFullScreen(!stage.isFullScreen());
+        //                 e.consume();
+        //             }
+        //         });
+        //     }
+        // });
 
         configureExternalDropTarget();
         services.workspaceManager().addWorkspaceListener(this::onWorkspaceModelChanged);
@@ -328,6 +417,9 @@ public final class MainShell extends StackPane {
         updateExtensionsSidebarSummary();
         services.compilerService().addCompilationListener(res ->
             Platform.runLater(() -> {
+                latestCompiledFile = res.sourceFile();
+                latestDiagnostics = res.diagnostics();
+                editorWorkspace.applyDiagnostics(res.sourceFile(), res.diagnostics());
                 dockCompilerTabs.onCompilationCompleted(res);
                 compilerExplorerPane.updateFromCompilation(res, services.compilerService().activeCapabilities());
                 if (res.assemblyText() != null || !res.tokens().isEmpty() || res.astRoot() != null) {
@@ -342,6 +434,7 @@ public final class MainShell extends StackPane {
                     res.success() ? NotificationService.Level.SUCCESS : NotificationService.Level.ERROR,
                     res.summaryMessage()
                 );
+                announceCompilation(res);
                 compilerToolbar.refreshStates();
                 syncShellState();
             }));
@@ -407,6 +500,7 @@ public final class MainShell extends StackPane {
         }
         services.compilerService().shutdown();
         watchSuppressionScheduler.shutdownNow();
+        fileLoadExecutor.shutdownNow();
         return true;
     }
 
@@ -545,6 +639,10 @@ public final class MainShell extends StackPane {
         reg.register(cmd(StudioCommands.FIND_IN_FILES, "Edit", "Find in Files...", "Search text across all workspace files",
             shortcuts.displayTextFor(StudioCommands.FIND_IN_FILES),
             () -> true, this::openWorkspaceSearch));
+
+        reg.register(cmd(StudioCommands.REPLACE_IN_FILES, "Edit", "Replace in Files...", "Search and replace text across all workspace files",
+            shortcuts.displayTextFor(StudioCommands.REPLACE_IN_FILES),
+            () -> true, this::openWorkspaceReplace));
         reg.register(cmd(StudioCommands.EXPLORER_RENAME, "Explorer", "Rename Selected Item", "Rename selected file or folder in Explorer",
             "F2", this::isExplorerFocused, () -> explorerTreeView.renameSelected()));
         reg.register(cmd(StudioCommands.EXPLORER_DELETE, "Explorer", "Delete Selected Item", "Delete selected file or folder in Explorer",
@@ -727,6 +825,18 @@ public final class MainShell extends StackPane {
         reg.register(cmd(StudioCommands.GO_TO_LINE, "Go", "Go to Line...", "Jump cursor to a specific line number",
             shortcuts.displayTextFor(StudioCommands.GO_TO_LINE),
             () -> activeSurface().isPresent(), editorWorkspace::openGoToLine));
+
+        reg.register(cmd(StudioCommands.GO_TO_SYMBOL,"Go","Go to Symbol...","Jump to a class, method, function, or heading in the active file",
+            shortcuts.displayTextFor(StudioCommands.GO_TO_SYMBOL),
+            () -> activeSurface().isPresent(),this::openSymbolPicker));
+   
+        reg.register(cmd(StudioCommands.NAVIGATE_BACK, "Go", "Navigate Back", "Return to the previous editor location",
+            shortcuts.displayTextFor(StudioCommands.NAVIGATE_BACK),
+            navigationHistory::canGoBack, () -> navigateHistory(true)));
+        reg.register(cmd(StudioCommands.NAVIGATE_FORWARD, "Go", "Navigate Forward", "Move to the next editor location",
+            shortcuts.displayTextFor(StudioCommands.NAVIGATE_FORWARD),
+            navigationHistory::canGoForward, () -> navigateHistory(false)));
+
         reg.register(cmd(StudioCommands.SWITCH_DOCUMENT, "Go", "Switch Document", "Cycle to the next open document tab",
             "Ctrl+Tab", () -> documentManager.openDocuments().size() > 1, editorWorkspace::switchNextDocument));
         reg.register(cmd(StudioCommands.CLOSE_POPUP, "View", "Close Active Popup", "Close Command Palette or Find/Go to Line overlay",
@@ -822,7 +932,7 @@ public final class MainShell extends StackPane {
         reg.register(cmd(StudioCommands.HELP_GETTING_STARTED, "Help", "Getting Started", "Show RKCC Studio getting started guide",
             "", () -> true, this::showGettingStartedDialog));
         reg.register(cmd(StudioCommands.HELP_KEYBOARD_SHORTCUTS, "Help", "Keyboard Shortcuts", "View supported keyboard shortcuts",
-            "", () -> true, this::showShortcutsDialog));
+            "", () -> true, this::openShortcutsOverlay));
         reg.register(cmd(StudioCommands.HELP_DOCUMENTATION, "Help", "Documentation", "Open studio documentation overview",
             "", () -> true, this::showDocumentationDialog));
         reg.register(cmd(StudioCommands.HELP_REPORT_ISSUE, "Help", "Report an Issue", "View RKCC repository issue reporting info",
@@ -956,19 +1066,82 @@ public final class MainShell extends StackPane {
     }
 
     public void openFilePath(Path filePath) {
-        try {
-            DocumentModel doc = documentManager.openFile(filePath);
-            editorWorkspace.openOrSelectDocument(doc);
-            if (doc.filePath() != null && doc.filePath().getParent() != null) {
-                fileWatcherService.watchDirectory(doc.filePath().getParent());
-            }
-            refreshRecentProjects();
-            notifications.notify(NotificationService.Level.INFO, "Opened file: " + doc.filePath());
-        } catch (IOException ex) {
-            reportError("Unable to open file", ex);
+    openFilePath(filePath, null);
+}
+
+/** Reads off the FX thread, then updates the UI. onFinished gets empty if loading failed or was skipped. */
+public void openFilePath(Path filePath, Consumer<Optional<DocumentModel>> onFinished) {
+    Path normalized = filePath.toAbsolutePath().normalize();
+    String name = normalized.getFileName() != null ? normalized.getFileName().toString() : normalized.toString();
+
+    Optional<DocumentModel> already = documentManager.findByPath(normalized);
+    if (already.isPresent()) {
+        saveCurrentPosition();
+        finishOpen(already.get());
+        if (onFinished != null) {
+            onFinished.accept(already);
         }
+        return;
+    }
+    if (!pendingLoads.add(normalized)) {
+        notifications.notify(NotificationService.Level.INFO, "Already loading " + name);
+        if (onFinished != null) {
+            onFinished.accept(Optional.empty());
+        }
+        return;
+    }
+    saveCurrentPosition();
+
+    long size = -1;
+    try {
+        size = Files.size(normalized);
+    } catch (IOException ignored) {
+    }
+    if (size >= SHOW_LOADING_BYTES) {
+        statusBar.showLoading(name, size, size >= LARGE_FILE_BYTES);
     }
 
+    Task<FileDocumentData> task = new Task<>() {
+        @Override
+        protected FileDocumentData call() throws Exception {
+            return services.workspaceService().readFileDocument(normalized);
+        }
+    };
+    task.setOnSucceeded(e -> {
+        pendingLoads.remove(normalized);
+        statusBar.hideLoading();
+        DocumentModel doc = documentManager.openLoaded(task.getValue());
+        finishOpen(doc);
+        if (onFinished != null) {
+            onFinished.accept(Optional.of(doc));
+        }
+    });
+    task.setOnFailed(e -> {
+        pendingLoads.remove(normalized);
+        Throwable ex = task.getException();
+        statusBar.showLoadingError("Could not load " + name);
+        reportError("Unable to open file", ex instanceof IOException io
+            ? io
+            : new IOException(ex != null && ex.getMessage() != null ? ex.getMessage() : "Unexpected error", ex));
+        if (onFinished != null) {
+            onFinished.accept(Optional.empty());
+        }
+    });
+    fileLoadExecutor.execute(task);
+}
+
+private void finishOpen(DocumentModel doc) {
+    editorWorkspace.openOrSelectDocument(doc);
+    if (!latestDiagnostics.isEmpty()) {
+        editorWorkspace.applyDiagnostics(latestCompiledFile, latestDiagnostics);
+    }
+    Platform.runLater(() -> recordLocation(true));
+    if (fileWatcherService != null && doc.filePath() != null && doc.filePath().getParent() != null) {
+        fileWatcherService.watchDirectory(doc.filePath().getParent());
+    }
+    refreshRecentProjects();
+    notifications.notify(NotificationService.Level.INFO, "Opened file: " + doc.filePath());
+}
     public void openFolderPath(Path folderPath) {
         Path normalized = folderPath.toAbsolutePath().normalize();
         WorkspaceModel current = services.workspaceManager().currentWorkspace();
@@ -1069,7 +1242,7 @@ public final class MainShell extends StackPane {
             documentManager.saveDocument(doc);
             editorWorkspace.markDocumentSaved(doc);
             refreshRecentProjects();
-            notifications.notify(NotificationService.Level.SUCCESS, "Saved file: " + doc.filePath());
+            announceSaved(doc.displayName(), doc.filePath());
             return true;
         } catch (IOException ex) {
             reportError("Unable to save file", ex);
@@ -1120,7 +1293,7 @@ public final class MainShell extends StackPane {
                 fileWatcherService.watchDirectory(target.getParent());
             }
             refreshRecentProjects();
-            notifications.notify(NotificationService.Level.SUCCESS, "Saved file: " + target);
+           announceSaved(target.getFileName().toString(), target);
             return true;
         } catch (IOException ex) {
             reportError("Unable to save file", ex);
@@ -1152,7 +1325,12 @@ public final class MainShell extends StackPane {
         }
         activeEditorDoc().ifPresent(doc -> {
             if (doc.isDirty() && doc.filePath() != null) {
-                saveDocument(doc);
+                quietSave = true;
+                try {
+                    saveDocument(doc);
+                } finally {
+                    quietSave = false;
+                }
             }
         });
     }
@@ -1364,6 +1542,29 @@ public final class MainShell extends StackPane {
         snippetPickerOverlay.openOverlay();
     }
 
+    private List<StructureNavigator.Symbol> extractSymbolsForActiveFile(RichTextEditorSurface surface) {
+    String text = activeEditorDoc()
+        .map(DocumentModel::currentText)
+        .orElse("");
+    var lang = surface.activeLanguage();
+    return StructureNavigator.listSymbols(text, lang);
+}
+
+    private void openSymbolPicker() {
+        activeSurface().ifPresent(surface -> {
+            List<StructureNavigator.Symbol> symbols = extractSymbolsForActiveFile(surface);
+            symbolPickerOverlay.openOverlay(symbols);
+        });
+    }
+
+    private void goToSymbol(StructureNavigator.Symbol symbol) {
+        if (symbol == null) {
+            return;
+        }
+        int line = Math.max(0, symbol.lineNumber() - 1);
+        activeSurface().ifPresent(surface -> surface.goToLine(line, 0));
+    }
+
     private void applySelectedLanguageOverride(String languageId) {
         activeEditorDoc().ifPresent(doc -> {
             if (languageId == null) {
@@ -1385,12 +1586,21 @@ public final class MainShell extends StackPane {
         sidebarPane.focusWorkspaceSearch();
     }
 
+    private void openWorkspaceReplace() {
+        openWorkspaceSearch();
+        if (workspaceSearchPane != null) {
+            workspaceSearchPane.focusReplaceInput();
+        }
+    }
+
     private boolean hasActivePopup() {
         return commandPalette.isVisible()
             || quickFileSearchOverlay.isVisible()
             || languagePickerOverlay.isVisible()
             || snippetPickerOverlay.isVisible()
-            || editorWorkspace.activeEditorSurface().isPresent();
+            || editorWorkspace.activeEditorSurface().isPresent()
+            || symbolPickerOverlay.isVisible()
+            || shortcutsOverlay.isVisible();
     }
 
     private boolean closeActivePopups() {
@@ -1410,6 +1620,14 @@ public final class MainShell extends StackPane {
             snippetPickerOverlay.hideOverlay();
             return true;
         }
+        if (symbolPickerOverlay.isVisible()) {
+            symbolPickerOverlay.hideOverlay();
+            return true;
+        }
+        if (shortcutsOverlay.isVisible()) {
+            shortcutsOverlay.hideOverlay();
+            return true;
+        }
         return editorWorkspace.closeActivePopup();
     }
 
@@ -1417,6 +1635,7 @@ public final class MainShell extends StackPane {
         if (menuBar == null || sidebarPane == null) {
             return;
         }
+        recordLocation(false);
         menuBar.syncStates(stage.isFullScreen());
         sidebarPane.refresh();
 
@@ -1429,6 +1648,8 @@ public final class MainShell extends StackPane {
         if (activeSurface.isPresent()) {
             RichTextEditorSurface surface = activeSurface.get();
             DocumentModel doc = surface.document();
+            header.setActiveFile(doc.displayName());
+            header.setDirty(doc.isDirty());
             breadcrumbBar.update(workspace, doc);
             statusBar.updateDocumentMetrics(
                 doc,
@@ -1438,11 +1659,14 @@ public final class MainShell extends StackPane {
                 surface.selectedCharacterCount(),
                 services.preferences().indentationSummary()
             );
-            String dirtyPrefix = doc.isDirty() ? "* " : "";
-            stage.setTitle(dirtyPrefix + doc.displayName() + " — " + StudioMetadata.APP_NAME);
+            String dirtySuffix = doc.isDirty() ? " *" : "";
+stage.setTitle(doc.displayName() + dirtySuffix + " — " + StudioMetadata.APP_NAME);
         } else {
+            header.setActiveFile(null);
+            header.setDirty(false);
             breadcrumbBar.clear();
             statusBar.clearDocumentMetrics();
+            
             String context = editorWorkspace.activeSpecialView()
                 .map(kind -> switch (kind) {
                     case WELCOME -> "Welcome";
@@ -1732,8 +1956,10 @@ public final class MainShell extends StackPane {
 
     private void openSearchMatch(Path file, int oneBasedLine, int oneBasedColumn, int matchLength) {
         try {
+            saveCurrentPosition();
             DocumentModel doc = documentManager.openFile(file);
             editorWorkspace.jumpToLocation(doc, oneBasedLine, oneBasedColumn, matchLength);
+            Platform.runLater(() -> recordLocation(true));
             if (doc.filePath() != null && doc.filePath().getParent() != null && fileWatcherService != null) {
                 fileWatcherService.watchDirectory(doc.filePath().getParent());
             }
@@ -1743,6 +1969,56 @@ public final class MainShell extends StackPane {
         } catch (IOException ex) {
             reportError("Unable to open search result", ex);
         }
+    }
+
+    private WorkspaceSearchService.OpenBufferAdapter createOpenBufferAdapter() {
+        return new WorkspaceSearchService.OpenBufferAdapter() {
+            @Override
+            public Optional<String> readOpenBuffer(Path file) {
+                if (Platform.isFxApplicationThread()) {
+                    return documentManager.findByPath(file).map(DocumentModel::currentText);
+                }
+                java.util.concurrent.CompletableFuture<Optional<String>> future =
+                    new java.util.concurrent.CompletableFuture<>();
+                Platform.runLater(() -> {
+                    try {
+                        future.complete(documentManager.findByPath(file).map(DocumentModel::currentText));
+                    } catch (Throwable ex) {
+                        future.completeExceptionally(ex);
+                    }
+                });
+                return future.join();
+            }
+
+            @Override
+            public boolean applyToOpenBuffer(Path file, String updatedLfText, int replacementsInFile) {
+                Runnable applyTask = () -> documentManager.findByPath(file).ifPresent(doc -> {
+                    doc.updateText(updatedLfText, "replaceInFiles");
+                    syncShellState();
+                });
+                if (Platform.isFxApplicationThread()) {
+                    boolean exists = documentManager.findByPath(file).isPresent();
+                    if (exists) {
+                        applyTask.run();
+                    }
+                    return exists;
+                }
+                java.util.concurrent.CompletableFuture<Boolean> future =
+                    new java.util.concurrent.CompletableFuture<>();
+                Platform.runLater(() -> {
+                    try {
+                        boolean exists = documentManager.findByPath(file).isPresent();
+                        if (exists) {
+                            applyTask.run();
+                        }
+                        future.complete(exists);
+                    } catch (Throwable ex) {
+                        future.completeExceptionally(ex);
+                    }
+                });
+                return future.join();
+            }
+        };
     }
 
     private boolean hasUnsavedDocumentsUnder(Path target) {
@@ -1794,7 +2070,7 @@ public final class MainShell extends StackPane {
         WorkspaceModel workspace = services.workspaceManager().currentWorkspace();
         List<Path> openFiles = documentManager.openDocuments().stream()
             .map(DocumentModel::filePath)
-            .filter(java.util.Objects::nonNull)
+            .filter(java.util.Objects::nonNull)  
             .toList();
         Path activeFile = documentManager.activeDocument().map(DocumentModel::filePath).orElse(null);
 
@@ -1871,19 +2147,29 @@ public final class MainShell extends StackPane {
             if (!state.workspaceFolders().isEmpty()) {
                 services.workspaceManager().openFolders(state.workspaceFolders());
             }
-            for (Path file : state.openFiles()) {
-                if (Files.isRegularFile(file)) {
-                    openFilePath(file);
-                    Integer savedOffset = state.cursorOffsets().get(file.toString());
-                    if (savedOffset != null && savedOffset > 0) {
-                        editorWorkspace.activeEditorSurface().ifPresent(surface ->
-                            surface.selectRange(savedOffset, savedOffset));
-                    }
+            List<Path> toOpen = state.openFiles().stream().filter(Files::isRegularFile).toList();
+    Runnable selectActive = () -> {
+        if (state.activeFile() != null && Files.isRegularFile(state.activeFile())) {
+            documentManager.findByPath(state.activeFile()).ifPresent(editorWorkspace::openOrSelectDocument);
+        }
+    };
+    if (toOpen.isEmpty()) {
+        selectActive.run();
+    }
+    AtomicInteger remaining = new AtomicInteger(toOpen.size());
+    for (Path file : toOpen) {
+        openFilePath(file, result -> {
+            result.ifPresent(doc -> {
+                Integer savedOffset = state.cursorOffsets().get(file.toString());
+                if (savedOffset != null && savedOffset > 0) {
+                    editorWorkspace.activeEditorSurface().ifPresent(s -> s.selectRange(savedOffset, savedOffset));
                 }
+            });
+            if (remaining.decrementAndGet() == 0) {
+                selectActive.run();
             }
-            if (state.activeFile() != null && Files.isRegularFile(state.activeFile())) {
-                documentManager.findByPath(state.activeFile()).ifPresent(editorWorkspace::openOrSelectDocument);
-            }
+        });
+}
             setSidebarVisible(state.sidebarVisible());
             if (state.sidebarVisible() && stage.getWidth() > 0) {
                 double ratio = Math.max(0.14, Math.min(0.45, state.sidebarWidth() / stage.getWidth()));
@@ -1931,29 +2217,85 @@ public final class MainShell extends StackPane {
             return;
         }
         try {
+            saveCurrentPosition();
             DocumentModel doc = documentManager.openFile(filePath);
             if (line > 0) {
                 editorWorkspace.jumpToLocation(doc, line, Math.max(1, col), 0);
             } else {
                 editorWorkspace.openOrSelectDocument(doc);
             }
+            Platform.runLater(() -> recordLocation(true));
             refreshRecentProjects();
         } catch (IOException ex) {
             reportError("Unable to open diagnostic location", ex);
         }
     }
 
-    private void newJavaProjectAction() {
-        NewJavaProjectDialog.showAndCreate(stage, services.compilerService())
-            .ifPresent(created -> {
-                openFolderPath(created.projectDirectory());
-                openFilePath(created.mainSourceFile());
-                notifications.notify(
-                    NotificationService.Level.SUCCESS,
-                    "Created project '" + created.projectDirectory().getFileName() + "'"
-                );
-            });
+    private Optional<NavigationHistory.Location> currentLocation() {
+    return activeSurface()
+        .filter(s -> s.document().filePath() != null)
+        .map(s -> new NavigationHistory.Location(
+            s.document().filePath(), s.currentLine(), s.currentColumn()));
+}
+
+/** Records the caret position. Small moves in the same file only update the current entry. */
+    private void recordLocation(boolean force) {
+        if (navigatingFromHistory) {
+            return;
+        }
+        currentLocation().ifPresent(loc -> {
+            var cur = navigationHistory.current();
+            if (force || cur.isEmpty()
+                || !cur.get().file().equals(loc.file())
+                || Math.abs(cur.get().line() - loc.line()) >= 10) {
+                navigationHistory.record(loc);
+            } else {
+                navigationHistory.updateCurrent(loc);
+            }
+        });
     }
+
+    /** Saves where the user is right now, so Back/Forward can return here. */
+    private void saveCurrentPosition() {
+        if (!navigatingFromHistory) {
+            currentLocation().ifPresent(navigationHistory::updateCurrent);
+        }
+    }
+
+    private void navigateHistory(boolean back) {
+        saveCurrentPosition();
+        Optional<NavigationHistory.Location> target =
+            back ? navigationHistory.back() : navigationHistory.forward();
+        target.ifPresent(loc -> {
+            navigatingFromHistory = true;
+            try {
+                if (!Files.isRegularFile(loc.file())) {
+                    notifications.notify(NotificationService.Level.WARNING,
+                        "File no longer exists: " + loc.file().getFileName());
+                    return;
+                }
+                DocumentModel doc = documentManager.openFile(loc.file());
+                editorWorkspace.jumpToLocation(doc, loc.line(), Math.max(1, loc.column()), 0);
+            } catch (IOException ex) {
+                reportError("Unable to navigate", ex);
+            } finally {
+                Platform.runLater(() -> navigatingFromHistory = false);
+            }
+        });
+        syncShellState();
+    }
+
+        private void newJavaProjectAction() {
+            NewJavaProjectDialog.showAndCreate(stage, services.compilerService())
+                .ifPresent(created -> {
+                    openFolderPath(created.projectDirectory());
+                    openFilePath(created.mainSourceFile());
+                    notifications.notify(
+                        NotificationService.Level.SUCCESS,
+                        "Created project '" + created.projectDirectory().getFileName() + "'"
+                    );
+                });
+        }
 
     private Optional<Path> prepareActiveSourceForBuild() {
         Optional<DocumentModel> docOpt = activeEditorDoc();
@@ -2006,6 +2348,9 @@ public final class MainShell extends StackPane {
         }
         services.compilerService().cleanBuildAsync(anchor).thenAccept(res ->
             Platform.runLater(() -> {
+                latestDiagnostics = List.of();
+                latestCompiledFile = null;
+                editorWorkspace.clearDiagnostics();
                 notifications.notify(
                     res.success() ? NotificationService.Level.SUCCESS : NotificationService.Level.WARNING,
                     res.summary()
@@ -2081,4 +2426,150 @@ public final class MainShell extends StackPane {
             case INFO, SUCCESS -> StatusBar.StatusLevel.READY;
         };
     }
+
+    private void announceSaved(String fileName, Path path) {
+        if (quietSave) {
+            notifications.notify(NotificationService.Level.SUCCESS, "Saved file: " + path);
+        } else {
+            notifications.showSuccess("File saved successfully", fileName + " has been saved.");
+        }
+    }
+
+    private void announceCompilation(CompilationResult res) {
+        if (res.success()) {
+            notifications.showSuccess("Build completed successfully", "Your project was compiled successfully.");
+            return;
+        }
+        Optional<String> missing = DeveloperDockCompilerTabs.detectMissingTool(res);
+        if (missing.isPresent()) {
+            notifications.showError(
+                "Toolchain not configured",
+                DeveloperDockCompilerTabs.toolchainHintText(missing.get()),
+                new NotificationService.ToastAction("Configure Toolchain",
+                    () -> openSidebarSection(ActivityRail.Section.COMPILER_TOOLS)));
+            return;
+        }
+        notifications.showError(
+            "Compilation failed",
+            "There are errors in your source code. Check the Problems panel.",
+            new NotificationService.ToastAction("Open Problems",
+                () -> openDockTab(DeveloperDock.DockTab.PROBLEMS)));
+    }
+
+    private void openShortcutsOverlay() {
+    commandPalette.hidePalette();
+    quickFileSearchOverlay.hideOverlay();
+    languagePickerOverlay.hideOverlay();
+    snippetPickerOverlay.hideOverlay();
+    symbolPickerOverlay.hideOverlay();
+    shortcutsOverlay.openOverlay();
+}
+
+private List<KeyboardShortcutsOverlay.Entry> collectShortcutEntries() {
+    CommandRegistry reg = services.commandRegistry();
+    List<KeyboardShortcutsOverlay.Entry> out = new ArrayList<>();
+    for (var e : services.shortcutManager().allBindings().entrySet()) {
+        String id = e.getKey();
+        if (StudioCommands.REDO_ALT.equals(id)) {
+            continue; // alias of Redo
+        }
+        // Open Folder lost Ctrl+Shift+O to Go to Symbol; the chord still works.
+        String keys = StudioCommands.OPEN_FOLDER.equals(id) ? "Ctrl+K, O" : e.getValue().getDisplayText();
+        out.add(shortcutEntry(reg, id, keys));
+    }
+    out.add(shortcutEntry(reg, StudioCommands.SAVE_ALL, "Ctrl+K, S"));
+    return out;
+}
+
+private static KeyboardShortcutsOverlay.Entry shortcutEntry(CommandRegistry reg, String id, String keys) {
+    var cmd = reg.find(id);
+    String title = cmd.map(StudioCommand::title).orElseGet(() -> humanizeCommandId(id));
+    String category = cmd.map(StudioCommand::category).orElse("General");
+    return new KeyboardShortcutsOverlay.Entry(title, category, keys);
+}
+
+private static String humanizeCommandId(String id) {
+    String last = id.substring(id.lastIndexOf('.') + 1);
+    return Character.toUpperCase(last.charAt(0)) + last.substring(1).replaceAll("([A-Z])", " $1");
+}
+
+private static final String JAVA_TEMPLATE = """
+    public class %s {
+        public static void main(String[] args) {
+            System.out.println("Hello, RKCC Studio!");
+        }
+    }
+    """;
+
+private static final String SAMPLE_JAVA = """
+    public class HelloWorld {
+        public static void main(String[] args) {
+            String name = "RKCC Studio";
+            System.out.println("Hello, " + name + "!");
+            for (int i = 1; i <= 3; i++) {
+                System.out.println("Count: " + i);
+            }
+        }
+    }
+    """;
+
+public void createJavaFileAction() {
+    FileChooser chooser = new FileChooser();
+    chooser.setTitle("Create Java File — " + StudioMetadata.APP_NAME);
+    chooser.setInitialFileName("Main.java");
+    chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("Java source (*.java)", "*.java"));
+    services.workspaceService().activeWorkspace()
+        .map(WorkspaceSummary::rootPath)
+        .map(Path::toFile)
+        .filter(File::isDirectory)
+        .ifPresent(chooser::setInitialDirectory);
+
+    File selected = chooser.showSaveDialog(stage);
+    if (selected == null) {
+        return;
+    }
+    Path target = selected.toPath().toAbsolutePath().normalize();
+    String fileName = target.getFileName().toString();
+    if (!fileName.toLowerCase(java.util.Locale.ROOT).endsWith(".java")) {
+        target = target.resolveSibling(fileName + ".java");
+    }
+    if (Files.exists(target)) {
+        notifications.notify(NotificationService.Level.WARNING,
+            target.getFileName() + " already exists. Opening it without changes.");
+        openFilePath(target);
+        return;
+    }
+    try {
+        Files.writeString(target, JAVA_TEMPLATE.formatted(javaClassNameFor(target)));
+        if (target.getParent() != null) {
+            explorerTreeView.refreshDirectory(target.getParent());
+        }
+        openFilePath(target);
+    } catch (IOException ex) {
+        reportError("Unable to create Java file", ex);
+    }
+}
+
+private static String javaClassNameFor(Path file) {
+    String base = file.getFileName().toString().replaceFirst("(?i)\\.java$", "");
+    base = base.replaceAll("[^A-Za-z0-9_$]", "_");
+    if (base.isEmpty() || Character.isDigit(base.charAt(0))) {
+        base = "_" + base;
+    }
+    return base;
+}
+
+public void openSampleJavaAction() {
+    try {
+        Path dir = Path.of(System.getProperty("user.home"), ".rkcc-studio", "samples");
+        Files.createDirectories(dir);
+        Path sample = dir.resolve("HelloWorld.java");
+        if (!Files.exists(sample)) {
+            Files.writeString(sample, SAMPLE_JAVA); // never overwrite the user's edits
+        }
+        openFilePath(sample);
+    } catch (IOException ex) {
+        reportError("Unable to open sample file", ex);
+    }
+}
 }

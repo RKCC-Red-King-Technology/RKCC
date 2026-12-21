@@ -28,6 +28,8 @@ import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
 import javafx.stage.FileChooser;
 import org.kordamp.ikonli.codicons.Codicons;
 import org.kordamp.ikonli.javafx.FontIcon;
@@ -51,7 +53,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 
 /**
  * Provides real interactive compiler dock panels (Problems, Structured Compiler Output, Command
@@ -94,6 +98,18 @@ public final class DeveloperDockCompilerTabs {
     private final VBox commandConsoleRoot;
     private final ScrollPane performanceRoot;
     private final VBox benchmarksRoot;
+
+    private final Label toolchainHintLabel = new Label();
+    private final Button configureToolchainBtn = new Button("Configure Toolchain");
+    private final HBox toolchainHintBox = new HBox(10);
+    private Runnable onConfigureToolchain = () -> { };
+
+    private static final Pattern MISSING_PHRASE = Pattern.compile(
+        "not found|could not find|not recognized|cannot run program|not installed|not configured|no such file or directory",
+        Pattern.CASE_INSENSITIVE);
+    private static final String[][] TOOLCHAIN_TOOLS = {
+        {"nasm", "NASM"}, {"gcc", "GCC"}, {"ld", "ld linker"}, {"javac", "javac"}
+    };
 
     public DeveloperDockCompilerTabs(
         CompilerService compilerService,
@@ -148,6 +164,7 @@ public final class DeveloperDockCompilerTabs {
             return;
         }
         diagnosticsList.setAll(res.diagnostics());
+        updateToolchainHint(res);
         problemsSummary.setText(res.diagnostics().isEmpty()
             ? (res.success() ? "0 compiler diagnostics (" + res.providerDisplayName() + ")." : res.summaryMessage())
             : res.diagnostics().size() + " diagnostic(s) reported by " + res.providerDisplayName());
@@ -227,14 +244,37 @@ public final class DeveloperDockCompilerTabs {
             return row;
         });
 
-        VBox box = new VBox(6, problemsSummary, problemsTable);
+        problemsTable.setPlaceholder(buildProblemsEmptyState());
+
+        Button copyDiagBtn = new Button("Copy Diagnostic");
+        copyDiagBtn.setGraphic(new FontIcon(Codicons.FILES));
+        copyDiagBtn.getStyleClass().addAll("secondary-button", "copy-diagnostic-button");
+        copyDiagBtn.disableProperty().bind(problemsTable.getSelectionModel().selectedItemProperty().isNull());
+        copyDiagBtn.setOnAction(e -> copySelectedDiagnostic());
+
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+        HBox summaryRow = new HBox(8, problemsSummary, spacer, copyDiagBtn);
+        summaryRow.setAlignment(Pos.CENTER_LEFT);
+
+        toolchainHintLabel.setWrapText(true);
+        toolchainHintLabel.getStyleClass().add("toolchain-hint-label");
+        configureToolchainBtn.getStyleClass().add("primary-button");
+        configureToolchainBtn.setOnAction(e -> onConfigureToolchain.run());
+        HBox.setHgrow(toolchainHintLabel, Priority.ALWAYS);
+        toolchainHintBox.getChildren().setAll(new FontIcon(Codicons.WARNING), toolchainHintLabel, configureToolchainBtn);
+        toolchainHintBox.getStyleClass().add("toolchain-hint-box");
+        toolchainHintBox.setAlignment(Pos.CENTER_LEFT);
+        toolchainHintBox.setVisible(false);
+        toolchainHintBox.setManaged(false);
+
+        VBox box = new VBox(6, summaryRow, toolchainHintBox, problemsTable);
         box.setPadding(new Insets(8));
         VBox.setVgrow(problemsTable, Priority.ALWAYS);
         return box;
     }
 
     private VBox buildCompilerOutputPanel() {
-        outputFilterField.setPromptText("Filter compiler log...");
         outputFilterField.getStyleClass().add("studio-input");
         outputFilterField.textProperty().addListener((obs, o, n) -> refreshFilteredOutput());
         errorsOnlyCheck.getStyleClass().add("studio-checkbox");
@@ -261,10 +301,19 @@ public final class DeveloperDockCompilerTabs {
         tools.setAlignment(Pos.CENTER_LEFT);
 
         compilerOutputArea.setEditable(false);
+        compilerOutputArea.setPromptText("No compiler output yet\n\nBuild your project to see compiler messages here.");
         compilerOutputArea.getStyleClass().add("ext-manifest-code");
-        VBox box = new VBox(6, tools, compilerOutputArea);
+        Label emptyHint = new Label("No compiler output yet\n\nBuild your project to see compiler messages here.");
+        emptyHint.getStyleClass().add("empty-state-body");
+        emptyHint.setMouseTransparent(true);
+        emptyHint.visibleProperty().bind(compilerOutputArea.textProperty().isEmpty());
+
+        StackPane outputStack = new StackPane(compilerOutputArea, emptyHint);
+        StackPane.setAlignment(emptyHint, Pos.CENTER);
+
+        VBox box = new VBox(6, tools, outputStack);
         box.setPadding(new Insets(8));
-        VBox.setVgrow(compilerOutputArea, Priority.ALWAYS);
+        VBox.setVgrow(outputStack, Priority.ALWAYS);
         return box;
     }
 
@@ -560,5 +609,86 @@ public final class DeveloperDockCompilerTabs {
                 notifications.notify(NotificationService.Level.ERROR, "Benchmark export failed: " + ex.getMessage());
             }
         }
+    }
+
+    public void setOnConfigureToolchain(Runnable action) {
+    this.onConfigureToolchain = action != null ? action : () -> { };
+}
+
+    /** Text-based check: returns the display name of a tool the compiler reported as missing. */
+    public static Optional<String> detectMissingTool(CompilationResult res) {
+        if (res == null || res.success()) {
+            return Optional.empty();
+        }
+        StringBuilder sb = new StringBuilder();
+        sb.append(res.summaryMessage()).append('\n').append(res.standardError());
+        for (CompilerDiagnostic d : res.diagnostics()) {
+            sb.append('\n').append(d.message());
+        }
+        String text = sb.toString();
+        if (!MISSING_PHRASE.matcher(text).find()) {
+            return Optional.empty();
+        }
+        for (String[] tool : TOOLCHAIN_TOOLS) {
+            if (Pattern.compile("\\b" + tool[0] + "\\b", Pattern.CASE_INSENSITIVE).matcher(text).find()) {
+                return Optional.of(tool[1]);
+            }
+        }
+        return Optional.empty();
+    }
+
+    public static String toolchainHintText(String toolName) {
+        return toolName + " could not be found. Configure its path in Compiler Tools, "
+            + "or install it and add it to your PATH.";
+    }
+
+    static String formatDiagnostic(CompilerDiagnostic d) {
+        StringBuilder sb = new StringBuilder();
+        sb.append(d.severity().label()).append(": ").append(d.message()).append("\n\n");
+        if (d.filePath() != null && d.filePath().getFileName() != null) {
+            sb.append("File: ").append(d.filePath().getFileName()).append('\n');
+        }
+        if (d.line() > 0) {
+            sb.append("Line: ").append(d.line());
+            if (d.column() > 0) {
+                sb.append(", Column: ").append(d.column());
+            }
+            sb.append('\n');
+        }
+        if (!d.code().isEmpty()) {
+            sb.append("Code: ").append(d.code()).append('\n');
+        }
+        sb.append("Message: ").append(d.message());
+        return sb.toString();
+    }
+
+    private void copySelectedDiagnostic() {
+    CompilerDiagnostic d = problemsTable.getSelectionModel().getSelectedItem();
+    if (d == null) {
+        return;
+    }
+    ClipboardContent cc = new ClipboardContent();
+    cc.putString(formatDiagnostic(d));
+    Clipboard.getSystemClipboard().setContent(cc);
+    notifications.notify(NotificationService.Level.INFO, "Diagnostic copied to clipboard");
+}
+
+    private void updateToolchainHint(CompilationResult res) {
+        Optional<String> missing = detectMissingTool(res);
+        toolchainHintBox.setVisible(missing.isPresent());
+        toolchainHintBox.setManaged(missing.isPresent());
+        missing.ifPresent(tool -> toolchainHintLabel.setText(toolchainHintText(tool)));
+    }
+
+    private Node buildProblemsEmptyState() {
+        FontIcon icon = new FontIcon(Codicons.CHECK);
+        icon.getStyleClass().add("empty-state-icon");
+        Label title = new Label("No problems found");
+        title.getStyleClass().add("empty-state-title");
+        Label body = new Label("Your project has no reported errors or warnings.");
+        body.getStyleClass().add("empty-state-body");
+        VBox box = new VBox(6, icon, title, body);
+        box.setAlignment(Pos.CENTER);
+        return box;
     }
 }

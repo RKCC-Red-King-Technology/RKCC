@@ -36,6 +36,30 @@ public final class StyleSpanMerger {
         List<SearchEngine.SearchMatch> searchMatches,
         int activeSearchIndex
     ) {
+        return buildMergedSpans(
+            textLength,
+            text,
+            syntaxSpans,
+            bracketMatch,
+            bracketColors,
+            highlightTrailingWhitespace,
+            searchMatches,
+            activeSearchIndex,
+            List.of()
+        );
+    }
+
+    public static StyleSpans<Collection<String>> buildMergedSpans(
+        int textLength,
+        String text,
+        List<SyntaxTokenSpan> syntaxSpans,
+        BracketMatcher.MatchResult bracketMatch,
+        List<BracketMatcher.ColoredBracket> bracketColors,
+        boolean highlightTrailingWhitespace,
+        List<SearchEngine.SearchMatch> searchMatches,
+        int activeSearchIndex,
+        List<DiagnosticMarkerHelper.DiagnosticMarker> diagnosticMarkers
+    ) {
         StyleSpansBuilder<Collection<String>> builder = new StyleSpansBuilder<>();
         if (textLength <= 0) {
             builder.add(Collections.emptyList(), 0);
@@ -100,6 +124,18 @@ public final class StyleSpanMerger {
                 int e = clamp(m.end(), textLength);
                 if (e > s) {
                     String cls = (i == activeSearchIndex) ? "search-match-active" : "search-match";
+                    events.add(new EventPoint(s, cls, true));
+                    events.add(new EventPoint(e, cls, false));
+                }
+            }
+        }
+
+        if (diagnosticMarkers != null) {
+            for (DiagnosticMarkerHelper.DiagnosticMarker marker : diagnosticMarkers) {
+                int s = clamp(marker.startOffset(), textLength);
+                int e = clamp(marker.endOffset(), textLength);
+                if (e > s) {
+                    String cls = DiagnosticMarkerHelper.styleClassFor(marker.severity());
                     events.add(new EventPoint(s, cls, true));
                     events.add(new EventPoint(e, cls, false));
                 }

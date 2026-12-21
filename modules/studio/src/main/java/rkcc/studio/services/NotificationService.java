@@ -7,6 +7,7 @@ import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Objects;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 
 /**
  * Centralized application event log and non-blocking notification dispatcher.
@@ -47,5 +48,44 @@ public final class NotificationService {
 
     public void clearLog() {
         outputLog.clear();
+    }
+
+    public record ToastAction(String label, Runnable handler) { }
+    public record Toast(Level level, String title, String message, ToastAction action) { }
+
+    private Consumer<Toast> toastSink;
+
+    public void setToastSink(Consumer<Toast> toastSink) {
+        this.toastSink = toastSink;
+    }
+
+    public void showSuccess(String message) {
+        showToast(Level.SUCCESS, "Success", message, null);
+    }
+
+    public void showSuccess(String title, String message) {
+        showToast(Level.SUCCESS, title, message, null);
+    }
+
+    public void showInfo(String title, String message) {
+        showToast(Level.INFO, title, message, null);
+    }
+
+    public void showWarning(String title, String message, ToastAction action) {
+        showToast(Level.WARNING, title, message, action);
+    }
+
+    public void showError(String title, String message, ToastAction action) {
+        showToast(Level.ERROR, title, message, action);
+    }
+
+    public void showToast(Level level, String title, String message, ToastAction action) {
+        Objects.requireNonNull(level, "level must not be null");
+        String safeTitle = title != null ? title : "";
+        String safeMessage = message != null ? message : "";
+        notify(level, safeTitle + ": " + safeMessage); // keeps log and status bar in sync
+        if (toastSink != null) {
+            toastSink.accept(new Toast(level, safeTitle, safeMessage, action));
+        }
     }
 }

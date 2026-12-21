@@ -30,6 +30,7 @@ public final class StudioCommands {
     public static final String FIND = "studio.edit.find";
     public static final String REPLACE = "studio.edit.replace";
     public static final String FIND_IN_FILES = "studio.edit.findInFiles";
+    public static final String REPLACE_IN_FILES = "studio.edit.replaceInFiles";
     public static final String TOGGLE_LINE_COMMENT = "studio.edit.toggleLineComment";
     public static final String TOGGLE_BLOCK_COMMENT = "studio.edit.toggleBlockComment";
     public static final String DELETE_LINE = "studio.edit.deleteLine";
@@ -101,6 +102,9 @@ public final class StudioCommands {
 
     public static final String GO_TO_FILE = "studio.go.file";
     public static final String GO_TO_LINE = "studio.go.line";
+    public static final String GO_TO_SYMBOL = "studio.go.symbol";
+    public static final String NAVIGATE_BACK = "studio.go.navigateBack";
+    public static final String NAVIGATE_FORWARD = "studio.go.navigateForward";
     public static final String SWITCH_DOCUMENT = "studio.go.switchDocument";
     public static final String CLOSE_POPUP = "studio.view.closePopup";
 

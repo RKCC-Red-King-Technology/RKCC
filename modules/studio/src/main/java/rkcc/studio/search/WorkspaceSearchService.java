@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.DoubleConsumer;
 import java.util.regex.Matcher;
@@ -80,6 +81,16 @@ public final class WorkspaceSearchService {
         AtomicBoolean cancelled,
         DoubleConsumer progressCallback
     ) {
+        return search(workspace, options, null, cancelled, progressCallback);
+    }
+
+    public SearchReport search(
+        WorkspaceModel workspace,
+        SearchOptions options,
+        OpenBufferAdapter openBuffers,
+        AtomicBoolean cancelled,
+        DoubleConsumer progressCallback
+    ) {
         Objects.requireNonNull(workspace, "workspace must not be null");
         Pattern pattern = compilePattern(options);
         if (workspace.isEmpty()) {
@@ -106,7 +117,7 @@ public final class WorkspaceSearchService {
                 progressCallback.accept((double) (i + 1) / Math.max(1, candidates.size()));
             }
             Path file = candidates.get(i);
-            List<LineMatch> matches = searchSingleFile(file, pattern, MAX_TOTAL_MATCHES - totalMatches);
+            List<LineMatch> matches = searchSingleFile(file, pattern, openBuffers, MAX_TOTAL_MATCHES - totalMatches);
             if (!matches.isEmpty()) {
                 results.add(new FileSearchResult(file, workspace.relativePathDisplay(file), matches));
                 totalMatches += matches.size();
@@ -117,6 +128,197 @@ public final class WorkspaceSearchService {
             }
         }
         return new SearchReport(results, totalMatches, candidates.size(), cancelled != null && cancelled.get(), truncated);
+    }
+
+    public record MatchTarget(Path file, int lineNumber, int column, int matchLength) {
+        public MatchTarget {
+            Objects.requireNonNull(file, "file must not be null");
+            file = file.toAbsolutePath().normalize();
+        }
+    }
+
+    public record ReplaceOptions(
+        SearchOptions search,
+        String replacement,
+        boolean replaceAll,
+        Set<MatchTarget> selectedTargets
+    ) {
+        public ReplaceOptions {
+            Objects.requireNonNull(search, "search must not be null");
+            replacement = replacement != null ? replacement : "";
+            selectedTargets = selectedTargets == null ? Set.of() : Set.copyOf(selectedTargets);
+        }
+    }
+
+    public interface OpenBufferAdapter {
+        Optional<String> readOpenBuffer(Path file);
+        boolean applyToOpenBuffer(Path file, String updatedLfText, int replacementsInFile);
+    }
+
+    public record ReplaceReport(
+        int filesModified,
+        int replacementsApplied,
+        int openBuffersUpdated,
+        int filesWrittenToDisk,
+        List<Path> modifiedFiles,
+        List<String> errors
+    ) {
+    }
+
+    public ReplaceReport replaceInFiles(
+        WorkspaceModel workspace,
+        ReplaceOptions options,
+        OpenBufferAdapter openBuffers,
+        AtomicBoolean cancelled
+    ) {
+        Objects.requireNonNull(workspace, "workspace must not be null");
+        Objects.requireNonNull(options, "options must not be null");
+        Pattern pattern = compilePattern(options.search());
+        if (workspace.isEmpty()) {
+            return new ReplaceReport(0, 0, 0, 0, List.of(), List.of());
+        }
+
+        List<PathMatcher> includeMatchers = parseMatchers(options.search().includeFilter());
+        List<PathMatcher> excludeMatchers = parseMatchers(options.search().excludeFilter());
+        List<String> excludeSubstrings = parseExcludeSubstrings(options.search().excludeFilter());
+        List<Path> candidates = collectCandidates(workspace, includeMatchers, excludeMatchers, excludeSubstrings, cancelled);
+
+        int filesModified = 0;
+        int replacementsApplied = 0;
+        int openBuffersUpdated = 0;
+        int filesWrittenToDisk = 0;
+        List<Path> modifiedFiles = new ArrayList<>();
+        List<String> errors = new ArrayList<>();
+
+        for (Path rawFile : candidates) {
+            if (cancelled != null && cancelled.get()) {
+                break;
+            }
+            Path file = rawFile.toAbsolutePath().normalize();
+            boolean isOpen = openBuffers != null && openBuffers.readOpenBuffer(file).isPresent();
+
+            String sourceText;
+            try {
+                sourceText = isOpen
+                    ? openBuffers.readOpenBuffer(file).orElseThrow()
+                    : Files.readString(file, StandardCharsets.UTF_8);
+            } catch (IOException ex) {
+                errors.add(file + ": " + ex.getMessage());
+                continue;
+            }
+
+            ReplacementResult replaced = applyPatternToText(file, sourceText, pattern, options);
+            if (replaced.count() == 0) {
+                continue;
+            }
+
+            if (isOpen) {
+                boolean handledByBuffer = openBuffers.applyToOpenBuffer(file, replaced.updatedText(), replaced.count());
+                if (handledByBuffer) {
+                    openBuffersUpdated++;
+                    filesModified++;
+                    replacementsApplied += replaced.count();
+                    modifiedFiles.add(file);
+                    continue;
+                }
+            }
+
+            try {
+                Files.writeString(file, replaced.updatedText(), StandardCharsets.UTF_8);
+                filesWrittenToDisk++;
+                filesModified++;
+                replacementsApplied += replaced.count();
+                modifiedFiles.add(file);
+            } catch (IOException ex) {
+                errors.add(file + ": " + ex.getMessage());
+            }
+        }
+
+        return new ReplaceReport(
+            filesModified,
+            replacementsApplied,
+            openBuffersUpdated,
+            filesWrittenToDisk,
+            List.copyOf(modifiedFiles),
+            List.copyOf(errors)
+        );
+    }
+
+    private record ReplacementResult(String updatedText, int count) {
+    }
+
+    private static ReplacementResult applyPatternToText(
+        Path file,
+        String text,
+        Pattern pattern,
+        ReplaceOptions options
+    ) {
+        String[] lines = text.split("\n", -1);
+        String replacement = options.search().regex()
+            ? options.replacement()
+            : Matcher.quoteReplacement(options.replacement());
+
+        int totalCount = 0;
+        StringBuilder out = new StringBuilder(text.length());
+
+        for (int lineIdx = 0; lineIdx < lines.length; lineIdx++) {
+            if (lineIdx > 0) {
+                out.append('\n');
+            }
+            String line = lines[lineIdx];
+            boolean hasCr = line.endsWith("\r");
+            String body = hasCr ? line.substring(0, line.length() - 1) : line;
+
+            Matcher matcher = pattern.matcher(body);
+            StringBuffer lineOut = new StringBuffer();
+            int lineCount = 0;
+
+            while (matcher.find()) {
+                int oneBasedLine = lineIdx + 1;
+                int oneBasedCol = matcher.start() + 1;
+                int len = Math.max(1, matcher.end() - matcher.start());
+                boolean shouldReplace = options.replaceAll()
+                    || matchesSelectedTarget(options.selectedTargets(), file, oneBasedLine, oneBasedCol, len);
+                if (shouldReplace) {
+                    matcher.appendReplacement(lineOut, replacement);
+                    lineCount++;
+                }
+                if (matcher.end() == matcher.start()) {
+                    break;
+                }
+            }
+            matcher.appendTail(lineOut);
+
+            out.append(lineOut);
+            if (hasCr) {
+                out.append('\r');
+            }
+            totalCount += lineCount;
+        }
+
+        return new ReplacementResult(out.toString(), totalCount);
+    }
+
+    private static boolean matchesSelectedTarget(
+        Set<MatchTarget> targets,
+        Path file,
+        int lineNumber,
+        int column,
+        int matchLength
+    ) {
+        if (targets.isEmpty()) {
+            return false;
+        }
+        Path normalizedFile = file.toAbsolutePath().normalize();
+        for (MatchTarget target : targets) {
+            if (target.file().equals(normalizedFile)
+                && target.lineNumber() == lineNumber
+                && target.column() == column
+                && target.matchLength() == matchLength) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static List<Path> collectCandidates(
@@ -182,12 +384,24 @@ public final class WorkspaceSearchService {
         return files;
     }
 
-    private static List<LineMatch> searchSingleFile(Path file, Pattern pattern, int maxRemaining) {
+    private static List<LineMatch> searchSingleFile(
+        Path file,
+        Pattern pattern,
+        OpenBufferAdapter openBuffers,
+        int maxRemaining
+    ) {
         String content;
-        try {
-            content = Files.readString(file, StandardCharsets.UTF_8);
-        } catch (IOException ex) {
-            return List.of();
+        Optional<String> openText = openBuffers != null
+            ? openBuffers.readOpenBuffer(file.toAbsolutePath().normalize())
+            : Optional.empty();
+        if (openText.isPresent()) {
+            content = openText.get();
+        } else {
+            try {
+                content = Files.readString(file, StandardCharsets.UTF_8);
+            } catch (IOException ex) {
+                return List.of();
+            }
         }
         List<LineMatch> matches = new ArrayList<>();
         String[] lines = content.split("\\R", -1);

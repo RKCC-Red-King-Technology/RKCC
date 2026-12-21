@@ -1338,10 +1338,11 @@
 
 /* RichTextFX collapsed fold paragraphs & custom editor gutter */
 .studio-code-area .collapse {
-    visibility: collapse;
-    -fx-max-height: 0;
+     -fx-max-height: 0;
     -fx-pref-height: 0;
+    -fx-min-height: 0;
     -fx-padding: 0;
+    -fx-opacity: 0;
 }
 
 .studio-code-area.caret-line-highlight .paragraph-box:has-caret {
@@ -1709,4 +1710,311 @@
 
 .default-color1.chart-bar {
     -fx-bar-fill: -rkcc-success;
+}
+
+/* ---- Header: active file ---- */
+.header-active-file {
+    -fx-text-fill: -rkcc-text-primary;
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+}
+
+.header-active-file:empty {
+    -fx-text-fill: -rkcc-text-secondary;
+    -fx-font-weight: normal;
+    -fx-font-style: italic;
+}
+
+/* ---- Header: unsaved indicator ---- */
+.header-dirty-indicator {
+    -fx-text-fill: -rkcc-accent-primary;
+    -fx-font-size: 16px;
+    -fx-font-weight: bold;
+}
+
+/* ---- Header: Exit Full Screen button ---- */
+.exit-fullscreen-button {
+    -fx-background-color: -rkcc-selection;
+    -fx-border-color: -rkcc-accent-primary;
+     -fx-border-width: 1;
+    -fx-border-radius: 3;
+    -fx-background-radius: 3;
+    -fx-text-fill: -rkcc-text-primary;
+    -fx-font-size: 12px;
+    -fx-padding: 4 12 4 12;
+    -fx-cursor: hand;
+}
+
+.exit-fullscreen-button:hover {
+    -fx-background-color: #3B3050;
+    -fx-background-color: -rkcc-accent-secondary;
+}
+
+.exit-fullscreen-button:pressed {
+    -fx-background-color: -rkcc-bg-elevated;
+}
+
+.exit-fullscreen-button .ikonli-font-icon {
+    -fx-icon-color: -rkcc-accent-secondary;
+    -fx-icon-size: 13px;
+}
+
+/* =========================================================================
+   Go to Symbol overlay
+   ========================================================================= */
+.symbol-name {
+    -fx-text-fill: -rkcc-text-primary;
+    -fx-font-family: "Consolas", "Cascadia Mono", "JetBrains Mono", "Monospaced";
+    -fx-font-size: 12.5px;
+}
+
+.symbol-kind-badge {
+    -fx-min-width: 20px;
+    -fx-pref-width: 20px;
+    -fx-alignment: CENTER;
+    -fx-background-radius: 3;
+    -fx-padding: 1 0 1 0;
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+    -fx-font-family: "Consolas", "Cascadia Mono", "Monospaced";
+}
+
+.symbol-kind-class    { -fx-background-color: rgba(103, 212, 209, 0.16); -fx-text-fill: #67D4D1; }
+.symbol-kind-method   { -fx-background-color: rgba(130, 170, 255, 0.16); -fx-text-fill: #82AAFF; }
+.symbol-kind-function { -fx-background-color: rgba(246, 193, 119, 0.16); -fx-text-fill: #F6C177; }
+.symbol-kind-heading  { -fx-background-color: rgba(196, 181, 253, 0.16); -fx-text-fill: #C4B5FD; }
+
+/* hover state: command-palette-list only styles :selected */
+.command-palette-list .list-cell:hover {
+    -fx-background-color: -rkcc-bg-elevated;
+}
+
+.command-palette-list .list-cell:selected:hover {
+    -fx-background-color: -rkcc-selection;
+}
+
+/* Inline Compiler Diagnostics & Hover Tooltips */
+.studio-code-area .diagnostic-error {
+    -rtfx-background-color: rgba(248, 113, 113, 0.20);
+    -fx-underline: true;
+}
+
+.studio-code-area .diagnostic-warning {
+    -rtfx-background-color: rgba(251, 191, 36, 0.18);
+    -fx-underline: true;
+}
+
+.studio-code-area .diagnostic-info {
+    -rtfx-background-color: rgba(167, 139, 250, 0.18);
+    -fx-underline: true;
+}
+
+.editor-gutter-diag-error {
+    -fx-fill: #F87171;
+}
+
+.editor-gutter-diag-warning {
+    -fx-fill: #FBBF24;
+}
+
+.editor-gutter-diag-info {
+    -fx-fill: #A78BFA;
+}
+
+.diagnostic-hover-tooltip {
+    -fx-background-color: #252833;
+    -fx-text-fill: #E4E4E7;
+    -fx-border-color: #303441;
+    -fx-border-width: 1px;
+    -fx-background-radius: 6;
+    -fx-border-radius: 6;
+    -fx-padding: 6 10 6 10;
+    -fx-font-family: "Segoe UI", system-ui, sans-serif;
+    -fx-font-size: 12px;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.45), 10, 0.15, 0, 3);
+}
+
+.diagnostic-hover-error {
+    -fx-border-color: #F87171;
+}
+
+.diagnostic-hover-warning {
+    -fx-border-color: #FBBF24;
+}
+
+.diagnostic-hover-info {
+    -fx-border-color: #A78BFA;
+}
+
+/* ===== Toasts, empty states, diagnostics copy, toolchain hint ===== */
+.toast-pane {
+    -fx-background-color: transparent;
+}
+
+.toast-card {
+    -fx-background-color: -rkcc-bg-elevated;
+    -fx-border-color: -rkcc-border -rkcc-border -rkcc-border -rkcc-accent-primary;
+    -fx-border-width: 1 1 1 3;
+    -fx-border-radius: 5;
+    -fx-background-radius: 5;
+    -fx-padding: 10 12 10 12;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.45), 14, 0.2, 0, 4);
+}
+
+.toast-success { -fx-border-color: -rkcc-border -rkcc-border -rkcc-border -rkcc-success; }
+.toast-error   { -fx-border-color: -rkcc-border -rkcc-border -rkcc-border -rkcc-error; }
+.toast-warning { -fx-border-color: -rkcc-border -rkcc-border -rkcc-border -rkcc-warning; }
+.toast-info    { -fx-border-color: -rkcc-border -rkcc-border -rkcc-border -rkcc-accent-primary; }
+
+.toast-icon { -fx-icon-size: 16px; -fx-icon-color: -rkcc-accent-primary; }
+.toast-success .toast-icon { -fx-icon-color: -rkcc-success; }
+.toast-error .toast-icon   { -fx-icon-color: -rkcc-error; }
+.toast-warning .toast-icon { -fx-icon-color: -rkcc-warning; }
+
+.toast-title {
+    -fx-text-fill: -rkcc-text-primary;
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+}
+
+.toast-message {
+    -fx-text-fill: -rkcc-text-secondary;
+    -fx-font-size: 12px;
+}
+
+.toast-close-button {
+    -fx-background-color: transparent;
+    -fx-padding: 2;
+    -fx-cursor: hand;
+}
+
+.toast-close-button .ikonli-font-icon {
+    -fx-icon-color: -rkcc-text-secondary;
+    -fx-icon-size: 12px;
+}
+
+.toast-close-button:hover {
+    -fx-background-color: -rkcc-selection;
+    -fx-background-radius: 3;
+}
+
+.toast-close-button:hover .ikonli-font-icon {
+    -fx-icon-color: -rkcc-text-primary;
+}
+
+.toast-action-button {
+    -fx-background-color: -rkcc-selection;
+    -fx-border-color: -rkcc-accent-primary;
+    -fx-border-width: 1;
+    -fx-border-radius: 3;
+    -fx-background-radius: 3;
+    -fx-text-fill: -rkcc-text-primary;
+    -fx-font-size: 12px;
+    -fx-padding: 4 12 4 12;
+    -fx-cursor: hand;
+}
+
+.toast-action-button:hover {
+    -fx-background-color: #3B3050;
+    -fx-border-color: -rkcc-accent-secondary;
+}
+
+.copy-diagnostic-button:disabled {
+    -fx-opacity: 0.5;
+}
+
+.toolchain-hint-box {
+    -fx-background-color: rgba(251, 191, 36, 0.12);
+    -fx-border-color: rgba(251, 191, 36, 0.45);
+    -fx-border-width: 1;
+    -fx-border-radius: 4;
+    -fx-background-radius: 4;
+    -fx-padding: 8 12 8 12;
+}
+
+.toolchain-hint-box .ikonli-font-icon {
+    -fx-icon-color: -rkcc-warning;
+    -fx-icon-size: 16px;
+}
+
+.toolchain-hint-label {
+    -fx-text-fill: -rkcc-text-primary;
+    -fx-font-size: 12px;
+}
+
+.ext-manifest-code {
+    -fx-prompt-text-fill: -rkcc-text-secondary;
+}
+
+.shortcuts-overlay-box {
+    -fx-background-color: -rkcc-bg-toolbar;
+    -fx-border-color: -rkcc-accent-primary;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.5), 18, 0.2, 0, 6);
+}
+
+.shortcuts-overlay-title {
+    -fx-text-fill: -rkcc-text-primary;
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+}
+
+.shortcuts-overlay-count {
+    -fx-text-fill: -rkcc-text-secondary;
+    -fx-font-size: 11px;
+}
+
+.shortcuts-close-button {
+    -fx-background-color: transparent;
+    -fx-padding: 3;
+    -fx-cursor: hand;
+}
+
+.shortcuts-close-button .ikonli-font-icon {
+    -fx-icon-color: -rkcc-text-secondary;
+    -fx-icon-size: 12px;
+}
+
+.shortcuts-close-button:hover {
+    -fx-background-color: -rkcc-bg-elevated;
+    -fx-background-radius: 3;
+}
+
+.shortcuts-close-button:hover .ikonli-font-icon {
+    -fx-icon-color: -rkcc-text-primary;
+}
+
+.shortcuts-overlay-list .list-cell:hover {
+    -fx-background-color: -rkcc-bg-elevated;
+}
+
+.shortcuts-overlay-list .list-cell:selected {
+    -fx-background-color: -rkcc-selection;
+}
+
+.shortcut-overlay-action {
+    -fx-text-fill: -rkcc-text-primary;
+    -fx-font-size: 12.5px;
+}
+
+.shortcut-overlay-category {
+    -fx-text-fill: -rkcc-accent-secondary;
+    -fx-font-size: 10.5px;
+    -fx-background-color: -rkcc-bg-elevated;
+    -fx-background-radius: 8;
+    -fx-padding: 1 7 1 7;
+}
+
+.status-loading-bar {
+    -fx-accent: -rkcc-accent-primary;
+}
+
+.compiler-toolbar-scroll {
+    -fx-background-color: transparent;
+    -fx-background: transparent;
+    -fx-padding: 0;
+    -fx-border-color: transparent;
+}
+
+.compiler-toolbar-scroll > .viewport {
+    -fx-background-color: transparent;
 }

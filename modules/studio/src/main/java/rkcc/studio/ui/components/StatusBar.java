@@ -10,6 +10,12 @@ import javafx.scene.layout.Region;
 import javafx.scene.shape.Circle;
 import rkcc.studio.app.StudioMetadata;
 import rkcc.studio.editor.DocumentModel;
+import javafx.scene.Node;
+import javafx.scene.control.ProgressBar;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * Dynamic IDE status bar displaying real active document state, cursor position, selection count,
@@ -55,6 +61,10 @@ public final class StatusBar extends HBox {
 
     private final Label themeLabel = new Label(StudioMetadata.THEME_NAME);
     private Runnable onLanguageClicked;
+    private final ProgressBar loadingBar = new ProgressBar(ProgressBar.INDETERMINATE_PROGRESS);
+    private final Region themeSeparator = createSeparator();
+    private final Map<Node, Boolean> logicalVisible = new HashMap<>();
+    private final Set<Node> hiddenByWidth = new HashSet<>();
 
     public StatusBar() {
         getStyleClass().add("status-bar");
@@ -98,10 +108,17 @@ public final class StatusBar extends HBox {
 
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
+        loadingBar.getStyleClass().add("status-loading-bar");
+        loadingBar.setPrefSize(90, 8);
+        loadingBar.setMinWidth(Region.USE_PREF_SIZE);
+        loadingBar.setVisible(false);
+        loadingBar.setManaged(false);
+        widthProperty().addListener((obs, o, n) -> applyWidthPolicy());
 
         getChildren().addAll(
             statusDot,
             statusMessageLabel,
+            loadingBar,
             workspaceSeparator,
             workspaceLabel,
             spacer,
@@ -209,20 +226,68 @@ public final class StatusBar extends HBox {
         setNodeVisible(languageButton, languageSeparator, false);
     }
 
-    private static void setItemVisible(Label label, Region sep, boolean visible) {
+    private void setItemVisible(Label label, Region sep, boolean visible) {
         setNodeVisible(label, sep, visible);
     }
 
-    private static void setNodeVisible(javafx.scene.Node node, Region sep, boolean visible) {
-        node.setVisible(visible);
-        node.setManaged(visible);
-        sep.setVisible(visible);
-        sep.setManaged(visible);
+    private void setNodeVisible(Node node, Region sep, boolean visible) {
+        logicalVisible.put(node, visible);
+        logicalVisible.put(sep, visible);
+        applyVisibility(node);
+        applyVisibility(sep);
     }
+
+    private void applyVisibility(Node n) {
+        boolean v = logicalVisible.getOrDefault(n, true) && !hiddenByWidth.contains(n);
+        n.setVisible(v);
+        n.setManaged(v);
+    }
+
+/** Drops low-priority items on narrow windows so the important ones are never clipped. */
+private void applyWidthPolicy() {
+    double w = getWidth();
+    hiddenByWidth.clear();
+    if (w > 0 && w < 1300) { hiddenByWidth.add(themeLabel); hiddenByWidth.add(themeSeparator); }
+    if (w > 0 && w < 1200) {
+        hiddenByWidth.add(compilerLabel); hiddenByWidth.add(compilerSeparator);
+        hiddenByWidth.add(durationLabel); hiddenByWidth.add(durationSeparator);
+    }
+    if (w > 0 && w < 1100) { hiddenByWidth.add(metricsLabel); hiddenByWidth.add(metricsSeparator); }
+    if (w > 0 && w < 1050) { hiddenByWidth.add(indentLabel); hiddenByWidth.add(indentSeparator); }
+    for (Node n : new Node[]{themeLabel, themeSeparator, compilerLabel, compilerSeparator,
+        durationLabel, durationSeparator, metricsLabel, metricsSeparator, indentLabel, indentSeparator}) {
+        applyVisibility(n);
+    }
+}
 
     private static Region createSeparator() {
         Region sep = new Region();
         sep.getStyleClass().add("status-separator");
         return sep;
+    }
+
+    /** Indeterminate on purpose: the file reader reports no real progress, so no percentage is invented. */
+    public void showLoading(String fileName, long sizeBytes, boolean large) {
+        loadingBar.setProgress(ProgressBar.INDETERMINATE_PROGRESS);
+        loadingBar.setVisible(true);
+        loadingBar.setManaged(true);
+        String size = sizeBytes >= 0 ? String.format(java.util.Locale.ROOT, " (%.1f MB)", sizeBytes / 1_048_576.0) : "";
+        setStatus(large ? StatusLevel.WARNING : StatusLevel.READY,
+            "Loading " + fileName + size + "..." + (large ? " Large file detected. Please wait." : ""));
+    }
+
+    /** Call only with a real fraction (0..1). */
+    public void setLoadingProgress(double fraction) {
+        loadingBar.setProgress(fraction);
+    }
+
+    public void hideLoading() {
+        loadingBar.setVisible(false);
+        loadingBar.setManaged(false);
+    }
+
+    public void showLoadingError(String message) {
+        hideLoading();
+        setStatus(StatusLevel.ERROR, message);
     }
 }

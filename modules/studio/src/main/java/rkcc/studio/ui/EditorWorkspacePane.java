@@ -11,6 +11,7 @@ import javafx.scene.layout.VBox;
 import javafx.stage.Window;
 import rkcc.studio.app.StudioMetadata;
 import rkcc.studio.commands.CommandRegistry;
+import rkcc.studio.compiler.diagnostics.CompilerDiagnostic;
 import rkcc.studio.editor.DocumentManager;
 import rkcc.studio.editor.DocumentModel;
 import rkcc.studio.language.HighlightingService;
@@ -487,6 +488,18 @@ public final class EditorWorkspacePane extends BorderPane implements EditorGroup
     public void refreshLanguageModes() {
         for (EditorGroupPane group : groups) {
             group.refreshLanguageModes();
+        }
+    }
+
+    public void applyDiagnostics(Path compiledFile, List<CompilerDiagnostic> diagnostics) {
+        for (EditorGroupPane group : groups) {
+            group.applyDiagnostics(compiledFile, diagnostics);
+        }
+    }
+
+    public void clearDiagnostics() {
+        for (EditorGroupPane group : groups) {
+            group.clearAllDiagnostics();
         }
     }
 
