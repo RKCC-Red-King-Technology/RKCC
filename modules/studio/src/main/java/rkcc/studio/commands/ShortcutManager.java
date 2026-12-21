@@ -35,7 +35,7 @@ public final class ShortcutManager {
     private void registerDefaults() {
         bindGlobal(StudioCommands.NEW_FILE, new KeyCodeCombination(KeyCode.N, KeyCombination.SHORTCUT_DOWN));
         bindGlobal(StudioCommands.OPEN_FILE, new KeyCodeCombination(KeyCode.O, KeyCombination.SHORTCUT_DOWN));
-        bindGlobal(StudioCommands.OPEN_FOLDER, new KeyCodeCombination(KeyCode.O, KeyCombination.SHORTCUT_DOWN, KeyCombination.SHIFT_DOWN));
+        // bindGlobal(StudioCommands.OPEN_FOLDER, new KeyCodeCombination(KeyCode.O, KeyCombination.SHORTCUT_DOWN, KeyCombination.SHIFT_DOWN));
         bindGlobal(StudioCommands.SAVE, new KeyCodeCombination(KeyCode.S, KeyCombination.SHORTCUT_DOWN));
         bindGlobal(StudioCommands.SAVE_AS, new KeyCodeCombination(KeyCode.S, KeyCombination.SHORTCUT_DOWN, KeyCombination.SHIFT_DOWN));
         bindGlobal(StudioCommands.CLOSE_EDITOR, new KeyCodeCombination(KeyCode.W, KeyCombination.SHORTCUT_DOWN));
