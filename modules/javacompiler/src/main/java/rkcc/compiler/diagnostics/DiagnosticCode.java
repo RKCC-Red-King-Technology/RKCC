@@ -39,10 +39,14 @@ public enum DiagnosticCode {
     SEM_FINAL_REASSIGNMENT("SEM008", CompilerPhase.SEMANTIC_ANALYSIS, "Cannot assign a value to final variable"),
     SEM_CONSTANT_DIVISION_BY_ZERO("SEM009", CompilerPhase.TYPE_CHECKING, "Division by zero in constant expression"),
 
-    // Code generation and internal errors (GEN001 - GEN003, INT001)
+    // Code generation and internal errors (GEN001 - GEN003, IR001 - IR004, INT001)
     GEN_UNSUPPORTED_OPERATION("GEN001", CompilerPhase.CODE_GENERATION, "Unsupported operation"),
     GEN_INVALID_ASSEMBLY_OPERAND("GEN002", CompilerPhase.CODE_GENERATION, "Invalid assembly operand"),
     GEN_UNSUPPORTED_TARGET("GEN003", CompilerPhase.CODE_GENERATION, "Unsupported target"),
+    IR_VALIDATION_ERROR("IR001", CompilerPhase.IR_GENERATION, "IR validation error"),
+    IR_UNDEFINED_TEMP("IR002", CompilerPhase.IR_GENERATION, "Undefined temporary operand"),
+    IR_TYPE_MISMATCH("IR003", CompilerPhase.IR_GENERATION, "IR operand or result type mismatch"),
+    IR_INVALID_BRANCH_TARGET("IR004", CompilerPhase.IR_GENERATION, "Invalid IR branch target or duplicate label"),
     INT_INTERNAL_COMPILER_ERROR("INT001", CompilerPhase.INTERNAL, "Internal compiler error");
 
     private static final Map<String, DiagnosticCode> BY_CODE = Arrays.stream(values())
