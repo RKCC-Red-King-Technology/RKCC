@@ -59,11 +59,16 @@
 - [x] **Linux x86-64 NASM + `ld` native execution of the `8` skipped tests:** Verified in GitHub Actions run [`46618906308`](https://github.com/Krishna2132/JavaCompiler/actions/runs/46618906308) on `ubuntu-latest` (`CodeGeneratorTest` `9/9`, `BackendHardeningAndSemanticsTest` `4/4`, `DifferentialTestingHarnessTest` `2/2`, `RandomizedArithmeticTest` `2/2` passed, `0` skipped). Windows-local execution remains skipped when `wsl`/`nasm` are absent.
 - [x] **Re-run GitHub Actions CI after `BUG-05` fix:** Both `Windows Maven Verification` ([142552332720](https://github.com/Krishna2132/JavaCompiler/actions/runs/46621560452/job/142552332720)) and `Linux x86-64 NASM Native Verification` ([142552332036](https://github.com/Krishna2132/JavaCompiler/actions/runs/46621560452/job/142552332036)) **passed** in run [`46621560452`](https://github.com/Krishna2132/JavaCompiler/actions/runs/46621560452) (`6dbbfce`) with zero skipped tests on Linux and native CLI sample execution passing.
 - [x] **Floating-Point (`float`, `double`), Explicit Primitive Casts & SSE/SSE2 Backend (`krishna/floating-point`):** Implemented `NumericType`, `FloatingPointType`, `FloatingPointLiteralParser` (decimal + hex float `0x...p...`), `NumericTypePromotion`, `NumericConversion`, `FloatingPointTypeParser`, `CastExpressionNode`, `XmmRegisterAllocator`, `FloatingPointInstructionGenerator` (`movss`/`movsd`, `xorps`/`xorpd`, `fmodf`/`fmod`, JLS 5.1.3 narrowing guards), dual `ld` vs `gcc -no-pie -lm` native linking, CLI/JSON updates, and `examples/07`–`16`. Verified on Windows (`184` tests, `173` passing, `11` toolchain-skipped, `87.3%` instruction / `76.6%` branch JaCoCo coverage); Linux native execution awaits CI run on `krishna/floating-point`.
+- [x] **Typed TAC, Dependency/CFG/Call Graphs, Post-TAC Optimizer & Benchmarking Metrics (Janesh):** Implemented `rkcc.compiler.ir` (`TacProgram`, `TacInstruction`, `TacOperand`, `AstToTacGenerator`, `TacValidator`, `TacFormatter`, `TacOptimizer`), `rkcc.compiler.graph` (`DependencyGraph`, `ControlFlowGraph`, `CallGraph` + builders), `CompilerMetrics`, `TacAssemblyGenerator` (`--tac-codegen` / `-O1`) + `PeepholeOptimizer`, CLI flags (`--tac`, `--graphs`, `--metrics`, `-O0`, `-O1`, `--tac-codegen`), and JSON export fields. Verified via `mvn -B -f modules/javacompiler/pom.xml verify` (`199` tests: `187` passing, `0` failures, `12` Windows native skips, `134` classes analyzed).
 - [ ] **Grammar & runtime expansion:** Add control flow (`if`/`while`/`for`), classes, and methods once approved.
 
 ---
 
 ## 4. Verified Test Results
+
+### Typed TAC, Graphs, Optimization & Scalability (`mvn verify`)
+
+- **Local Windows (`mvn -B -f modules/javacompiler/pom.xml verify`):** `BUILD SUCCESS` — `199` tests run, `187` passing, `0` failures, `0` errors, `12` skipped via `NativeTestPreconditions` (Linux `nasm`/`ld`/`gcc` absent on Windows); JaCoCo analyzed `134` classes.
 
 ### Production Hardening, Differential Validation, Linux Native CI & Coverage
 
