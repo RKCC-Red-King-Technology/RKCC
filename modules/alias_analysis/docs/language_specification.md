@@ -6,24 +6,25 @@
 
 ## 1. Supported C/C++ Language Subset
 
-### 1.1 Tier 1 — Initial Core Subset (Phases 2–9)
+### 1.1 Tier 1 — Implemented Core Subset
 
 | Construct | Example | Tier 1 Status | Justification |
 | --- | --- | --- | --- |
-| Scalar `int` type | `int a;`, `int b = 20;` | Supported | Primary scalar type for value & address-taken tests |
+| Scalar `int` type | `int a;`, `int b = 20;` | Supported | Primary scalar type (`[-2147483648, 2147483647]`) |
 | Single-level pointer `int*` | `int *p;`, `int *p = &a;`, `int *q = p;` | Supported | Core pointer representation for alias analysis |
 | `main` function entry | `int main() { ... return 0; }` | Supported | Realistic C/C++ entry point wrapping statements |
+| Nested blocks & shadowing | `{ int a = 20; int *q = &a; }` | Supported | Lexical block scoping (`kMaxNestingDepth = 256`) |
 | Assignments | `a = 20;`, `p = &b;`, `q = p;` | Supported | Variable & pointer reassignment tracking |
-| Address-of (`&`) | `&a`, `&b` | Supported | Introduces points-to targets |
-| Dereference (`*`) load/store | `*p = 50;`, `int x = *p;` | Supported | Memory read/write modeling |
+| Address-of (`&`) | `&a`, `&b` | Supported | Direct `int` variable target (`&p` and `&*p` rejected) |
+| Dereference (`*`) load/store | `*p = 50;`, `int x = *p;` | Supported | Scalar read/write modeling |
 | Binary arithmetic (`+ - * / %`) & unary (`+ -`) | `int c = *p + *q;` | Supported | Exercises temporary generation in TAC |
 | Parenthesized expressions | `(a + b) * 2` | Supported | Standard grouping |
-| Comments (`//`, `/* */`) | `// note`, `/* block */` | Supported | Realistic source files |
-| `return` statement | `return 0;`, `return c;` | Supported | Function exit & return TAC instruction |
+| Comments (`//`, `/* */`) | `// note`, `/* block */` | Supported | Realistic source files (`LEX-002` on unterminated `/*`) |
+| `return` statement | `return 0;`, `return c;` | Supported | Function exit (`int` expression required) |
 
-### 1.2 Tier 2 — Planned Extensions (Phases 10–14)
-- **Control flow:** `if`, `else`, `while`, `for`, relational/logical operators (`==`, `!=`, `<`, `<=`, `>`, `>=`, `&&`, `||`, `!`) — deferred until Phase 7 (CFG) and Phase 12 (Flow-Sensitive Join/Fixpoint).
-- **Additional types & functions:** `void`, multi-function definitions/calls, `nullptr`/null constants — deferred until interprocedural/advanced memory phases.
+### 1.2 Deferred Features (Not Implemented)
+- **Control flow & relational/logical operators:** `if`, `else`, `while`, `for`, `switch`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `&&`, `||`, `!` (unimplemented; rejected cleanly by lexer/parser).
+- **Additional types & functions:** `void`, multi-function definitions/calls, `nullptr`/null constants (`int *p = 0;` rejected with `SEM-004`).
 
 ### 1.3 Explicitly Unsupported Constructs
 Rejected cleanly with a structured diagnostic (`LEX`/`SYN`/`SEM` error identifying the unsupported construct) rather than silently misanalyzed:
@@ -37,19 +38,19 @@ Rejected cleanly with a structured diagnostic (`LEX`/`SYN`/`SEM` error identifyi
 
 ### 2.1 Token Categories
 
-| Category | Tier 1 Tokens | Tier 2 Reserved |
+| Category | Tier 1 Tokens | Unsupported Reserved Tokens |
 | --- | --- | --- |
 | **Keywords** | `int`, `return` | `void`, `if`, `else`, `while`, `for` |
 | **Identifiers** | `[A-Za-z_][A-Za-z0-9_]*` (excluding keywords) | — |
-| **Integer Literals** | `[0-9]+` (base-10 non-negative integers; unary `-` is a separate token) | — |
-| **Operators** | `*`, `&`, `=`, `+`, `-`, `/`, `%` | Multi-char (`==`, `!=`, `<=`, `>=`, `&&`, `||`) in Tier 2 |
+| **Integer Literals** | `[0-9]+` (base-10; signed 32-bit range checked semantically) | `0x10`, `3.14`, suffixes (`123abc`) rejected (`LEX-004`) |
+| **Operators** | `*`, `&`, `=`, `+`, `-`, `/`, `%` | Multi-char (`++`, `==`, `!=`, `<=`, `>=`, `&&`, `||`, `->`, etc.) rejected (`LEX-003`) |
 | **Delimiters** | `(`, `)`, `{`, `}`, `;`, `,` | — |
-| **Special** | `EndOfFile`, `Invalid` | — |
+| **Special** | `EndOfFile`, `Invalid` | Preprocessor `#` (`LEX-005`), quotes (`LEX-006`) |
 
 ### 2.2 Lexical Rules
 - **Whitespace:** Spaces, tabs, `\r`, `\n` separate tokens and update 1-based `line` and `column` counters; they produce no tokens.
 - **Comments:** `//` skips until `\n` or EOF; `/* ... */` skips until `*/` (updating line/column). Unterminated `/*` emits `LEX-002` error.
-- **Maximal Munch (Longest Match):** Reserved keywords require full identifier boundary (e.g., `integer` is `Identifier`, not `int` + `eger`). When Tier 2 multi-character operators (`==`, `&&`) are enabled, the lexer consumes the longest valid operator.
+- **Maximal Munch (Longest Match):** Reserved keywords require full identifier boundary (e.g., `integer` is `Identifier`, not `int` + `eger`). Unsupported multi-character operators (`==`, `++`, `&&`) consume as a single `Invalid` token (`LEX-003`) so `x++` is never split into two `+` tokens.
 - **Invalid Characters:** Any unexpected character (e.g., `@`, `$`, `#`, unrecognized quotes) emits an `Invalid` token and `LEX-001` diagnostic with exact `line` and `column`.
 - **End-of-File:** Always emits a terminal `EndOfFile` token.
 
@@ -118,8 +119,8 @@ primary_expression    ::= IDENT
 ### 3.2 Deliberate Simplifications Relative to ISO C++
 - **Statement-level assignment:** `a = b = 10;` chained assignment is excluded in Tier 1 (`assignment_statement` is not an expression) to keep TAC lowering and lvalue validation unambiguous.
 - **Single declarator per statement:** `int a, *p;` comma declarators are deferred; each declaration declares one variable.
-- **Fixed `int main()` signature:** Parameters and multiple functions await Phase 14 (Interprocedural).
-- **Lvalue semantic validation:** Syntactically `*unary_expression` allows `*(p)`, while semantic analysis enforces that the operand of `&` is an addressable variable (`IDENT`) and the operand of `*` has pointer type (`int*`).
+- **Fixed `int main()` signature:** Parameters and multiple functions are not supported (`PAR-008`).
+- **Lvalue & semantic restrictions:** Syntactically `*unary_expression` allows `*(p)`, while semantic analysis enforces strict `int`/`int*` equality (`SEM-004`/`SEM-005`), undeclared/duplicate variable rejection (`SEM-001`/`SEM-002`), address-of direct `int` `IDENT` (`&p` and `&*p` rejected with `SEM-012`), pointer dereference only on `int*` (`SEM-006`), no pointer arithmetic (`SEM-008`), signed 32-bit bounds (`SEM-009`), and non-`void` `return int` (`SEM-011`).
 
 ### 3.3 Valid and Invalid Examples
 - **Valid:**

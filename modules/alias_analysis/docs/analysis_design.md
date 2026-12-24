@@ -1,85 +1,69 @@
-# Memory Model, Points-to Analysis, and Alias Analysis Design
+# Analysis Algorithms, Memory Semantics & Alias Classification Design
 
-## 1. Abstract Memory Model
+## 1. Pointer Identity & Conservative State (`src/points_to/`)
 
-Static Alias Analysis cannot depend on runtime memory addresses (`0x7ffd...`). Instead, it models storage using **abstract memory locations**:
-
-- **Variable Storage vs. Pointer Value vs. Pointee Object:**
-  A pointer variable `p` occupies its own stack storage location (`loc(p)`), holds a pointer value (a set of abstract target locations), and dereferencing `*p` accesses the pointee location(s) in `PointsTo(p)`.
-- **Core Model Types:**
-  - `MemoryLocationId` (`uint32_t`): Stable ID for each addressable abstract object.
-  - `AbstractObject`: Records `MemoryLocationId id`, `SymbolId ownerSymbol`, `ObjectKind` (`StackScalar`, `StackPointer`, `Unknown`, `Null`), and `bool isSummary` (`false` for unique local variables in Tier 1; `true` for future heap allocation sites, arrays, or loop-allocated objects representing multiple runtime instances).
-  - `PointsToSet`: Ordered, deduplicated set of `MemoryLocationId`s plus explicit lattice flags (`mayBeUninitialized`, `mayBeNull`, `mayBeUnknown`).
-
-### 1.1 Tier 1 Object Representations
-- **Local variables (`int a`, `int *p`):** Each declaration creates a unique, non-summary (`isSummary == false`) `AbstractObject` bound to its `SymbolId`.
-- **Uninitialized pointers (`int *p;`):** Tracked explicitly with `mayBeUninitialized = true` and empty concrete target set until assigned.
-- **Unknown targets (`UnknownMemory`):** Conservative sentinel location used when a pointer originates from unsupported or opaque operations (e.g., future external parameters/casts).
+- **`PointerId`:** Distinguishes pointer symbols (`Kind::Symbol`) and IR temporaries (`Kind::Temporary`) by numeric IR ID rather than string name.
+- **`PointsToSet`:** Sorted, deduplicated `std::vector<MemoryLocationId>` ($O(\log K)$ lookup, $O(K_1 + K_2)$ union/intersection).
+- **`PointerState`:** Pairs `PointsToSet locations` with conservative flags (`declared`, `mayBeUninitialized`, `mayBeNull`, `mayBeUnknown`, `mayPointToExpired`). An empty set with `mayBeUninitialized == true` or `mayBeUnknown == true` never implies `NoAlias`.
+- **`PointsToState`:** Ordered `std::map<PointerId, PointerState>` plus `locationLiveness_` (`MemoryLocationId -> bool`).
 
 ---
 
-## 2. Points-to Analysis Design
+## 2. Three Implemented Points-to Solvers
 
-### 2.1 Initial Strategy (Phase 8–9): Sequential Straight-Line Flow-Sensitive Analysis
-For Tier 1 straight-line code inside a single basic block, the engine executes a forward sequential pass updating a `PointsToState` (`SymbolId -> PointsToSet`) at every `ProgramPoint` (`InstructionId`):
+| Property | Sequential (`Default`) | Andersen (`Andersen`) | Steensgaard (`Steensgaard`) |
+| --- | --- | --- | --- |
+| **Analysis context** | Program-point-sensitive (straight-line) | Function-wide (flow-insensitive) | Function-wide (flow-insensitive) |
+| **Main technique** | Forward strong-update transfer state | Directional inclusion constraints | Undirected unification |
+| **Data structure** | Value-owned `PointsToState` snapshots | Directed `ConstraintGraph` + FIFO worklist | `DisjointSet` (Union-Find) |
+| **Reassignment handling** | Strong replacement (`p = &b` overwrites) | Target accumulation (`PointsTo(src) <= PointsTo(dst)`) | Symmetric class merging (`p <-> dst`) |
+| **Program-point queries** | Supported (`Before`/`AfterInstruction`) | Unsupported (`UnsupportedQueryContext`) | Unsupported (`UnsupportedQueryContext`) |
+| **Diagnostics** | `PTA-001`..`PTA-008` | `AND-001`..`AND-010` | `STE-001`..`STE-010` |
 
-| IR Instruction | Transfer Function (`PointsToState'` update) | Explanation |
+### 2.1 Sequential Flow-Sensitive Analysis
+Executes forward over reachable CFG blocks (`Entry` to `Exit`), updating a `PointsToState` snapshot before and after each instruction:
+- `AddressOf(p, a)`: **Strong update** sets `State(p) = {loc(a)}` and clears uncertainty.
+- `Copy(q, p)`: Independently copies `PointerState(p)` (including flags) to `q`; safe for self-copy `p = p`.
+- `Load(t, p)` / `Store(p, v)` / scalar ops: Access scalar `int` memory without altering `PointsTo(p)` (emits warning `PTA-008` on uncertain dereference).
+- `ScopeEnter` / `VariableDeclared` / `ScopeExit`: Expires inner-block locals on scope exit, deactivates exited-scope pointers, and marks surviving outer pointers holding expired objects with `mayPointToExpired = true`. `LastReachableState` captures state after the last reachable instruction (prior to function exit cleanup); post-return unreachable blocks remain unexecuted.
+
+### 2.2 Andersen's Inclusion-Based Analysis (`src/andersen/`)
+- **Constraints (`ConstraintBuilder`):** Scans reachable CFG instructions only: `p = &a` emits `{loc(a)} <= PointsTo(p)`; `p = q` emits directed edge `q -> p` (`PointsTo(q) <= PointsTo(p)`). Scalar `int*` loads/stores emit no pointer constraints (deferred until multi-level `int**` support).
+- **Solver (`AndersenSolver`):** FIFO worklist deduplicates queued nodes and parallel edges (`ConstraintGraph`), propagating sorted target unions until least fixed point. Bounded monotonically ($F \le P \cdot M$), terminating on cycles (`p = q; q = p;`) and seedless cycles identically regardless of constraint order.
+- **Metrics:** `pointerNodes`, `memoryObjects`, `addressOfConstraints`, `copyConstraints`, `uniqueEdges`, `discoveredFacts`, `worklistPops`, `successfulPropagations`, `duplicatePropagations`.
+
+### 2.3 Steensgaard's Unification-Based Analysis (`src/steensgaard/`)
+- **Tier-1 Specialization Note:** Because Tier-1 supports only `int` and single-level `int*`, dereferencing yields scalar `int` values rather than `int*` pointers. Therefore, this engine implements a **Steensgaard-style unification specialization** over typed vertices (`PtrTarget(PointerId)` and concrete `StackScalar`/`Sentinel` `Obj(MemoryLocationId)`), rather than full recursive multi-level type unification (`*p = q`, `p = *q`). Pointer storage slots (`StackPointer`) are rejected as concrete pointees (`STE-002`, `STE-008`).
+- **`DisjointSet` Solver (`SteensgaardSolver`):** Union-by-rank with iterative (stack-safe) path compression unites `PtrTarget(dst)` with `Obj(target)` on `AddressOf` and `PtrTarget(dst)` with `PtrTarget(src)` symmetrically on `Copy`. Normalizes non-empty pointer equivalence classes `C1..Ck` deterministically by sorted `(pointers, concreteTargets)` independent of constraint order.
+- **Complexity & Pipeline Distinction:** While DSU solving alone runs in amortized $O((V + U)\alpha(V))$ time ($V = P + M$, $U = A + C$), full pipeline execution also runs parsing, IR/CFG validation, class sorting ($O(V \log V + P \cdot K_{\max})$), and the shared validity overlay (`PointsToAnalysis`). Do not treat solver operation counters (`unionAttempts`, `successfulUnions`, `redundantUnions`, `findOperations`, `equivalenceClassCount`, `maxClassSize`, `discoveredFacts`) as full end-to-end runtime benchmarks.
+
+### 2.4 Shared Flow-Insensitive Validity Overlay (`src/points_to/flow_insensitive_overlay.h`)
+Both `AndersenAnalysis` and `SteensgaardAnalysis` run Sequential `PointsToAnalysis` solely as an auxiliary lifetime/initialization pass:
+- Preserves `mayBeUninitialized` from declaration or uninitialized copy (`int *p; int *q = p; p = &a;` -> `q` remains uncertain despite `q->{a}`), marks out-of-scope `pointerActiveAtExit` cleanly, and marks `mayPointToExpired` when any solved target expired before exit—**without** ever overwriting solved inclusion/unification target sets.
+
+---
+
+## 3. Alias Classification Soundness & Precision Comparison
+
+`AliasAnalysis` (`src/alias/alias_engine.cpp`, `AliasValidator`) classifies pairs `(lhs, rhs)` symmetrically:
+
+| Condition | Result | `AliasDecisionReason` |
 | --- | --- | --- |
-| `Assign(a, const)` (scalar) | No change to pointer points-to sets | Scalar arithmetic does not create valid addresses in Tier 1 |
-| `AddressOf(p, a)` | **Strong update:** `PointsTo(p) = { loc(a) }` (clears `uninitialized`/`unknown`) | `p` is a unique local variable definitely overwritten with `&a` |
-| `Copy(q, p)` | **Strong update:** `PointsTo(q) = PointsTo(p)` (including flags) | `q` receives `p`'s abstract target set and uncertainty flags |
-| `Load(t, p)` | Scalar load (`int` in Tier 1): no pointer target change | Reading `*p` produces an `int`, not an `int*` (multi-level pointers await Phase 13) |
-| `Store(p, v)` | **No change to `PointsTo(p)`** | `*p = 50` modifies the *contents* of `a`, not which address `p` holds |
+| Either pointer uninitialized (`mayBeUninitialized`) | `MayAlias` | `UninitializedPointer` |
+| Either unknown / expired / reserved null / summary / empty known set | `MayAlias` | `UnknownTarget` / `ExpiredTarget` / `ReservedNullTarget` / `SummaryTarget` / `EmptyKnownSet` |
+| Same valid live non-summary singleton `{X}` == `{X}` (with definite validity proof) | `MustAlias` | `SameKnownSingleton` |
+| Identical multi-target set `{X, Y}` == `{X, Y}` | `MayAlias` | `IdenticalMultiTargetSets` |
+| Overlapping distinct sets `{X, Y}` vs `{Y, Z}` | `MayAlias` | `OverlappingTargetSets` |
+| Disjoint complete live sets | `NoAlias` | `DisjointKnownSets` |
 
-### 2.2 Pointer Reassignment (Flow-Sensitive vs. Flow-Insensitive)
-Consider:
-```cpp
-int *p = &a;
-int *q = p;
-p = &b;
-```
-- **Sequential Flow-Sensitive (Initial):** After `p = &b;`, a **strong update** overwrites `PointsTo(p) = { loc(b) }`, while `PointsTo(q)` remains `{ loc(a) }`. At the end of `main`, `*p` and `*q` are `NoAlias`.
-- **Flow-Insensitive (Andersen/Steensgaard):** Ignores statement order, accumulating `PointsTo(p) = { loc(a), loc(b) }` and `PointsTo(q) = { loc(a), loc(b) }`, yielding `MayAlias`.
+Invalid, inactive, ambiguous, or unreachable/unsupported context queries return non-`Success` `AliasQueryStatus` with `kind == std::nullopt`. (`AA-006`/`AND-006`/`STE-006` emit `UnsupportedQueryContext` for `BeforeInstruction`/`AfterInstruction` under flow-insensitive modes.)
 
-### 2.3 Future Extensions (Phases 10–14)
-- **Andersen's Analysis (Phase 10):** Flow-insensitive, inclusion-based (`PointsTo(q) ⊇ PointsTo(p)`), cubic worst-case, scalable baseline for multi-function code.
-- **Steensgaard's Analysis (Phase 11):** Flow-insensitive, unification-based (union-find over equivalence classes), near-linear time, lower precision.
-- **General CFG Flow-Sensitive (Phase 12):** Per-block `IN`/`OUT` states with set-union `JOIN` at CFG merges, **weak updates** when writing through non-singleton/summary pointers, and worklist fixed-point iteration over loops.
+### Precision Hierarchy & Representative Divergence
+Across reachable Tier-1 programs:
+$$PointsTo_{\text{SequentialKnown}}(p) \subseteq PointsTo_{\text{Andersen}}(p) \subseteq PointsTo_{\text{Steensgaard}}(p)$$
 
----
-
-## 3. Alias Analysis Semantics and Correctness Rules
-
-Alias queries ask whether two pointer expressions `*p` and `*q` (or memory references) at a given `ProgramPoint` can refer to overlapping memory locations — **not** whether variables `p` and `q` themselves share stack storage.
-
-### 3.1 Classification Definitions
-- **`MustAlias`:** Two valid queried references definitely access the exact same single concrete memory location at the queried program point.
-- **`MayAlias`:** Two references might refer to overlapping memory, or uncertainty prevents proving either `MustAlias` or `NoAlias`.
-- **`NoAlias`:** Two valid references are proven to refer to strictly disjoint memory locations.
-*(Fine-grained `PartialAlias` for struct fields/sub-ranges is deferred to Phase 13.)*
-
-### 3.2 Mandatory Correctness Rules (Soundness Invariants)
-1. **Conservative Unknowns:** Any pointer with `mayBeUnknown == true` or containing `UnknownMemory` must return `MayAlias` against any other pointer (never `NoAlias`).
-2. **Never Equate Non-Singleton Sets to `MustAlias`:** If `PointsTo(p) == PointsTo(q) == {a, b}`, the classification is **`MayAlias`**, never `MustAlias` (at runtime `p` could hold `&a` while `q` holds `&b`).
-3. **Singleton Proof for `MustAlias`:** `MustAlias` requires `PointsTo(p) == PointsTo(q) == {X}` where `X` is a **unique, non-summary** (`!X.isSummary`) valid object and neither pointer is `mayBeUnknown`/`mayBeUninitialized`/`mayBeNull`.
-4. **Disjoint Proof for `NoAlias`:** `NoAlias` requires non-empty concrete sets `PointsTo(p) ∩ PointsTo(q) == ∅` with **no** `UnknownMemory` and complete, sound overapproximation.
-5. **Empty / Uninitialized / Null Sets Are Not `NoAlias`:** An uninitialized pointer (`PointsTo(p) == ∅, mayBeUninitialized == true`) has undefined runtime target and **must** classify conservatively as `MayAlias` (never `NoAlias`), accompanied by a diagnostic warning/note.
-6. **Program-Point Sensitivity:** Queries must evaluate against the state at the specified `ProgramPoint` (or end-of-function default).
-7. **No Unsound Optimization:** Optimization passes (Phase 16) may assume equality only on `MustAlias` and non-interference only on `NoAlias`.
-
-### 3.3 Decision Table
-
-| `PointsTo(p)` | `PointsTo(q)` | Flags (`Unknown`/`Uninit`) | Classification | Rationale |
-| --- | --- | --- | --- | --- |
-| `{a}` | `{a}` | None (`a` non-summary) | `MustAlias` | Both definitely point to unique stack object `a` |
-| `{a}` | `{b}` | None | `NoAlias` | Disjoint, complete, sound singleton sets |
-| `{a, b}` | `{a, b}` | None | `MayAlias` | Non-singleton sets may hold different targets at runtime |
-| `{a, b}` | `{b}` | None | `MayAlias` | Non-empty intersection `{b}` |
-| `{a}` | `{Unknown}` | `q` unknown | `MayAlias` | Conservative overapproximation |
-| `{a}` | `∅` | `q` uninitialized | `MayAlias` | Uninitialized pointer target is indeterminate |
-| `{summary_obj}` | `{summary_obj}` | `isSummary == true` | `MayAlias` | Summary node can represent multiple runtime instances |
-
-### 3.4 Illustrative Scenarios
-1. **Basic:** `int *p = &a; int *q = p; int *r = &b;` → `p->{a}, q->{a}, r->{b}` ⇒ `(p, q): MustAlias`, `(p, r): NoAlias`, `(q, r): NoAlias`.
-2. **After Reassignment:** `p = &b;` → `p->{b}, q->{a}, r->{b}` ⇒ `(p, q): NoAlias`, `(p, r): MustAlias`, `(q, r): NoAlias`.
-3. **Future CFG Join (`if/else`):** If `p` gets `&a` in `then` and `&b` in `else`, at merge `PointsTo(p) = {a, b}`. If `q = &a`, then `(p, q): MayAlias`.
+For `int *p = &a; int *q = &b; int *r = p; r = q;`:
+- **Sequential (`LastReachableState`):** `p -> {a}`, `q -> {b}`, `r -> {b}` (`p,q: NoAlias`, `p,r: NoAlias`, `q,r: MustAlias`).
+- **Andersen (`q -> r`, `p -> r`):** `p -> {a}`, `q -> {b}`, `r -> {a, b}` (`p,q: NoAlias`, `p,r: MayAlias`, `q,r: MayAlias`).
+- **Steensgaard (`C1: {p, q, r} -> {a, b}`):** `p, q, r -> {a, b}` (`p,q`, `p,r`, `q,r` all `MayAlias`).
+- Generated TAC is identical across all three engines.
