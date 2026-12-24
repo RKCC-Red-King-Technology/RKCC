@@ -335,6 +335,8 @@ public final class CompilerCli {
         stream.println("  --tac-codegen         Generate assembly via TAC backend lowering");
         stream.println("  --json                Output structured JSON stage snapshot");
         stream.println("  --target              Print x86 backend target details");
+        stream.println("  -O0                   Disable optimizations (default)");
+        stream.println("  -O1, --optimize       Enable IR folding, immediate lowering, and peephole optimizations");
         stream.println("  --run                 Assemble, link, and run native ELF64 binary (opt-in)");
         stream.println("  --verbose, -v         Print verbose compilation summary");
         stream.println("  --help, -h            Show this help message");

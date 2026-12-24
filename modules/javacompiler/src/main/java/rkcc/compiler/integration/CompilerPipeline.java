@@ -34,6 +34,7 @@ import rkcc.compiler.parser.Parser;
 import rkcc.compiler.semantic.SemanticAnalysisResult;
 import rkcc.compiler.semantic.SemanticAnalyzer;
 import rkcc.compiler.semantic.SemanticAstAdapter;
+import rkcc.compiler.semantic.SemanticAstOptimizer;
 import rkcc.compiler.semantic.SemanticNode;
 
 /**
@@ -55,6 +56,7 @@ public final class CompilerPipeline {
     private final Parser parser;
     private final SemanticAstAdapter semanticAdapter;
     private final SemanticAnalyzer semanticAnalyzer;
+    private final SemanticAstOptimizer astOptimizer;
     private final X86AssemblyGenerator assemblyGenerator;
     private final TacAssemblyGenerator tacAssemblyGenerator;
     private final AstToTacGenerator astToTacGenerator;
@@ -119,6 +121,7 @@ public final class CompilerPipeline {
         this.parser = Objects.requireNonNull(parser, "parser must not be null");
         this.semanticAdapter = Objects.requireNonNull(semanticAdapter, "semanticAdapter must not be null");
         this.semanticAnalyzer = Objects.requireNonNull(semanticAnalyzer, "semanticAnalyzer must not be null");
+        this.astOptimizer = new SemanticAstOptimizer();
         this.assemblyGenerator = Objects.requireNonNull(assemblyGenerator, "assemblyGenerator must not be null");
         this.tacAssemblyGenerator = new TacAssemblyGenerator();
         this.astToTacGenerator = new AstToTacGenerator();
@@ -400,12 +403,26 @@ public final class CompilerPipeline {
         long asmStart = System.nanoTime();
         try {
             String assembly;
-            if (request.useTacBackend() || request.optimizationLevel().isEnabled()) {
+            if (request.useTacBackend()) {
                 TacProgram activeTac = optimizedTacProgram != null ? optimizedTacProgram : tacProgram;
                 assembly = tacAssemblyGenerator.generate(
                         activeTac,
                         X86AssemblyGenerator.OutputMode.DEFAULT,
                         request.optimizationLevel());
+            } else if (request.optimizationLevel().isEnabled()) {
+                SemanticAstOptimizer.OptimizedProgram optimized =
+                        astOptimizer.optimize(semanticNode, semanticResult.typedAst());
+                SemanticAnalysisResult optimizedAnalysis = new SemanticAnalysisResult(
+                        optimized.typedAst(),
+                        semanticResult.visibleSymbols(),
+                        semanticResult.diagnostics());
+                rkcc.compiler.semantic.OptimizationLevel semOptLevel =
+                        rkcc.compiler.semantic.OptimizationLevel.STANDARD;
+                assembly = assemblyGenerator.generate(
+                        optimized.program(),
+                        optimizedAnalysis,
+                        X86AssemblyGenerator.OutputMode.DEFAULT,
+                        semOptLevel);
             } else {
                 assembly = assemblyGenerator.generate(semanticNode, semanticResult);
             }

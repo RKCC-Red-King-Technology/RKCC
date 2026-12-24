@@ -51,12 +51,27 @@ public record CompilationRequest(
     }
 
     /**
+     * Backward-compatible 5-argument constructor defaulting to the legacy AST backend.
+     */
+    public CompilationRequest(
+            String sourceName,
+            String sourceCode,
+            boolean generateAssembly,
+            String targetArchitecture,
+            OptimizationLevel optimizationLevel) {
+        this(sourceName, sourceCode, generateAssembly, targetArchitecture, optimizationLevel, false);
+    }
+
+    /**
      * Creates a full compilation request for inline source code using {@code "<memory>"}.
      */
     public static CompilationRequest of(String sourceCode) {
         return of("<memory>", sourceCode);
     }
 
+    /**
+     * Creates a full compilation request for inline source code at the specified optimization level.
+     */
     public static CompilationRequest of(String sourceCode, OptimizationLevel optimizationLevel) {
         return of("<memory>", sourceCode, optimizationLevel);
     }
@@ -68,6 +83,9 @@ public record CompilationRequest(
         return of(sourceName, sourceCode, OptimizationLevel.NONE);
     }
 
+    /**
+     * Creates a full compilation request for the named source input at the specified optimization level.
+     */
     public static CompilationRequest of(
             String sourceName, String sourceCode, OptimizationLevel optimizationLevel) {
         return new CompilationRequest(
