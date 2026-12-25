@@ -17,7 +17,7 @@ import rkcc.compiler.codegen.NativeExecutionService;
 import rkcc.compiler.codegen.NativeTestPreconditions;
 import rkcc.compiler.codegen.NativeToolchainDetector;
 import rkcc.compiler.codegen.ToolchainAvailability;
-import rkcc.compiler.semantic.OptimizationLevel;
+import rkcc.compiler.ir.OptimizationLevel;
 
 class OptimizationPipelineTest {
     private final CompilerPipeline pipeline = new CompilerPipeline();

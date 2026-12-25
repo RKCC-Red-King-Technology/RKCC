@@ -9,6 +9,8 @@ public enum CompilerPhase {
     SYNTAX_ANALYSIS("Syntax Analysis"),
     SEMANTIC_ANALYSIS("Semantic Analysis"),
     TYPE_CHECKING("Type Checking"),
+    IR_GENERATION("IR Generation"),
+    IR_OPTIMIZATION("IR Optimization"),
     CODE_GENERATION("Code Generation"),
     INTERNAL("Internal");
 

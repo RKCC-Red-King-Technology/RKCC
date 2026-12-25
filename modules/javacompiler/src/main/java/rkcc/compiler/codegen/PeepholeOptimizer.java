@@ -9,8 +9,8 @@ import java.util.regex.Pattern;
 /**
  * Post-generation peephole optimizer for x86-64 NASM instruction sequences ({@code -O1}).
  *
- * <p>Operates strictly within basic blocks (never optimizing across labels, jumps, calls, or
- * syscalls) and handles comment lines transparently between consecutive instructions.</p>
+ * <p>Operates strictly within basic blocks (never crossing labels, jumps, calls, or syscalls)
+ * and looks past comment lines transparently.</p>
  */
 public final class PeepholeOptimizer {
     private static final int MAX_PASSES = 8;
@@ -37,9 +37,6 @@ public final class PeepholeOptimizer {
             Map.entry("r15", "r15"), Map.entry("r15d", "r15"), Map.entry("r15w", "r15"), Map.entry("r15b", "r15")
     );
 
-    /**
-     * Optimizes the supplied NASM body lines and returns a new {@link AssemblyEmitter}.
-     */
     public AssemblyEmitter optimize(AssemblyEmitter body) {
         if (body == null) {
             throw new IllegalArgumentException("body must not be null");
@@ -52,17 +49,13 @@ public final class PeepholeOptimizer {
         return result;
     }
 
-    /**
-     * Optimizes an immutable list of NASM assembly lines to a fixed point (bounded by {@value #MAX_PASSES}).
-     */
     public List<String> optimizeLines(List<String> inputLines) {
         if (inputLines == null) {
             throw new IllegalArgumentException("inputLines must not be null");
         }
         List<String> lines = new ArrayList<>(inputLines);
         for (int pass = 0; pass < MAX_PASSES; pass++) {
-            boolean changed = runSinglePass(lines);
-            if (!changed) {
+            if (!runSinglePass(lines)) {
                 break;
             }
         }
@@ -72,12 +65,9 @@ public final class PeepholeOptimizer {
     private boolean runSinglePass(List<String> lines) {
         boolean changed = false;
 
-        // 1. Single-instruction simplifications
         for (int i = 0; i < lines.size(); i++) {
             ParsedInsn insn = parseInstruction(lines.get(i));
-            if (insn == null) {
-                continue;
-            }
+            if (insn == null) continue;
             if (isRedundantSelfMove(insn) || isNoOpArithmetic(insn)) {
                 lines.remove(i);
                 i--;
@@ -97,20 +87,15 @@ public final class PeepholeOptimizer {
             }
         }
 
-        // 2. Two-instruction window optimizations (skipping comments/blank lines, never crossing labels)
         for (int i = 0; i < lines.size(); i++) {
             ParsedInsn first = parseInstruction(lines.get(i));
-            if (first == null) {
-                continue;
-            }
+            if (first == null) continue;
             int nextIdx = nextCodeOrLabelIndex(lines, i + 1);
-            if (nextIdx < 0) {
-                continue;
-            }
+            if (nextIdx < 0) continue;
+
             String nextLine = lines.get(nextIdx);
             Matcher labelMatcher = LABEL_DEF.matcher(nextLine.trim());
             if (labelMatcher.matches()) {
-                // jmp .L_x immediately followed by .L_x:
                 if ("jmp".equals(first.op) && first.op1 != null && first.op1.equals(labelMatcher.group(1))) {
                     lines.remove(i);
                     i--;
@@ -120,11 +105,8 @@ public final class PeepholeOptimizer {
             }
 
             ParsedInsn second = parseInstruction(nextLine);
-            if (second == null) {
-                continue;
-            }
+            if (second == null) continue;
 
-            // push rA; pop rB
             if ("push".equals(first.op) && "pop".equals(second.op)
                     && isGpReg(first.op1) && isGpReg(second.op1)) {
                 if (first.op1.equals(second.op1)) {
@@ -139,7 +121,6 @@ public final class PeepholeOptimizer {
                 continue;
             }
 
-            // Store-reload forwarding: mov <mem>, regA; mov regB, <mem>
             if (isSameWidthMoveOp(first.op, second.op)
                     && first.op1 != null && first.op2 != null
                     && second.op1 != null && second.op2 != null
@@ -157,7 +138,6 @@ public final class PeepholeOptimizer {
                 continue;
             }
 
-            // Dead register write: mov reg, X; mov/movsx/movzx/movsxd reg, Y (where Y doesn't read reg)
             if (isPureMoveWrite(first) && isAnyMoveWrite(second)
                     && first.op1 != null && second.op1 != null
                     && isAnyRegister(first.op1) && isAnyRegister(second.op1)
@@ -169,7 +149,6 @@ public final class PeepholeOptimizer {
                 changed = true;
             }
         }
-
         return changed;
     }
 
@@ -185,14 +164,11 @@ public final class PeepholeOptimizer {
 
     private static boolean isRedundantSelfMove(ParsedInsn insn) {
         return ("mov".equals(insn.op) || "movss".equals(insn.op) || "movsd".equals(insn.op))
-                && insn.op1 != null
-                && insn.op1.equals(insn.op2);
+                && insn.op1 != null && insn.op1.equals(insn.op2);
     }
 
     private static boolean isNoOpArithmetic(ParsedInsn insn) {
-        if (insn.op1 == null || insn.op2 == null) {
-            return false;
-        }
+        if (insn.op1 == null || insn.op2 == null) return false;
         if (("add".equals(insn.op) || "sub".equals(insn.op)
                 || "or".equals(insn.op) || "xor".equals(insn.op)
                 || "shl".equals(insn.op) || "sar".equals(insn.op) || "shr".equals(insn.op))
@@ -205,8 +181,7 @@ public final class PeepholeOptimizer {
 
     private static boolean isZeroMove(ParsedInsn insn) {
         return "mov".equals(insn.op) && insn.op1 != null && isGpReg(insn.op1)
-                && isZeroLiteral(insn.op2)
-                && registerWidthBits(insn.op1) >= 32;
+                && isZeroLiteral(insn.op2) && registerWidthBits(insn.op1) >= 32;
     }
 
     private static boolean isZeroLiteral(String operand) {
@@ -227,9 +202,7 @@ public final class PeepholeOptimizer {
 
     private static boolean isAnyMoveWrite(ParsedInsn insn) {
         return isPureMoveWrite(insn)
-                || "movsx".equals(insn.op)
-                || "movzx".equals(insn.op)
-                || "movsxd".equals(insn.op);
+                || "movsx".equals(insn.op) || "movzx".equals(insn.op) || "movsxd".equals(insn.op);
     }
 
     private static boolean isGpReg(String operand) {
@@ -245,26 +218,19 @@ public final class PeepholeOptimizer {
     }
 
     private static String canonicalRegister(String reg) {
-        if (isXmmReg(reg)) {
-            return reg;
-        }
-        return GP_CANONICAL.getOrDefault(reg, reg);
+        return isXmmReg(reg) ? reg : GP_CANONICAL.getOrDefault(reg, reg);
     }
 
     private static int registerWidthBits(String reg) {
-        if (isXmmReg(reg)) {
-            return 128;
-        }
-        if (reg.startsWith("r") && reg.length() <= 3 && !reg.endsWith("d") && !reg.endsWith("w") && !reg.endsWith("b")) {
-            return 64;
-        }
+        if (isXmmReg(reg)) return 128;
         if (reg.equals("rax") || reg.equals("rbx") || reg.equals("rcx") || reg.equals("rdx")
                 || reg.equals("rsi") || reg.equals("rdi") || reg.equals("rbp") || reg.equals("rsp")) {
             return 64;
         }
-        if (reg.startsWith("e") || reg.endsWith("d")) {
-            return 32;
+        if (reg.startsWith("r") && reg.length() <= 3 && !reg.endsWith("d") && !reg.endsWith("w") && !reg.endsWith("b")) {
+            return 64;
         }
+        if (reg.startsWith("e") || reg.endsWith("d")) return 32;
         if (reg.endsWith("w") || reg.equals("ax") || reg.equals("bx") || reg.equals("cx")
                 || reg.equals("dx") || reg.equals("si") || reg.equals("di")
                 || reg.equals("bp") || reg.equals("sp")) {
@@ -275,9 +241,7 @@ public final class PeepholeOptimizer {
 
     private static String toReg32(String reg) {
         String canon = GP_CANONICAL.get(reg);
-        if (canon == null) {
-            return null;
-        }
+        if (canon == null) return null;
         return switch (canon) {
             case "rax" -> "eax";
             case "rbx" -> "ebx";
@@ -292,11 +256,8 @@ public final class PeepholeOptimizer {
     }
 
     private static boolean operandMentionsRegister(String operand, String targetReg) {
-        if (operand == null) {
-            return false;
-        }
+        if (operand == null) return false;
         String canonTarget = canonicalRegister(targetReg);
-        // Tokenize identifier-like segments in operand
         StringBuilder token = new StringBuilder();
         for (int i = 0; i <= operand.length(); i++) {
             char ch = i < operand.length() ? operand.charAt(i) : ' ';
@@ -320,20 +281,16 @@ public final class PeepholeOptimizer {
             return null;
         }
         int commentIdx = trimmed.indexOf(';');
-        if (commentIdx >= 0) {
-            trimmed = trimmed.substring(0, commentIdx).trim();
-        }
+        if (commentIdx >= 0) trimmed = trimmed.substring(0, commentIdx).trim();
         int spaceIdx = trimmed.indexOf(' ');
-        if (spaceIdx < 0) {
-            return new ParsedInsn(trimmed, null, null, null);
-        }
+        if (spaceIdx < 0) return new ParsedInsn(trimmed, null, null, null);
         String op = trimmed.substring(0, spaceIdx).trim();
-        String rest = trimmed.substring(spaceIdx + 1).trim();
-        String[] parts = rest.split("\\s*,\\s*");
-        String op1 = parts.length >= 1 ? parts[0].trim() : null;
-        String op2 = parts.length >= 2 ? parts[1].trim() : null;
-        String op3 = parts.length >= 3 ? parts[2].trim() : null;
-        return new ParsedInsn(op, op1, op2, op3);
+        String[] parts = trimmed.substring(spaceIdx + 1).trim().split("\\s*,\\s*");
+        return new ParsedInsn(
+                op,
+                parts.length >= 1 ? parts[0].trim() : null,
+                parts.length >= 2 ? parts[1].trim() : null,
+                parts.length >= 3 ? parts[2].trim() : null);
     }
 
     private record ParsedInsn(String op, String op1, String op2, String op3) { }

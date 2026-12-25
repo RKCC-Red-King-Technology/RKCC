@@ -5,6 +5,7 @@ import java.util.Objects;
 import java.util.Optional;
 import rkcc.compiler.ast.AstFormatter;
 import rkcc.compiler.ast.CompilationUnit;
+import rkcc.compiler.codegen.TacAssemblyGenerator;
 import rkcc.compiler.codegen.X86AssemblyGenerator;
 import rkcc.compiler.core.TypeRegistry;
 import rkcc.compiler.diagnostics.CompilerException;
@@ -13,13 +14,23 @@ import rkcc.compiler.diagnostics.Diagnostic;
 import rkcc.compiler.diagnostics.DiagnosticCode;
 import rkcc.compiler.diagnostics.DiagnosticCollector;
 import rkcc.compiler.diagnostics.DiagnosticSeverity;
+import rkcc.compiler.graph.CallGraph;
+import rkcc.compiler.graph.CallGraphBuilder;
+import rkcc.compiler.graph.ControlFlowGraph;
+import rkcc.compiler.graph.ControlFlowGraphBuilder;
+import rkcc.compiler.graph.DependencyGraph;
+import rkcc.compiler.graph.DependencyGraphBuilder;
+import rkcc.compiler.ir.AstToTacGenerator;
+import rkcc.compiler.ir.OptimizationLevel;
+import rkcc.compiler.ir.TacOptimizer;
+import rkcc.compiler.ir.TacProgram;
+import rkcc.compiler.ir.TacValidator;
 import rkcc.compiler.lexer.Lexer;
 import rkcc.compiler.lexer.ListTokenStream;
 import rkcc.compiler.lexer.Token;
 import rkcc.compiler.parser.FloatingPointTypeParser;
 import rkcc.compiler.parser.IntegralTypeParser;
 import rkcc.compiler.parser.Parser;
-import rkcc.compiler.semantic.OptimizationLevel;
 import rkcc.compiler.semantic.SemanticAnalysisResult;
 import rkcc.compiler.semantic.SemanticAnalyzer;
 import rkcc.compiler.semantic.SemanticAstAdapter;
@@ -47,6 +58,13 @@ public final class CompilerPipeline {
     private final SemanticAnalyzer semanticAnalyzer;
     private final SemanticAstOptimizer astOptimizer;
     private final X86AssemblyGenerator assemblyGenerator;
+    private final TacAssemblyGenerator tacAssemblyGenerator;
+    private final AstToTacGenerator astToTacGenerator;
+    private final TacValidator tacValidator;
+    private final TacOptimizer tacOptimizer;
+    private final DependencyGraphBuilder dependencyGraphBuilder;
+    private final ControlFlowGraphBuilder cfgBuilder;
+    private final CallGraphBuilder callGraphBuilder;
     private final AstFormatter astFormatter;
 
     /**
@@ -105,6 +123,13 @@ public final class CompilerPipeline {
         this.semanticAnalyzer = Objects.requireNonNull(semanticAnalyzer, "semanticAnalyzer must not be null");
         this.astOptimizer = new SemanticAstOptimizer();
         this.assemblyGenerator = Objects.requireNonNull(assemblyGenerator, "assemblyGenerator must not be null");
+        this.tacAssemblyGenerator = new TacAssemblyGenerator();
+        this.astToTacGenerator = new AstToTacGenerator();
+        this.tacValidator = new TacValidator();
+        this.tacOptimizer = new TacOptimizer();
+        this.dependencyGraphBuilder = new DependencyGraphBuilder();
+        this.cfgBuilder = new ControlFlowGraphBuilder();
+        this.callGraphBuilder = new CallGraphBuilder();
         this.astFormatter = new AstFormatter();
     }
 
@@ -139,8 +164,22 @@ public final class CompilerPipeline {
         String formattedAst = null;
         SemanticNode semanticNode = null;
         SemanticAnalysisResult semanticResult = null;
+        TacProgram tacProgram = null;
+        TacProgram optimizedTacProgram = null;
+        DependencyGraph dependencyGraph = null;
+        ControlFlowGraph controlFlowGraph = null;
+        CallGraph callGraph = null;
+
+        Long astGenNanos = null;
+        Long semanticNanos = null;
+        Long tacGenNanos = null;
+        Long depGraphNanos = null;
+        Long cfgGenNanos = null;
+        Long optNanos = null;
+        Long asmGenNanos = null;
 
         // Stage 1: Lexical analysis
+        long lexStart = System.nanoTime();
         try {
             tokens = lexer.tokenize(request.sourceCode(), diagnostics);
         } catch (CompilerException ex) {
@@ -153,12 +192,24 @@ public final class CompilerPipeline {
                     null,
                     null,
                     null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    buildMetrics(astGenNanos, semanticNanos, tacGenNanos, depGraphNanos,
+                            cfgGenNanos, optNanos, asmGenNanos, tacProgram, optimizedTacProgram,
+                            dependencyGraph, controlFlowGraph),
                     diagnostics);
         }
+        long lexEnd = System.nanoTime();
 
         // Stage 2: Syntax analysis
+        long parseStart = System.nanoTime();
         try {
             ast = parser.parse(new ListTokenStream(tokens), diagnostics);
+            long parseEnd = System.nanoTime();
+            astGenNanos = (lexEnd - lexStart) + (parseEnd - parseStart);
             formattedAst = astFormatter.format(ast);
         } catch (CompilerException ex) {
             ensureDiagnosticRecorded(diagnostics, ex.getDiagnostic());
@@ -170,14 +221,25 @@ public final class CompilerPipeline {
                     null,
                     null,
                     null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    buildMetrics(astGenNanos, semanticNanos, tacGenNanos, depGraphNanos,
+                            cfgGenNanos, optNanos, asmGenNanos, tacProgram, optimizedTacProgram,
+                            dependencyGraph, controlFlowGraph),
                     diagnostics);
         }
 
         // Stage 3: Semantic analysis and type validation
+        long semStart = System.nanoTime();
         try {
             semanticNode = semanticAdapter.adapt(ast);
             semanticResult = semanticAnalyzer.analyze(semanticNode, diagnostics);
+            semanticNanos = System.nanoTime() - semStart;
         } catch (CompilerException ex) {
+            semanticNanos = System.nanoTime() - semStart;
             ensureDiagnosticRecorded(diagnostics, ex.getDiagnostic());
             return failure(
                     request,
@@ -187,6 +249,14 @@ public final class CompilerPipeline {
                     formattedAst,
                     semanticNode,
                     semanticResult,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    buildMetrics(astGenNanos, semanticNanos, tacGenNanos, depGraphNanos,
+                            cfgGenNanos, optNanos, asmGenNanos, tacProgram, optimizedTacProgram,
+                            dependencyGraph, controlFlowGraph),
                     diagnostics);
         }
 
@@ -199,10 +269,88 @@ public final class CompilerPipeline {
                     formattedAst,
                     semanticNode,
                     semanticResult,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    buildMetrics(astGenNanos, semanticNanos, tacGenNanos, depGraphNanos,
+                            cfgGenNanos, optNanos, asmGenNanos, tacProgram, optimizedTacProgram,
+                            dependencyGraph, controlFlowGraph),
                     diagnostics);
         }
 
+        // Stage 4: Typed TAC generation and validation
+        long tacStart = System.nanoTime();
+        tacProgram = astToTacGenerator.generate(semanticNode, semanticResult, request.sourceName());
+        tacGenNanos = System.nanoTime() - tacStart;
+
+        TacValidator.ValidationResult irValidation = tacValidator.validate(tacProgram, diagnostics);
+        if (!irValidation.valid() || diagnostics.hasErrors()) {
+            return failure(
+                    request,
+                    CompilationStage.IR_GENERATION,
+                    tokens,
+                    ast,
+                    formattedAst,
+                    semanticNode,
+                    semanticResult,
+                    tacProgram,
+                    null,
+                    null,
+                    null,
+                    null,
+                    buildMetrics(astGenNanos, semanticNanos, tacGenNanos, depGraphNanos,
+                            cfgGenNanos, optNanos, asmGenNanos, tacProgram, optimizedTacProgram,
+                            dependencyGraph, controlFlowGraph),
+                    diagnostics);
+        }
+
+        // Stage 5: Analysis graphs (CFG, Dependency Graph, Call Graph)
+        long cfgStart = System.nanoTime();
+        controlFlowGraph = cfgBuilder.build(tacProgram);
+        cfgGenNanos = System.nanoTime() - cfgStart;
+
+        long depStart = System.nanoTime();
+        dependencyGraph = dependencyGraphBuilder.build(tacProgram, controlFlowGraph);
+        depGraphNanos = System.nanoTime() - depStart;
+
+        callGraph = callGraphBuilder.buildForProgram(tacProgram);
+
+        // Stage 6: Optional post-TAC optimization (-O1)
+        if (request.optimizationLevel().isEnabled()) {
+            long optStart = System.nanoTime();
+            optimizedTacProgram = tacOptimizer.optimize(tacProgram);
+            optNanos = System.nanoTime() - optStart;
+
+            TacValidator.ValidationResult optValidation =
+                    tacValidator.validate(optimizedTacProgram, diagnostics);
+            if (!optValidation.valid() || diagnostics.hasErrors()) {
+                return failure(
+                        request,
+                        CompilationStage.IR_GENERATION,
+                        tokens,
+                        ast,
+                        formattedAst,
+                        semanticNode,
+                        semanticResult,
+                        tacProgram,
+                        optimizedTacProgram,
+                        dependencyGraph,
+                        controlFlowGraph,
+                        callGraph,
+                        buildMetrics(astGenNanos, semanticNanos, tacGenNanos, depGraphNanos,
+                                cfgGenNanos, optNanos, asmGenNanos, tacProgram, optimizedTacProgram,
+                                dependencyGraph, controlFlowGraph),
+                        diagnostics);
+            }
+        }
+
         if (!request.generateAssembly()) {
+            CompilerMetrics metrics = buildMetrics(
+                    astGenNanos, semanticNanos, tacGenNanos, depGraphNanos,
+                    cfgGenNanos, optNanos, asmGenNanos, tacProgram, optimizedTacProgram,
+                    dependencyGraph, controlFlowGraph);
             return new CompilationResult(
                     true,
                     request.sourceName(),
@@ -213,6 +361,12 @@ public final class CompilerPipeline {
                     Optional.of(formattedAst),
                     Optional.of(semanticNode),
                     Optional.of(semanticResult),
+                    Optional.of(tacProgram),
+                    Optional.ofNullable(optimizedTacProgram),
+                    Optional.of(dependencyGraph),
+                    Optional.of(controlFlowGraph),
+                    Optional.of(callGraph),
+                    Optional.of(metrics),
                     Optional.empty(),
                     diagnostics.getDiagnostics());
         }
@@ -234,28 +388,49 @@ public final class CompilerPipeline {
                     formattedAst,
                     semanticNode,
                     semanticResult,
+                    tacProgram,
+                    optimizedTacProgram,
+                    dependencyGraph,
+                    controlFlowGraph,
+                    callGraph,
+                    buildMetrics(astGenNanos, semanticNanos, tacGenNanos, depGraphNanos,
+                            cfgGenNanos, optNanos, asmGenNanos, tacProgram, optimizedTacProgram,
+                            dependencyGraph, controlFlowGraph),
                     diagnostics);
         }
 
-        // Stage 4: Optional IR optimization + x86 assembly generation
+        // Stage 7: x86-64 assembly generation (legacy AST default at -O0; TAC backend when -O1 or --tac-codegen)
+        long asmStart = System.nanoTime();
         try {
-            OptimizationLevel optLevel = request.optimizationLevel();
             String assembly;
-            if (optLevel.isEnabled()) {
+            if (request.useTacBackend()) {
+                TacProgram activeTac = optimizedTacProgram != null ? optimizedTacProgram : tacProgram;
+                assembly = tacAssemblyGenerator.generate(
+                        activeTac,
+                        X86AssemblyGenerator.OutputMode.DEFAULT,
+                        request.optimizationLevel());
+            } else if (request.optimizationLevel().isEnabled()) {
                 SemanticAstOptimizer.OptimizedProgram optimized =
                         astOptimizer.optimize(semanticNode, semanticResult.typedAst());
                 SemanticAnalysisResult optimizedAnalysis = new SemanticAnalysisResult(
                         optimized.typedAst(),
                         semanticResult.visibleSymbols(),
                         semanticResult.diagnostics());
+                rkcc.compiler.semantic.OptimizationLevel semOptLevel =
+                        rkcc.compiler.semantic.OptimizationLevel.STANDARD;
                 assembly = assemblyGenerator.generate(
                         optimized.program(),
                         optimizedAnalysis,
                         X86AssemblyGenerator.OutputMode.DEFAULT,
-                        optLevel);
+                        semOptLevel);
             } else {
                 assembly = assemblyGenerator.generate(semanticNode, semanticResult);
             }
+            asmGenNanos = System.nanoTime() - asmStart;
+            CompilerMetrics metrics = buildMetrics(
+                    astGenNanos, semanticNanos, tacGenNanos, depGraphNanos,
+                    cfgGenNanos, optNanos, asmGenNanos, tacProgram, optimizedTacProgram,
+                    dependencyGraph, controlFlowGraph);
             return new CompilationResult(
                     true,
                     request.sourceName(),
@@ -266,9 +441,16 @@ public final class CompilerPipeline {
                     Optional.of(formattedAst),
                     Optional.of(semanticNode),
                     Optional.of(semanticResult),
+                    Optional.of(tacProgram),
+                    Optional.ofNullable(optimizedTacProgram),
+                    Optional.of(dependencyGraph),
+                    Optional.of(controlFlowGraph),
+                    Optional.of(callGraph),
+                    Optional.of(metrics),
                     Optional.of(assembly),
                     diagnostics.getDiagnostics());
         } catch (CompilerException ex) {
+            asmGenNanos = System.nanoTime() - asmStart;
             ensureDiagnosticRecorded(diagnostics, ex.getDiagnostic());
             return failure(
                     request,
@@ -278,6 +460,14 @@ public final class CompilerPipeline {
                     formattedAst,
                     semanticNode,
                     semanticResult,
+                    tacProgram,
+                    optimizedTacProgram,
+                    dependencyGraph,
+                    controlFlowGraph,
+                    callGraph,
+                    buildMetrics(astGenNanos, semanticNanos, tacGenNanos, depGraphNanos,
+                            cfgGenNanos, optNanos, asmGenNanos, tacProgram, optimizedTacProgram,
+                            dependencyGraph, controlFlowGraph),
                     diagnostics);
         }
     }
@@ -313,6 +503,39 @@ public final class CompilerPipeline {
         }
     }
 
+    private static CompilerMetrics buildMetrics(
+            Long astGenNanos,
+            Long semanticNanos,
+            Long tacGenNanos,
+            Long depGraphNanos,
+            Long cfgGenNanos,
+            Long optNanos,
+            Long asmGenNanos,
+            TacProgram tacProgram,
+            TacProgram optimizedTacProgram,
+            DependencyGraph dependencyGraph,
+            ControlFlowGraph controlFlowGraph) {
+        return new CompilerMetrics(
+                astGenNanos,
+                semanticNanos,
+                tacGenNanos,
+                depGraphNanos,
+                cfgGenNanos,
+                null,
+                optNanos,
+                asmGenNanos,
+                tacProgram == null ? null : tacProgram.instructions().size(),
+                optimizedTacProgram == null ? null : optimizedTacProgram.instructions().size(),
+                tacProgram == null ? null : tacProgram.temporaryCount(),
+                dependencyGraph == null ? null : dependencyGraph.nodes().size(),
+                dependencyGraph == null ? null : dependencyGraph.edges().size(),
+                controlFlowGraph == null ? null : controlFlowGraph.blocks().size(),
+                controlFlowGraph == null ? null : controlFlowGraph.edges().size(),
+                tacProgram == null ? null : tacProgram.basicBlocks().size(),
+                null,
+                null);
+    }
+
     private static CompilationResult failure(
             CompilationRequest request,
             CompilationStage failedStage,
@@ -321,6 +544,12 @@ public final class CompilerPipeline {
             String formattedAst,
             SemanticNode semanticNode,
             SemanticAnalysisResult semanticResult,
+            TacProgram tacProgram,
+            TacProgram optimizedTacProgram,
+            DependencyGraph dependencyGraph,
+            ControlFlowGraph controlFlowGraph,
+            CallGraph callGraph,
+            CompilerMetrics metrics,
             DiagnosticCollector diagnostics) {
         return new CompilationResult(
                 false,
@@ -332,6 +561,12 @@ public final class CompilerPipeline {
                 Optional.ofNullable(formattedAst),
                 Optional.ofNullable(semanticNode),
                 Optional.ofNullable(semanticResult),
+                Optional.ofNullable(tacProgram),
+                Optional.ofNullable(optimizedTacProgram),
+                Optional.ofNullable(dependencyGraph),
+                Optional.ofNullable(controlFlowGraph),
+                Optional.ofNullable(callGraph),
+                Optional.ofNullable(metrics),
                 Optional.empty(),
                 diagnostics.getDiagnostics());
     }

@@ -7,6 +7,8 @@ public enum CompilationStage {
     LEXICAL_ANALYSIS("Lexical Analysis"),
     SYNTAX_ANALYSIS("Syntax Analysis"),
     SEMANTIC_ANALYSIS("Semantic Analysis"),
+    IR_GENERATION("IR Generation"),
+    GRAPH_GENERATION("Graph Generation"),
     CODE_GENERATION("Code Generation");
 
     private final String displayName;

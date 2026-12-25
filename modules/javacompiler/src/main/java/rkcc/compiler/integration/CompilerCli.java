@@ -14,8 +14,13 @@ import rkcc.compiler.codegen.NativeExecutionService;
 import rkcc.compiler.codegen.X86AssemblyGenerator;
 import rkcc.compiler.diagnostics.Diagnostic;
 import rkcc.compiler.diagnostics.DiagnosticFormatter;
+import rkcc.compiler.graph.CallGraph;
+import rkcc.compiler.graph.ControlFlowGraph;
+import rkcc.compiler.graph.DependencyGraph;
+import rkcc.compiler.ir.OptimizationLevel;
+import rkcc.compiler.ir.TacFormatter;
+import rkcc.compiler.ir.TacProgram;
 import rkcc.compiler.lexer.Token;
-import rkcc.compiler.semantic.OptimizationLevel;
 import rkcc.compiler.semantic.SemanticAnalysisResult;
 import rkcc.compiler.semantic.Symbol;
 import rkcc.compiler.types.FloatingPointType;
@@ -125,7 +130,8 @@ public final class CompilerCli {
                 sourceCode,
                 true,
                 X86AssemblyGenerator.TARGET_NAME,
-                options.optimizationLevel);
+                options.optimizationLevel,
+                options.useTacBackend);
         CompilationResult result = pipeline.compile(request);
 
         if (options.json) {
@@ -147,6 +153,15 @@ public final class CompilerCli {
         }
         if (options.semantic && result.semanticResult().isPresent()) {
             printSemantic(result.semanticResult().get(), out);
+        }
+        if (options.tac && result.tacProgram().isPresent()) {
+            printTac(result, out);
+        }
+        if (options.graphs && result.dependencyGraph().isPresent()) {
+            printGraphs(result, out);
+        }
+        if (options.metrics && result.metrics().isPresent()) {
+            printMetrics(result.metrics().get(), out);
         }
 
         if (!result.diagnostics().isEmpty()) {
@@ -312,6 +327,12 @@ public final class CompilerCli {
         stream.println("  --tokens              Print lexer tokens");
         stream.println("  --ast                 Print formatted AST");
         stream.println("  --semantic            Print semantic symbol table and types");
+        stream.println("  --tac                 Print typed Three-Address Code (TAC)");
+        stream.println("  --graphs              Print dependency, control-flow, and call graphs");
+        stream.println("  --metrics             Print stage timings and structural metrics");
+        stream.println("  -O0                   Disable TAC optimization (default)");
+        stream.println("  -O1, --optimize       Enable post-TAC and peephole optimizations");
+        stream.println("  --tac-codegen         Generate assembly via TAC backend lowering");
         stream.println("  --json                Output structured JSON stage snapshot");
         stream.println("  --target              Print x86 backend target details");
         stream.println("  -O0                   Disable optimizations (default)");
@@ -333,11 +354,15 @@ public final class CompilerCli {
                 case "--tokens" -> opts.tokens = true;
                 case "--ast" -> opts.ast = true;
                 case "--semantic" -> opts.semantic = true;
+                case "--tac" -> opts.tac = true;
+                case "--graphs" -> opts.graphs = true;
+                case "--metrics" -> opts.metrics = true;
+                case "-O0" -> opts.optimizationLevel = OptimizationLevel.NONE;
+                case "-O1", "--optimize" -> opts.optimizationLevel = OptimizationLevel.STANDARD;
+                case "--tac-codegen" -> opts.useTacBackend = true;
                 case "--json" -> opts.json = true;
                 case "--verbose", "-v" -> opts.verbose = true;
                 case "--target" -> opts.targetInfo = true;
-                case "-O0" -> opts.optimizationLevel = OptimizationLevel.NONE;
-                case "-O1", "--optimize" -> opts.optimizationLevel = OptimizationLevel.STANDARD;
                 case "--run" -> opts.runNative = true;
                 case "--input", "-i" -> opts.inputFile = requireValue(args, ++i, arg);
                 case "--output", "-o" -> opts.outputFile = requireValue(args, ++i, arg);
@@ -355,16 +380,67 @@ public final class CompilerCli {
         return args[index];
     }
 
+    private static void printTac(CompilationResult result, PrintStream out) {
+        TacFormatter formatter = new TacFormatter();
+        out.println("=== TYPED TAC (UNOPTIMIZED) ===");
+        out.print(formatter.format(result.tacProgram().orElseThrow()));
+        if (result.optimizedTacProgram().isPresent()) {
+            out.println("=== TYPED TAC (OPTIMIZED -O1) ===");
+            out.print(formatter.format(result.optimizedTacProgram().get()));
+        }
+    }
+
+    private static void printGraphs(CompilationResult result, PrintStream out) {
+        DependencyGraph dep = result.dependencyGraph().orElseThrow();
+        out.println("=== DEPENDENCY GRAPH (nodes=" + dep.nodes().size()
+                + ", edges=" + dep.edges().size() + ") ===");
+        for (DependencyGraph.Edge edge : dep.edges()) {
+            out.println("  " + edge.sourceNodeId() + " --[" + edge.kind() + ":" + edge.symbol()
+                    + "]--> " + edge.targetNodeId());
+        }
+        ControlFlowGraph cfg = result.controlFlowGraph().orElseThrow();
+        out.println("=== CONTROL FLOW GRAPH (blocks=" + cfg.blocks().size()
+                + ", edges=" + cfg.edges().size() + ", hasLoops=" + cfg.hasLoops() + ") ===");
+        for (ControlFlowGraph.Edge edge : cfg.edges()) {
+            out.println("  " + edge.sourceBlockId() + " --[" + edge.kind()
+                    + "]--> " + edge.targetBlockId());
+        }
+        CallGraph cg = result.callGraph().orElseThrow();
+        out.println("=== CALL GRAPH (supported=" + cg.supported() + ") ===");
+        cg.blockedReason().ifPresent(reason -> out.println("  " + reason));
+    }
+
+    private static void printMetrics(CompilerMetrics m, PrintStream out) {
+        out.println("=== BENCHMARK METRICS ===");
+        out.println("  astGenMs=" + m.astGenerationTimeMillis()
+                + ", semanticMs=" + m.semanticAnalysisTimeMillis()
+                + ", tacGenMs=" + m.tacGenerationTimeMillis()
+                + ", depGraphMs=" + m.dependencyGraphTimeMillis()
+                + ", cfgGenMs=" + m.cfgGenerationTimeMillis()
+                + ", callGraphMs=" + m.callGraphTimeMillis()
+                + ", optMs=" + m.optimizationTimeMillis()
+                + ", asmGenMs=" + m.assemblyGenerationTimeMillis());
+        out.println("  tacBefore=" + m.tacInstructionCountBeforeOpt()
+                + ", tacAfter=" + m.tacInstructionCountAfterOpt()
+                + ", temps=" + m.temporaryVariableCount()
+                + ", depEdges=" + m.dependencyGraphEdgeCount()
+                + ", cfgBlocks=" + m.basicBlockCount());
+    }
+
     private static final class CliOptions {
         private String inputFile;
         private String outputFile;
         private boolean tokens;
         private boolean ast;
         private boolean semantic;
+        private boolean tac;
+        private boolean graphs;
+        private boolean metrics;
+        private OptimizationLevel optimizationLevel = OptimizationLevel.NONE;
+        private boolean useTacBackend;
         private boolean json;
         private boolean verbose;
         private boolean targetInfo;
-        private OptimizationLevel optimizationLevel = OptimizationLevel.NONE;
         private boolean runNative;
         private boolean help;
     }

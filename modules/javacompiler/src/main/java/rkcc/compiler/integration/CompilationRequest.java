@@ -1,7 +1,7 @@
 package rkcc.compiler.integration;
 
 import rkcc.compiler.codegen.X86AssemblyGenerator;
-import rkcc.compiler.semantic.OptimizationLevel;
+import rkcc.compiler.ir.OptimizationLevel;
 
 /**
  * Immutable request describing a source compilation invocation.
@@ -10,14 +10,16 @@ import rkcc.compiler.semantic.OptimizationLevel;
  * @param sourceCode non-null Java source text
  * @param generateAssembly whether to execute backend x86 assembly generation after semantic validation
  * @param targetArchitecture target backend identifier (defaults to {@link X86AssemblyGenerator#TARGET_NAME})
- * @param optimizationLevel optimization level applied during IR lowering and assembly generation
+ * @param optimizationLevel optimization level applied after TAC generation ({@code -O0} default)
+ * @param useTacBackend whether to route assembly generation through the experimental TAC backend
  */
 public record CompilationRequest(
         String sourceName,
         String sourceCode,
         boolean generateAssembly,
         String targetArchitecture,
-        OptimizationLevel optimizationLevel) {
+        OptimizationLevel optimizationLevel,
+        boolean useTacBackend) {
 
     public CompilationRequest {
         if (sourceName == null || sourceName.isBlank()) {
@@ -37,14 +39,27 @@ public record CompilationRequest(
     }
 
     /**
-     * Backward-compatible 4-argument constructor defaulting to {@link OptimizationLevel#NONE}.
+     * Backward-compatible 4-argument constructor defaulting to {@link OptimizationLevel#NONE}
+     * and the legacy AST backend.
      */
     public CompilationRequest(
             String sourceName,
             String sourceCode,
             boolean generateAssembly,
             String targetArchitecture) {
-        this(sourceName, sourceCode, generateAssembly, targetArchitecture, OptimizationLevel.NONE);
+        this(sourceName, sourceCode, generateAssembly, targetArchitecture, OptimizationLevel.NONE, false);
+    }
+
+    /**
+     * Backward-compatible 5-argument constructor defaulting to the legacy AST backend.
+     */
+    public CompilationRequest(
+            String sourceName,
+            String sourceCode,
+            boolean generateAssembly,
+            String targetArchitecture,
+            OptimizationLevel optimizationLevel) {
+        this(sourceName, sourceCode, generateAssembly, targetArchitecture, optimizationLevel, false);
     }
 
     /**
@@ -74,6 +89,11 @@ public record CompilationRequest(
     public static CompilationRequest of(
             String sourceName, String sourceCode, OptimizationLevel optimizationLevel) {
         return new CompilationRequest(
-                sourceName, sourceCode, true, X86AssemblyGenerator.TARGET_NAME, optimizationLevel);
+                sourceName,
+                sourceCode,
+                true,
+                X86AssemblyGenerator.TARGET_NAME,
+                optimizationLevel,
+                false);
     }
 }
